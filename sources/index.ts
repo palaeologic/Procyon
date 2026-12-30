@@ -4,15 +4,16 @@
  *
  *   bun run import ADDRESS… --to FILE.nt [--mapping FILE] [--write-mapping FILE]
  *                                        [--headers FILE] [--only NAME,…] [--also NAME,…]
+ *   bun run import ADDRESS… --write-mapping FILE
  */
-import { renameSync, rmSync, writeFileSync } from "node:fs";
+import { renameSync, rmSync } from "node:fs";
 import { basename, extname } from "node:path";
 import { whereabouts } from "../server/log.ts";
 import { Unusable } from "../server/releases.ts";
 import { importCsv, UnreadableTable, type Tables } from "./csv.ts";
 import { Export } from "./export.ts";
 import { importGraphql, parseApi, readHeaders } from "./graphql.ts";
-import { formatMapping, openDatabases } from "./sql/index.ts";
+import { openDatabases } from "./sql/index.ts";
 import { importSql } from "./sql/import.ts";
 import { bind } from "./sql/mapping.ts";
 
@@ -34,13 +35,12 @@ export async function gather(args: string[], into: string): Promise<string[]> {
 
   const [api] = apis.map(parseApi);
   const asked = { headers: api && readHeaders(headers), only: only?.split(","), also: also?.split(",") };
-  const opened = databases.length ? await openDatabases(databases, mapping) : undefined;
+  const opened = databases.length ? await openDatabases(databases, { mapping, writeMapping }) : undefined;
   // Written under another name first, because the writer would leave the end of a longer file where it was.
   const unfinished = into + ".part";
   rmSync(unfinished, { force: true });
   const sink = Bun.file(unfinished).writer();
   try {
-    if (opened && writeMapping) writeFileSync(writeMapping, formatMapping(opened.mapping));
     const names = [...api ? [api.title] : [], ...tables.map(file => basename(file, extname(file)))];
     const title = opened?.mapping.title ?? names.slice(0, 2).join(" and ");
     const write = (lines: string) => { sink.write(lines); };
@@ -67,7 +67,7 @@ export async function gather(args: string[], into: string): Promise<string[]> {
 }
 
 /** What each argument is. `rest` has everything that isn't for an import. */
-function sort(args: string[]) {
+export function sort(args: string[]) {
   const left = [...args];
   const option = (name: string, what = "the name of a file") => {
     const place = left.indexOf(name);
@@ -85,6 +85,9 @@ function sort(args: string[]) {
 function report({ classes, records, links, leftOut }: Tables) {
   const many = (count: number, one: string, more = one + "s") => `${count.toLocaleString("en-GB")} ${count === 1 ? one : more}`;
   console.log(`Read ${many(classes, "class", "classes")}, ${many(records, "record")} and ${many(links, "link")}.`);
+  tell(leftOut);
+}
+export function tell(leftOut: ReadonlyMap<string, number>) {
   if (leftOut.size) console.log(["Left out:", ...[...leftOut].map(([reason, count]) => `${count.toLocaleString("en-GB").padStart(9)} ${reason}`)].join("\n"));
 }
 
@@ -94,7 +97,14 @@ export const isSafe = (error: unknown): error is Error => error instanceof Unusa
 async function start(args: string[]) {
   const place = args.indexOf("--to");
   const [, file] = place < 0 ? [] : args.splice(place, 2);
-  const { databases, apis, tables, rest } = sort(args);
+  const { databases, apis, tables, writeMapping, mapping, rest } = sort(args);
+  if (!file && writeMapping && databases.length && ![...apis, ...tables, ...rest].length) {
+    // Live sources need the mapping and no copy of the data.
+    const opened = await openDatabases(databases, { mapping, writeMapping });
+    await Promise.all(opened.databases.map(one => one.close()));
+    tell(opened.leftOut);
+    return console.log(`Written to ${writeMapping}.`);
+  }
   if (!file || rest.length || ![...databases, ...apis, ...tables].length) {
     throw new Unusable("Say what to read, which is the address of a database or a GraphQL API or a .csv or .tsv file, and where to write it. For example: bun run import postgres://reader@localhost/lab --to lab.nt");
   }

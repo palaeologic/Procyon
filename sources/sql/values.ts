@@ -65,8 +65,9 @@ function clock(time: string, fraction = "", zone: string): string {
 export const nameless = ({ label }: Class, key: readonly string[]) => `${label} ${key.join(", ")}`;
 
 const LETTERS = /^[A-Za-z0-9]+$/;
-/** Characters in an identifier, and in the part of a digest that is kept. */
-const MOST = 64, DIGEST = 32;
+const MOST = 64;
+/** Characters of a digest that are kept. */
+export const DIGEST = 32;
 
 /**
  * Antibody-42, or Reading-7-3 for a key of two columns. A key that can't be part of an identifier
@@ -79,8 +80,11 @@ export function identify({ root }: Class, key: readonly string[]): string {
   return id.length <= MOST ? id : `${root.id}-_${Buffer.from(digest(joined(key)).slice(0, DIGEST), "hex").toString("base64url")}`;
 }
 
-/** The class that an identifier names, and the key or its digest. Undefined for anything that `identify` doesn't write. */
-export function parseId(id: string, classes: ReadonlyMap<string, Class>): { root: Class; key: string[] } | { root: Class; digest: string } | undefined {
+/** What an identifier points at: a broadest class with a key, or with the digest of one. */
+export type Ref = { root: Class; key: string[] } | { root: Class; digest: string };
+
+/** Undefined for anything that `identify` doesn't write. */
+export function parseId(id: string, classes: ReadonlyMap<string, Class>): Ref | undefined {
   const [, type, mark, rest] = /^([A-Za-z0-9_]+)-([-_]?)(.*)$/.exec(id) ?? [];
   const root = classes.get(type);
   if (!root || root.root !== root) return undefined;

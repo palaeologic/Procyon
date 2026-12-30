@@ -75,6 +75,19 @@ test("an API becomes part of the file, and only the API hears who asks", async (
   expect(await refusal(api, "--also")).toContain("the name of a field");
 });
 
+test("a mapping can be written without a copy of the data, which is all that live sources need", async () => {
+  const { address } = await make("sqlite", "alone", lab("sqlite"));
+  const run = (...args: string[]) => {
+    const { exitCode, stdout, stderr } = Bun.spawnSync([process.execPath, "sources/index.ts", ...args]);
+    return { exitCode, said: stdout.toString() + stderr.toString() };
+  };
+  const { exitCode, said } = run(address, "--write-mapping", file("alone.json"));
+  expect([exitCode, said]).toEqual([0, expect.stringMatching(/^Left out:\n[^]*Written to \S+alone\.json\.\n$/)]);
+  expect((JSON.parse(readFileSync(file("alone.json"), "utf8")) as Mapping).classes).toHaveLength(9);
+  expect(run(address, "--write-mapping", join(folder, "none", "alone.json"))).toEqual({ exitCode: 1, said: "alone.json: can't be written there\n" });
+  expect(run(address)).toEqual({ exitCode: 1, said: expect.stringContaining("Say what to read") });
+});
+
 test("what can't be read is refused before anything is written, and never quoted", async () => {
   const { address } = await make("sqlite", "refuse", "CREATE TABLE loose (canary text)");
   expect(await refusal(address)).toContain("There is no table with a key");

@@ -29,26 +29,31 @@ export interface Database {
 
 /** Statements at once in one database, so that it has room for its own work. */
 const AT_ONCE = { postgres: 8, mysql: 8, sqlite: 4 };
-/** Seconds after which a database ends a statement by itself, if nobody has stopped it before. */
-const LONGEST = 120;
+/** Milliseconds for which nobody tries a server again that couldn't be reached, so that one that is away doesn't slow everything down. */
+const AWAY = 5000;
 /** Rows in one part. */
 const PART = 5000;
 
-export const connect = (address: Address): Database => address.kind === "sqlite" ? new FileDatabase(address) : new ServerDatabase(address);
+/** `longest` is after how many seconds the database ends a statement by itself, if nobody has stopped it before. */
+export const connect = (address: Address, longest = 120): Database => address.kind === "sqlite" ? new FileDatabase(address) : new ServerDatabase(address, longest);
 
 class ServerDatabase implements Database {
   readonly id: string;
   readonly kind: Kind;
   private readonly sql: SQL;
+  private away?: { until: number; error: Unusable };
 
-  constructor({ id, kind, server }: Address) {
+  constructor({ id, kind, server }: Address, private readonly longest: number) {
     this.id = id;
     this.kind = kind;
     // A first argument keeps the driver from looking for an address in the environment.
     this.sql = new SQL(`${kind}://`, {
-      ...server, max: AT_ONCE[kind], connectionTimeout: 5, idleTimeout: 60,
+      ...server, max: AT_ONCE[kind], connectionTimeout: 3, idleTimeout: 60,
+      onclose: error => {
+        if (/_CONNECTION_(REFUSED|TIMEOUT|FAILED)$/.test((error as { code?: string } | null)?.code ?? "")) this.away = { until: Date.now() + AWAY, error: this.explain(error) };
+      },
       ...(kind === "postgres" ? { connection: {
-        default_transaction_read_only: "on", statement_timeout: LONGEST * 1000, application_name: "Procyon", client_encoding: "UTF8",
+        default_transaction_read_only: "on", statement_timeout: longest * 1000, application_name: "Procyon", client_encoding: "UTF8",
         // Dates and times arrive in one form, and each search is planned for what it looks for.
         TimeZone: "UTC", DateStyle: "ISO, MDY", plan_cache_mode: "force_custom_plan",
       } } : {}),
@@ -56,6 +61,7 @@ class ServerDatabase implements Database {
   }
 
   rows(statement: Sql, signal?: AbortSignal): Promise<Row[]> {
+    if (this.away && this.away.until > Date.now()) return Promise.reject(this.away.error);
     // A PostgreSQL session is read-only from its first moment. In MySQL that takes a transaction.
     if (this.kind === "mysql") return this.begin("READ ONLY", rows => rows(statement), signal);
     return this.run(this.sql, statement, signal);
@@ -96,7 +102,7 @@ class ServerDatabase implements Database {
   /** MySQL takes no request to cancel. Another connection has to end the statement, by the number of this one. */
   private async prepare(transaction: SQL): Promise<() => void> {
     const [[number, version]] = await transaction.unsafe("SELECT CONNECTION_ID(), VERSION()").values() as [[number | bigint, string]];
-    await transaction.unsafe(version.includes("MariaDB") ? `SET SESSION max_statement_time = ${LONGEST}` : `SET SESSION max_execution_time = ${LONGEST * 1000}`);
+    await transaction.unsafe(version.includes("MariaDB") ? `SET SESSION max_statement_time = ${this.longest}` : `SET SESSION max_execution_time = ${this.longest * 1000}`);
     return () => { this.sql.unsafe(`KILL QUERY ${BigInt(number)}`).catch(() => { /* It has just ended by itself. */ }); };
   }
 
@@ -150,8 +156,8 @@ class Reader {
   timer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly id: string) {
-    // It gets no environment, because that can hold the passwords of other databases.
-    this.process = Bun.spawn([process.execPath, FILE], {
+    // It gets no environment, also not from a .env file, because that can hold the passwords of other databases.
+    this.process = Bun.spawn([process.execPath, "--no-install", "--no-env-file", FILE], {
       stdio: ["ignore", "ignore", "ignore"], env: {}, serialization: "advanced",
       ipc: (message: FromFile) => {
         if ("rows" in message) this.waiting?.resolve(message.rows);

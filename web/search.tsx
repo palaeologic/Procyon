@@ -56,7 +56,7 @@ export function Search({ state, change, focusRequest }: {
         {item.label} <small>{number(count)}</small></button>)}
     </div>}
     <div className="search-list" ref={list}>
-      <p className="count" role="status">{shown.last?.data && (shown.last.total ? plural(shown.last.total, "result")
+      <p className="count" role="status">{shown.last?.data && (shown.last.total ? plural(shown.last.total, "result") : items.length ? "Results found"
         : graphs.length ? "Nothing found. Check the spelling, or try part of the name." : "There is nothing to search yet.")}</p>
       {items.map((item: Item) => <ItemRow key={item.id} item={item} lookOf={lookOf} detail={also[item.id] && ` · also called ${also[item.id]}`} onClick={() => openItem(item)}
         current={selection?.kind === "item" && selection.item.id === item.id}/>)}

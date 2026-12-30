@@ -75,9 +75,8 @@ MOST_CLASSES = 1500
 UNFIT = "other statements that don't fit"
 UNNAMED = "The source gives this record no name. This one comes from its address."
 MENTIONED = "The source only mentions this record and says nothing about it."
-SEQUENCES = {"v": 1, "prohibited": {"predicates": [], "patterns": [
-    # Runs of letters that could be an amino-acid or a nucleotide sequence.
-    "[ACDEFGHIKLMNPQRSTVWY]{8,}", "[acgtun]{12,}"]}}
+# Refuses runs of letters that could be an amino-acid or a nucleotide sequence.
+SEQUENCES = Path(__file__).with_name("sequences.json")
 SHAPES = """\
 # What every record must look like. Release refuses data that breaks a rule here, so this is the
 # place for your own. docs/release.md explains shapes and shows more of them.
@@ -574,7 +573,7 @@ class Draft:
 
     # Files
 
-    def write(self, folder: Path, policy: bytes | None) -> dict[str, str]:
+    def write(self, folder: Path, policy: Path) -> dict[str, str]:
         """Write the sources of a release. Returns the title and the record to start from."""
         if folder.exists() and any(folder.iterdir()):
             raise ReleaseError(f"{folder.name}: this folder isn't empty")
@@ -583,8 +582,7 @@ class Draft:
                     "skos": SKOS, "xsd": XSD}
         for name, statements in (("ontology.ttl", self.ontology), ("records.ttl", self.records)):
             serialize(statements, str(folder / name), RdfFormat.TURTLE, prefixes=prefixes)
-        (folder / "policy.json").write_bytes(
-            policy or json.dumps(SEQUENCES, indent=2).encode() + b"\n")
+        (folder / "policy.json").write_bytes(policy.read_bytes())
         (folder / "shapes.ttl").write_text(SHAPES, encoding="utf-8")
         title, version = self._title()
         namespaces = self._namespaces()
@@ -681,16 +679,11 @@ class Draft:
 def draft(files: Iterable[Path], folder: Path, show: str | None = None,
           policy: Path | None = None) -> tuple[dict[str, str], list[str]]:
     """Write the sources of a release into `folder`. Returns its title and start, and a report."""
-    folder_policy = policy.read_bytes() if policy else None
-    if policy:
-        rules = Policy.load(policy)
-    else:
-        rules = Policy(SEQUENCES["prohibited"]["predicates"], SEQUENCES["prohibited"]["patterns"])
-    result = Draft(rules)
+    result = Draft(Policy.load(policy or SEQUENCES))
     for file in files:
         result.read(file)
     result.arrange(show)
-    return result.write(folder, folder_policy), list(result.report())
+    return result.write(folder, policy or SEQUENCES), list(result.report())
 
 
 def _plain(term: object, file: int) -> Term | None:
