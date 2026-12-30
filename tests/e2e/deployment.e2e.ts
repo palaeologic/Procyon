@@ -197,3 +197,31 @@ test("a wrong setting stops the start, by name and without its value", () => {
   expect(stderr).toContain("PROCYON_ISOLATON, PROCYON_ORIGIN");
   expect(stderr).not.toContain("wrong.example.org");
 });
+
+test("live databases take the place of a release, under the same access rules", async ({ page }) => {
+  const ended = new Promise(resolve => host.once("exit", resolve));
+  host.kill("SIGTERM");
+  await ended;
+  const bun = (...args: string[]) => execFileSync("bun", args, { stdio: "ignore" });
+  const change = (statements: string) => bun("-e", "new (require('bun:sqlite').Database)(process.argv[1]).run(process.argv[2])", file("lab.sqlite3"), statements);
+  change("CREATE TABLE box (id integer PRIMARY KEY, name text NOT NULL); INSERT INTO box VALUES (1, 'Blue box'); CREATE TABLE tube (id integer PRIMARY KEY, name text NOT NULL, box_id integer REFERENCES box (id)); INSERT INTO tube VALUES (1, 'First tube', 1)");
+  bun("sources/index.ts", `lab=sqlite:${file("lab.sqlite3")}`, "--write-mapping", file("mapping.json"));
+  writeFileSync(file("live.json"), JSON.stringify({ v: 1, mapping: "mapping.json", databases: [{ id: "lab", origin: "Example lab", address: "sqlite:" + file("lab.sqlite3") }] }));
+  const { PROCYON_RELEASES: _, PROCYON_PINS: __, ...others } = settings();
+  allow("lab");
+  log = "";
+  await start({ ...others, PROCYON_LIVE: file("live.json") });
+  await signIn(page);
+  await expect(page.getByRole("button", { name: "Live · Example lab" })).toBeVisible();
+  await open(page, "Blue box");
+  const details = page.getByRole("complementary", { name: "Details" });
+  await expect(details.getByRole("button", { name: /^Box from/ })).toBeVisible();
+  // What someone else writes is there with the next question.
+  change("INSERT INTO tube VALUES (2, 'Second tube', 1)");
+  await open(page, "Second tube");
+  await expect(details.getByRole("heading", { name: "Second tube" })).toBeVisible();
+  allow();
+  await page.getByLabel("Search records, classes and relationships").fill("tube");
+  await expect(page.getByRole("heading", { name: "There is nothing here for you yet" })).toBeVisible();
+  for (const line of log.trim().split("\n")) expect(JSON.parse(line)).toMatchObject({ event: "started" });
+});

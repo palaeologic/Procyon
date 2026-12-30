@@ -12,7 +12,7 @@ export function linksAsCsv({ facts }: Contents, graphs: Graph[], notice?: string
   const rows = facts.map(({ subject, predicate, object, kind, graph }) => {
     const source = graphs.find(({ id }) => id === graph);
     return [subject.label, subject.id, subject.typeLabel, predicate.label, nameOf(object), "id" in object ? object.id : "", "typeLabel" in object ? object.typeLabel : "",
-      kind, source?.origin ?? "", source?.version ?? "", source?.releasedAt ?? ""];
+      kind, source?.origin ?? "", source?.live ? "live" : source?.version ?? "", source?.releasedAt ?? ""];
   });
   const head = ["From", "From ID", "From class", "Relationship", "To", "To ID", "To class", "Original or calculated", "Source", "Version", "Released"];
   return [head, ...rows, ...notice ? [[notice]] : []].map(row => row.map(cell).join(",")).join("\r\n") + "\r\n";

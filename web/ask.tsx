@@ -106,7 +106,8 @@ function examplesFor(schema: Schema): string[] {
 
 function Answer({ question, schema, state: { round, show, counting, names }, change, open, dark }: Omit<Props, "state"> & { question: Question; schema: Schema; state: Asking }) {
   const answer = useAnswer("pattern", { ...question, limit: 50 });
-  const total = answer.last?.total;
+  // A live source doesn't always count, so there may be records without a total.
+  const total = answer.last?.total, found = answer.all.some(page => page.data?.matches.length);
   const places = useAnswer("places", schema.places ? { ...question, limit: LIMITS.maxPage } : undefined);
   const mapped = !!places.all[0]?.total;
   // What was asked for comes into view, also when someone returns from a record they looked at.
@@ -114,11 +115,11 @@ function Answer({ question, schema, state: { round, show, counting, names }, cha
   useEffect(() => { place.current!.scrollIntoView({ block: "start" }); }, [round]);
   const usual = (): Counting => ({ measure: "records", by: [usualGroup(schema, question.type)] });
   return <section className="answer" aria-label="Answer" ref={place}>
-    <h2>{total === undefined ? answer.loading ? "Looking…" : "No answer" : total ? plural(total, "record") : "No records match"}</h2>
+    <h2>{total === undefined ? answer.loading ? "Looking…" : found ? "Records that match" : "No answer" : total ? plural(total, "record") : "No records match"}</h2>
     <p className="hint">{inWords(question, schema, names)}. {!total && answer.last?.complete && "Something that isn't recorded here may still exist at the source."}</p>
-    {!!total && <div className="switch" role="group" aria-label="Show as">{SHOWS.filter(([key]) => key !== "map" || mapped).map(([key, label, icon]) =>
+    {found && <div className="switch" role="group" aria-label="Show as">{SHOWS.filter(([key]) => key !== "map" || mapped).map(([key, label, icon]) =>
       <Button key={key} icon={icon} label={label} pressed={show === key || key === "records" && show === "map" && !mapped} onClick={() => change({ show: key, ...(key === "compare" && !counting ? { counting: usual() } : {}) })}/>)}</div>}
-    {show === "compare" && counting ? !!total && <Compare question={question} counting={counting} schema={schema} names={names} open={open} change={counting => change({ counting })}/>
+    {show === "compare" && counting ? found && <Compare question={question} counting={counting} schema={schema} names={names} open={open} change={counting => change({ counting })}/>
       : show === "map" && mapped ? <AnswerMap question={question} pages={places} dark={dark} open={open}/>
       : <Records question={question} schema={schema} answer={answer} open={open}/>}
   </section>;

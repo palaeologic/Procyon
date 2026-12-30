@@ -59,7 +59,7 @@ export class CatalogFile implements AccessProvider {
 
 /** Without access rules, everyone who can sign in may see everything that is live. The identity provider decides who that is. */
 export class Everyone implements AccessProvider {
-  constructor(private readonly releases: ReleaseSource) {}
+  constructor(private readonly releases: Pick<ReleaseSource, "live">) {}
 
   async decide() {
     const { graphs } = await this.releases.live();

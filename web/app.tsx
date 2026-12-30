@@ -115,6 +115,13 @@ function Freshness({ onClick }: { onClick: () => void }) {
   const late = graphs.filter(graph => graph.stale);
   const sources = graphs.filter(graph => graph.role === "records");
   const newest = [...sources.length ? sources : graphs].sort((a, b) => b.releasedAt.localeCompare(a.releasedAt))[0];
+  if (newest.live) {
+    const missing = graphs.filter(graph => graph.missing), named = (missing.length ? missing : graphs);
+    return <button type="button" className={missing.length ? "freshness stale" : "freshness"} onClick={onClick} title="About this data">
+      <Icon name={missing.length ? "warning" : "data"} size={16}/>
+      <span><b>{missing.length ? "No answer from" : "Live"}</b>{missing.length ? " " : " · "}{named[0].origin}{named.length > 1 && ` and ${named.length - 1} more`}</span>{catalog.loading && <span className="unseen">Loading</span>}
+    </button>;
+  }
   return <button type="button" className={late.length ? "freshness stale" : "freshness"} onClick={onClick} title="About this data">
     <Icon name={late.length ? "warning" : "data"} size={16}/>
     <span>{late.length ? <><b>Out of date:</b> {late[0].origin}{late.length > 1 && ` and ${late.length - 1} more`}</>
