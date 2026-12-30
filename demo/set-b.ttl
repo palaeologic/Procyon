@@ -1,0 +1,73 @@
+# Record set B of the Procyon demo. Everything in it is made up.
+@prefix : <https://example.org/procyon/demo/terms#> .
+@prefix id: <https://example.org/procyon/demo/id/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# Record set A describes this target too. The two are never merged into one graph.
+id:target014 a :Target ;
+    rdfs:label "Target 014" ;
+    :recordedReceptor id:receptor027 .
+
+id:receptor027 a :Receptor ;
+    rdfs:label "Receptor 027" ;
+    skos:notation "R-027" ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-02"^^xsd:date ;
+    :batch 1 .
+
+# Known to this record set only
+
+id:target030 a :Target ;
+    rdfs:label "Target 030" ;
+    skos:notation "T-030" ;
+    :includesAllele id:allele009 ;
+    :includesPeptide id:peptide050 ;
+    :recordedReceptor id:receptor130 , id:receptor131 , id:receptor132 ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-18"^^xsd:date ;
+    :batch 1 .
+
+id:allele009 a :Allele ;
+    rdfs:label "Allele 009" ;
+    skos:notation "A-009" ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-19"^^xsd:date ;
+    :batch 1 .
+
+id:peptide050 a :Peptide ;
+    rdfs:label "Peptide 050" ;
+    skos:notation "P-050" ;
+    :derivedFrom id:orf009 ;
+    :status "Draft" ;
+    :recordedOn "2026-08-05"^^xsd:date ;
+    :batch 8 .
+
+id:orf009 a :AntigenOrf ;
+    rdfs:label "Antigen ORF 009" ;
+    skos:notation "O-009" ;
+    :status "Recorded" ;
+    :recordedOn "2026-03-22"^^xsd:date ;
+    :batch 3 .
+
+id:receptor130 a :Receptor ;
+    rdfs:label "Receptor 130" ;
+    skos:notation "R-130" ;
+    :status "Recorded" ;
+    :recordedOn "2026-02-11"^^xsd:date ;
+    :batch 2 .
+
+id:receptor131 a :Receptor ;
+    rdfs:label "Receptor 131" ;
+    skos:notation "R-131" ;
+    :status "Archived" ;
+    :recordedOn "2026-05-27"^^xsd:date ;
+    :batch 5 .
+
+id:receptor132 a :Receptor ;
+    rdfs:label "Receptor 132" ;
+    skos:notation "R-132" ;
+    :status "Draft" ;
+    :recordedOn "2026-03-20"^^xsd:date ;
+    :batch 3 .

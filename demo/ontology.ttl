@@ -1,0 +1,113 @@
+# Definitions for the Procyon demo. Everything in it is made up.
+@prefix : <https://example.org/procyon/demo/terms#> .
+@prefix procyon: <https://w3id.org/procyon/vocab#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# Classes
+
+:Record a rdfs:Class ;
+    rdfs:label "Catalogue record" ;
+    rdfs:comment "Anything the catalogue describes, other than the collections that hold it." .
+
+:Target a rdfs:Class ;
+    rdfs:label "Target" ;
+    rdfs:comment "A catalogued combination of a peptide and an allele that receptors are recorded against." ;
+    rdfs:subClassOf :Record .
+
+:Receptor a rdfs:Class ;
+    rdfs:label "Receptor" ;
+    rdfs:comment "A catalogued receptor." ;
+    rdfs:subClassOf :Record .
+
+:Allele a rdfs:Class ;
+    rdfs:label "Allele" ;
+    rdfs:comment "One variant of a gene, as named in the catalogue." ;
+    rdfs:subClassOf :Record .
+
+:Peptide a rdfs:Class ;
+    rdfs:label "Peptide" ;
+    rdfs:comment "A short protein fragment. The catalogue holds its name, never its sequence." ;
+    rdfs:subClassOf :Record .
+
+:AntigenOrf a rdfs:Class ;
+    rdfs:label "Antigen ORF" ;
+    rdfs:comment "An open reading frame that a peptide comes from. The catalogue holds its name, never its sequence." ;
+    rdfs:subClassOf :Record .
+
+:Collection a rdfs:Class ;
+    rdfs:label "Collection" ;
+    rdfs:comment "A group of records that are kept together. Collections can lie inside one another." .
+
+# Relationships between records
+
+:recordedAssociation a rdf:Property ;
+    rdfs:label "Recorded association" ;
+    rdfs:comment "The catalogue connects this target and this receptor in some way. A recorded connection is no evidence of safety, potency, specificity or clinical suitability." ;
+    rdfs:domain :Target ;
+    rdfs:range :Receptor .
+
+:recordedReceptor a rdf:Property ;
+    rdfs:label "Recorded receptor link" ;
+    rdfs:comment "The catalogue lists this receptor for this target. A recorded connection is no evidence of safety, potency, specificity or clinical suitability." ;
+    rdfs:subPropertyOf :recordedAssociation ;
+    rdfs:domain :Target ;
+    rdfs:range :Receptor .
+
+:includesPeptide a rdf:Property ;
+    rdfs:label "Includes peptide" ;
+    rdfs:comment "The peptide that is part of this target." ;
+    rdfs:domain :Target ;
+    rdfs:range :Peptide .
+
+:includesAllele a rdf:Property ;
+    rdfs:label "Includes allele" ;
+    rdfs:comment "The allele that is part of this target." ;
+    rdfs:domain :Target ;
+    rdfs:range :Allele .
+
+:derivedFrom a rdf:Property ;
+    rdfs:label "Derived from" ;
+    rdfs:comment "The open reading frame that this peptide comes from." ;
+    rdfs:domain :Peptide ;
+    rdfs:range :AntigenOrf .
+
+:cataloguedIn a rdf:Property ;
+    rdfs:label "Catalogued in" ;
+    rdfs:comment "The collection that holds this record." ;
+    rdfs:domain :Record ;
+    rdfs:range :Collection .
+
+:partOf a rdf:Property ;
+    rdfs:label "Part of" ;
+    rdfs:comment "The collection directly around this one." ;
+    rdfs:domain :Collection ;
+    rdfs:range :Collection .
+
+:containedIn a rdf:Property ;
+    rdfs:label "Contained in" ;
+    rdfs:comment "A collection further out that this one lies inside, two to four steps away." ;
+    rdfs:domain :Collection ;
+    rdfs:range :Collection ;
+    procyon:chainOf :partOf .
+
+# Attributes
+
+:status a rdf:Property ;
+    rdfs:label "Status" ;
+    rdfs:comment "Where this record stands in the catalogue: Recorded, Archived or Draft." ;
+    rdfs:domain :Record ;
+    rdfs:range xsd:string .
+
+:recordedOn a rdf:Property ;
+    rdfs:label "Recorded on" ;
+    rdfs:comment "The day this record was entered in the catalogue." ;
+    rdfs:domain :Record ;
+    rdfs:range xsd:date .
+
+:batch a rdf:Property ;
+    rdfs:label "Batch" ;
+    rdfs:comment "The number of the batch this record was entered with." ;
+    rdfs:domain :Record ;
+    rdfs:range xsd:integer .

@@ -1,0 +1,1708 @@
+# Record set A of the Procyon demo, version 1. Everything in it is made up.
+@prefix : <https://example.org/procyon/demo/terms#> .
+@prefix id: <https://example.org/procyon/demo/id/> .
+@prefix procyon: <https://w3id.org/procyon/vocab#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# Collections. Five links in a row lead from the first to the last.
+
+id:collection01 a :Collection ;
+    rdfs:label "Collection 01" ;
+    skos:notation "C-01" ;
+    :partOf id:collection02 .
+
+id:collection02 a :Collection ;
+    rdfs:label "Collection 02" ;
+    skos:notation "C-02" ;
+    :partOf id:collection03 .
+
+id:collection03 a :Collection ;
+    rdfs:label "Collection 03" ;
+    skos:notation "C-03" ;
+    :partOf id:collection04 .
+
+id:collection04 a :Collection ;
+    rdfs:label "Collection 04" ;
+    skos:notation "C-04" ;
+    :partOf id:collection05 .
+
+id:collection05 a :Collection ;
+    rdfs:label "Collection 05" ;
+    skos:notation "C-05" ;
+    :partOf id:collection06 .
+
+id:collection06 a :Collection ;
+    rdfs:label "Collection 06" ;
+    skos:notation "C-06" .
+
+# Alleles
+
+id:allele001 a :Allele ;
+    rdfs:label "Allele 001" ;
+    skos:notation "A-001" ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-14"^^xsd:date ;
+    :batch 11 .
+
+id:allele002 a :Allele ;
+    rdfs:label "Allele 002" ;
+    skos:notation "A-002" ;
+    :status "Recorded" ;
+    :recordedOn "2026-06-03"^^xsd:date ;
+    :batch 6 .
+
+id:allele003 a :Allele ;
+    rdfs:label "Allele 003" ;
+    skos:notation "A-003" ;
+    skos:closeMatch id:allele005 ;
+    :status "Recorded" ;
+    :recordedOn "2026-02-05"^^xsd:date ;
+    :batch 2 .
+
+id:allele004 a :Allele ;
+    rdfs:label "Allele 004" ;
+    skos:notation "A-004" ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-05"^^xsd:date ;
+    :batch 12 .
+
+id:allele005 a :Allele ;
+    rdfs:label "Allele 005" ;
+    skos:notation "A-005" ;
+    :status "Recorded" ;
+    :recordedOn "2026-08-15"^^xsd:date ;
+    :batch 8 .
+
+id:allele006 a :Allele ;
+    rdfs:label "Allele 006" ;
+    skos:notation "A-006" ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-02"^^xsd:date ;
+    :batch 7 .
+
+id:allele007 a :Allele ;
+    rdfs:label "Allele 007" ;
+    skos:notation "A-007" ;
+    :status "Archived" ;
+    :recordedOn "2026-05-23"^^xsd:date ;
+    :batch 5 .
+
+id:allele008 a :Allele ;
+    rdfs:label "Allele 008" ;
+    skos:notation "A-008" ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-14"^^xsd:date ;
+    :batch 7 .
+
+# Antigen ORFs
+
+id:orf001 a :AntigenOrf ;
+    rdfs:label "Antigen ORF 001" ;
+    skos:notation "O-001" ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-03"^^xsd:date ;
+    :batch 4 .
+
+id:orf002 a :AntigenOrf ;
+    rdfs:label "Antigen ORF 002" ;
+    skos:notation "O-002" ;
+    skos:exactMatch id:orf007 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-06"^^xsd:date ;
+    :batch 12 .
+
+id:orf003 a :AntigenOrf ;
+    rdfs:label "Antigen ORF 003" ;
+    skos:notation "O-003" ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-08"^^xsd:date ;
+    :batch 11 .
+
+id:orf004 a :AntigenOrf ;
+    rdfs:label "Antigen ORF 004" ;
+    skos:notation "O-004" ;
+    :status "Draft" ;
+    :recordedOn "2026-11-27"^^xsd:date ;
+    :batch 11 .
+
+id:orf005 a :AntigenOrf ;
+    rdfs:label "Antigen ORF 005" ;
+    skos:notation "O-005" ;
+    :status "Recorded" ;
+    :recordedOn "2026-10-22"^^xsd:date ;
+    :batch 10 .
+
+id:orf006 a :AntigenOrf ;
+    rdfs:label "Antigen ORF 006" ;
+    skos:notation "O-006" ;
+    :status "Archived" ;
+    :recordedOn "2026-12-02"^^xsd:date ;
+    :batch 12 .
+
+id:orf007 a :AntigenOrf ;
+    rdfs:label "Antigen ORF 007" ;
+    skos:notation "O-007" ;
+    :status "Recorded" ;
+    :recordedOn "2026-08-09"^^xsd:date ;
+    :batch 8 .
+
+id:orf008 a :AntigenOrf ;
+    rdfs:label "Antigen ORF 008" ;
+    skos:notation "O-008" ;
+    :status "Draft" ;
+    :recordedOn "2026-06-03"^^xsd:date ;
+    :batch 6 .
+
+# Peptides
+
+id:peptide001 a :Peptide ;
+    rdfs:label "Peptide 001" ;
+    skos:notation "P-001" ;
+    :derivedFrom id:orf006 ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-21"^^xsd:date ;
+    :batch 11 .
+
+id:peptide002 a :Peptide ;
+    rdfs:label "Peptide 002" ;
+    skos:notation "P-002" ;
+    :derivedFrom id:orf002 ;
+    :status "Draft" ;
+    :recordedOn "2026-02-14"^^xsd:date ;
+    :batch 2 .
+
+id:peptide003 a :Peptide ;
+    rdfs:label "Peptide 003" ;
+    skos:notation "P-003" ;
+    :derivedFrom id:orf002 ;
+    :status "Archived" ;
+    :recordedOn "2026-11-06"^^xsd:date ;
+    :batch 11 .
+
+id:peptide004 a :Peptide ;
+    rdfs:label "Peptide 004" ;
+    skos:notation "P-004" ;
+    :derivedFrom id:orf002 ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-10"^^xsd:date ;
+    :batch 11 .
+
+id:peptide005 a :Peptide ;
+    rdfs:label "Peptide 005" ;
+    skos:notation "P-005" ;
+    :derivedFrom id:orf001 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-19"^^xsd:date ;
+    :batch 7 .
+
+id:peptide006 a :Peptide ;
+    rdfs:label "Peptide 006" ;
+    skos:notation "P-006" ;
+    :derivedFrom id:orf003 ;
+    :status "Recorded" ;
+    :recordedOn "2026-08-15"^^xsd:date ;
+    :batch 8 .
+
+id:peptide007 a :Peptide ;
+    rdfs:label "Peptide 007" ;
+    skos:notation "P-007" ;
+    :derivedFrom id:orf008 ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-10"^^xsd:date ;
+    :batch 1 .
+
+id:peptide008 a :Peptide ;
+    rdfs:label "Peptide 008" ;
+    skos:notation "P-008" ;
+    :derivedFrom id:orf002 ;
+    :status "Draft" ;
+    :recordedOn "2026-04-10"^^xsd:date ;
+    :batch 4 .
+
+id:peptide009 a :Peptide ;
+    rdfs:label "Peptide 009" ;
+    skos:notation "P-009" ;
+    :derivedFrom id:orf001 ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-24"^^xsd:date ;
+    :batch 4 .
+
+id:peptide010 a :Peptide ;
+    rdfs:label "Peptide 010" ;
+    skos:notation "P-010" ;
+    :derivedFrom id:orf001 ;
+    :status "Draft" ;
+    :recordedOn "2026-02-28"^^xsd:date ;
+    :batch 2 .
+
+id:peptide011 a :Peptide ;
+    rdfs:label "Peptide 011" ;
+    skos:notation "P-011" ;
+    :derivedFrom id:orf002 ;
+    :status "Recorded" ;
+    :recordedOn "2026-08-10"^^xsd:date ;
+    :batch 8 .
+
+id:peptide012 a :Peptide ;
+    rdfs:label "Peptide 012" ;
+    skos:notation "P-012" ;
+    :derivedFrom id:orf006 ;
+    :status "Recorded" ;
+    :recordedOn "2026-06-01"^^xsd:date ;
+    :batch 6 .
+
+id:peptide013 a :Peptide ;
+    rdfs:label "Peptide 013" ;
+    skos:notation "P-013" ;
+    :derivedFrom id:orf005 ;
+    :status "Recorded" ;
+    :recordedOn "2026-10-26"^^xsd:date ;
+    :batch 10 .
+
+id:peptide014 a :Peptide ;
+    rdfs:label "Peptide 014" ;
+    skos:notation "P-014" ;
+    :derivedFrom id:orf005 ;
+    :status "Draft" ;
+    :recordedOn "2026-09-19"^^xsd:date ;
+    :batch 9 .
+
+id:peptide015 a :Peptide ;
+    rdfs:label "Peptide 015" ;
+    skos:notation "P-015" ;
+    :derivedFrom id:orf008 ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-03"^^xsd:date ;
+    :batch 11 .
+
+id:peptide016 a :Peptide ;
+    rdfs:label "Peptide 016" ;
+    skos:notation "P-016" ;
+    :derivedFrom id:orf008 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-26"^^xsd:date ;
+    :batch 7 .
+
+id:peptide017 a :Peptide ;
+    rdfs:label "Peptide 017" ;
+    skos:notation "P-017" ;
+    :derivedFrom id:orf007 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-07"^^xsd:date ;
+    :batch 7 .
+
+id:peptide018 a :Peptide ;
+    rdfs:label "Peptide 018" ;
+    skos:notation "P-018" ;
+    :derivedFrom id:orf001 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-16"^^xsd:date ;
+    :batch 12 .
+
+id:peptide019 a :Peptide ;
+    rdfs:label "Peptide 019" ;
+    skos:notation "P-019" ;
+    :derivedFrom id:orf004 ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-04"^^xsd:date ;
+    :batch 9 .
+
+id:peptide020 a :Peptide ;
+    rdfs:label "Peptide 020" ;
+    skos:notation "P-020" ;
+    :derivedFrom id:orf004 ;
+    :status "Archived" ;
+    :recordedOn "2026-04-09"^^xsd:date ;
+    :batch 4 .
+
+id:peptide021 a :Peptide ;
+    rdfs:label "Peptide 021" ;
+    skos:notation "P-021" ;
+    :derivedFrom id:orf002 ;
+    :status "Recorded" ;
+    :recordedOn "2026-02-15"^^xsd:date ;
+    :batch 2 .
+
+id:peptide022 a :Peptide ;
+    rdfs:label "Peptide 022" ;
+    skos:notation "P-022" ;
+    :derivedFrom id:orf001 ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-26"^^xsd:date ;
+    :batch 11 .
+
+id:peptide023 a :Peptide ;
+    rdfs:label "Peptide 023" ;
+    skos:notation "P-023" ;
+    :derivedFrom id:orf005 ;
+    :status "Archived" ;
+    :recordedOn "2026-07-15"^^xsd:date ;
+    :batch 7 .
+
+id:peptide024 a :Peptide ;
+    rdfs:label "Peptide 024" ;
+    skos:notation "P-024" ;
+    :derivedFrom id:orf004 ;
+    :status "Archived" ;
+    :recordedOn "2026-02-21"^^xsd:date ;
+    :batch 2 .
+
+id:peptide025 a :Peptide ;
+    rdfs:label "Peptide 025" ;
+    skos:notation "P-025" ;
+    :derivedFrom id:orf002 ;
+    :status "Recorded" ;
+    :recordedOn "2026-03-23"^^xsd:date ;
+    :batch 3 .
+
+id:peptide026 a :Peptide ;
+    rdfs:label "Peptide 026" ;
+    skos:notation "P-026" ;
+    :derivedFrom id:orf006 ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-13"^^xsd:date ;
+    :batch 4 .
+
+id:peptide027 a :Peptide ;
+    rdfs:label "Peptide 027" ;
+    skos:notation "P-027" ;
+    :derivedFrom id:orf002 ;
+    :status "Recorded" ;
+    :recordedOn "2026-08-07"^^xsd:date ;
+    :batch 8 .
+
+id:peptide028 a :Peptide ;
+    rdfs:label "Peptide 028" ;
+    skos:notation "P-028" ;
+    :derivedFrom id:orf006 ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-27"^^xsd:date ;
+    :batch 9 .
+
+id:peptide029 a :Peptide ;
+    rdfs:label "Peptide 029" ;
+    skos:notation "P-029" ;
+    :derivedFrom id:orf005 ;
+    :status "Recorded" ;
+    :recordedOn "2026-10-21"^^xsd:date ;
+    :batch 10 .
+
+id:peptide030 a :Peptide ;
+    rdfs:label "Peptide 030" ;
+    skos:notation "P-030" ;
+    :derivedFrom id:orf008 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-16"^^xsd:date ;
+    :batch 5 .
+
+id:peptide031 a :Peptide ;
+    rdfs:label "Peptide 031" ;
+    skos:notation "P-031" ;
+    :derivedFrom id:orf005 ;
+    :status "Recorded" ;
+    :recordedOn "2026-03-02"^^xsd:date ;
+    :batch 3 .
+
+id:peptide032 a :Peptide ;
+    rdfs:label "Peptide 032" ;
+    skos:notation "P-032" ;
+    :derivedFrom id:orf001 ;
+    :status "Recorded" ;
+    :recordedOn "2026-08-12"^^xsd:date ;
+    :batch 8 .
+
+id:peptide033 a :Peptide ;
+    rdfs:label "Peptide 033" ;
+    skos:notation "P-033" ;
+    :derivedFrom id:orf005 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-06"^^xsd:date ;
+    :batch 12 .
+
+id:peptide034 a :Peptide ;
+    rdfs:label "Peptide 034" ;
+    skos:notation "P-034" ;
+    :derivedFrom id:orf003 ;
+    :status "Archived" ;
+    :recordedOn "2026-01-07"^^xsd:date ;
+    :batch 1 .
+
+id:peptide035 a :Peptide ;
+    rdfs:label "Peptide 035" ;
+    skos:notation "P-035" ;
+    :derivedFrom id:orf002 ;
+    :status "Draft" ;
+    :recordedOn "2026-10-08"^^xsd:date ;
+    :batch 10 .
+
+id:peptide036 a :Peptide ;
+    rdfs:label "Peptide 036" ;
+    skos:notation "P-036" ;
+    :derivedFrom id:orf005 ;
+    :status "Archived" ;
+    :recordedOn "2026-10-16"^^xsd:date ;
+    :batch 10 .
+
+id:peptide037 a :Peptide ;
+    rdfs:label "Peptide 037" ;
+    skos:notation "P-037" ;
+    :derivedFrom id:orf006 ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-28"^^xsd:date ;
+    :batch 4 .
+
+id:peptide038 a :Peptide ;
+    rdfs:label "Peptide 038" ;
+    skos:notation "P-038" ;
+    :derivedFrom id:orf006 ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-14"^^xsd:date ;
+    :batch 9 .
+
+id:peptide039 a :Peptide ;
+    rdfs:label "Peptide 039" ;
+    skos:notation "P-039" ;
+    :derivedFrom id:orf002 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-28"^^xsd:date ;
+    :batch 5 .
+
+id:peptide040 a :Peptide ;
+    rdfs:label "Peptide 040" ;
+    skos:notation "P-040" ;
+    :derivedFrom id:orf005 ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-26"^^xsd:date ;
+    :batch 4 .
+
+id:peptide041 a :Peptide ;
+    rdfs:label "Peptide 041" ;
+    skos:notation "P-041" ;
+    :derivedFrom id:orf004 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-08"^^xsd:date ;
+    :batch 12 .
+
+id:peptide042 a :Peptide ;
+    rdfs:label "Peptide 042" ;
+    skos:notation "P-042" ;
+    :derivedFrom id:orf006 ;
+    :status "Draft" ;
+    :recordedOn "2026-05-20"^^xsd:date ;
+    :batch 5 .
+
+# Receptors
+
+id:receptor001 a :Receptor ;
+    rdfs:label "Receptor 001" ;
+    skos:notation "R-001" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-02-15"^^xsd:date ;
+    :batch 2 .
+
+id:receptor002 a :Receptor ;
+    rdfs:label "Receptor 002" ;
+    skos:notation "R-002" ;
+    :cataloguedIn id:collection05 ;
+    :status "Archived" ;
+    :recordedOn "2026-02-23"^^xsd:date ;
+    :batch 2 .
+
+id:receptor003 a :Receptor ;
+    rdfs:label "Receptor 003" ;
+    skos:notation "R-003" ;
+    :status "Archived" ;
+    :recordedOn "2026-04-02"^^xsd:date ;
+    :batch 4 .
+
+id:receptor004 a :Receptor ;
+    rdfs:label "Receptor 004" ;
+    skos:notation "R-004" ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-18"^^xsd:date ;
+    :batch 9 .
+
+id:receptor005 a :Receptor ;
+    rdfs:label "Receptor 005" ;
+    skos:notation "R-005" ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-03"^^xsd:date ;
+    :batch 9 .
+
+id:receptor006 a :Receptor ;
+    rdfs:label "Receptor 006" ;
+    skos:notation "R-006" ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-16"^^xsd:date ;
+    :batch 11 .
+
+id:receptor007 a :Receptor ;
+    rdfs:label "Receptor 007" ;
+    skos:notation "R-007" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-03"^^xsd:date ;
+    :batch 12 .
+
+id:receptor008 a :Receptor ;
+    rdfs:label "Receptor 008" ;
+    skos:notation "R-008" ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-04"^^xsd:date ;
+    :batch 4 .
+
+id:receptor009 a :Receptor ;
+    rdfs:label "Receptor 009" ;
+    skos:notation "R-009" ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-16"^^xsd:date ;
+    :batch 9 .
+
+id:receptor010 a :Receptor ;
+    rdfs:label "Receptor 010" ;
+    skos:notation "R-010" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-02-21"^^xsd:date ;
+    :batch 2 .
+
+id:receptor011 a :Receptor ;
+    rdfs:label "Receptor 011" ;
+    skos:notation "R-011" ;
+    :cataloguedIn id:collection06 ;
+    :status "Archived" ;
+    :recordedOn "2026-06-04"^^xsd:date ;
+    :batch 6 .
+
+id:receptor012 a :Receptor ;
+    rdfs:label "Receptor 012" ;
+    skos:notation "R-012" ;
+    :status "Archived" ;
+    :recordedOn "2026-06-28"^^xsd:date ;
+    :batch 6 .
+
+id:receptor013 a :Receptor ;
+    rdfs:label "Receptor 013" ;
+    skos:notation "R-013" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-08-23"^^xsd:date ;
+    :batch 8 .
+
+id:receptor014 a :Receptor ;
+    rdfs:label "Receptor 014" ;
+    skos:notation "R-014" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-18"^^xsd:date ;
+    :batch 1 .
+
+id:receptor015 a :Receptor ;
+    rdfs:label "Receptor 015" ;
+    skos:notation "R-015" ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-25"^^xsd:date ;
+    :batch 1 .
+
+id:receptor016 a :Receptor ;
+    rdfs:label "Receptor 016" ;
+    skos:notation "R-016" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-08"^^xsd:date ;
+    :batch 4 .
+
+id:receptor017 a :Receptor ;
+    rdfs:label "Receptor 017" ;
+    skos:notation "R-017" ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-23"^^xsd:date ;
+    :batch 9 .
+
+id:receptor018 a :Receptor ;
+    rdfs:label "Receptor 018" ;
+    skos:notation "R-018" ;
+    :status "Archived" ;
+    :recordedOn "2026-03-09"^^xsd:date ;
+    :batch 3 .
+
+id:receptor019 a :Receptor ;
+    rdfs:label "Receptor 019" ;
+    skos:notation "R-019" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-02-14"^^xsd:date ;
+    :batch 2 .
+
+id:receptor020 a :Receptor ;
+    rdfs:label "Receptor 020" ;
+    skos:notation "R-020" ;
+    :cataloguedIn id:collection06 ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-18"^^xsd:date ;
+    :batch 4 .
+
+id:receptor021 a :Receptor ;
+    rdfs:label "Receptor 021" ;
+    skos:notation "R-021" ;
+    :status "Archived" ;
+    :recordedOn "2026-12-14"^^xsd:date ;
+    :batch 12 .
+
+id:receptor022 a :Receptor ;
+    rdfs:label "Receptor 022" ;
+    skos:notation "R-022" ;
+    :cataloguedIn id:collection02 ;
+    :status "Archived" ;
+    :recordedOn "2026-09-18"^^xsd:date ;
+    :batch 9 .
+
+id:receptor023 a :Receptor ;
+    rdfs:label "Receptor 023" ;
+    skos:notation "R-023" ;
+    :cataloguedIn id:collection06 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-08"^^xsd:date ;
+    :batch 12 .
+
+id:receptor024 a :Receptor ;
+    rdfs:label "Receptor 024" ;
+    skos:notation "R-024" ;
+    :status "Archived" ;
+    :recordedOn "2026-04-06"^^xsd:date ;
+    :batch 4 .
+
+# No class is recorded for this one. A rule works it out from the links that lead to it.
+id:receptor025 rdfs:label "Receptor 025" ;
+    skos:notation "R-025" .
+
+id:receptor026 a :Receptor ;
+    rdfs:label "Receptor 026" ;
+    skos:notation "R-026" ;
+    :cataloguedIn id:collection06 ;
+    :status "Draft" ;
+    :recordedOn "2026-02-09"^^xsd:date ;
+    :batch 2 .
+
+id:receptor028 a :Receptor ;
+    rdfs:label "Receptor 028" ;
+    skos:notation "R-028" ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-07"^^xsd:date ;
+    :batch 1 .
+
+id:receptor029 a :Receptor ;
+    rdfs:label "Receptor 029" ;
+    skos:notation "R-029" ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-04"^^xsd:date ;
+    :batch 5 .
+
+id:receptor030 a :Receptor ;
+    rdfs:label "Receptor 030" ;
+    skos:notation "R-030" ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-07"^^xsd:date ;
+    :batch 1 .
+
+id:receptor031 a :Receptor ;
+    rdfs:label "Receptor 031" ;
+    skos:notation "R-031" ;
+    :cataloguedIn id:collection06 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-02"^^xsd:date ;
+    :batch 5 .
+
+id:receptor032 a :Receptor ;
+    rdfs:label "Receptor 032" ;
+    skos:notation "R-032" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-11"^^xsd:date ;
+    :batch 4 .
+
+id:receptor033 a :Receptor ;
+    rdfs:label "Receptor 033" ;
+    skos:notation "R-033" ;
+    :status "Draft" ;
+    :recordedOn "2026-04-02"^^xsd:date ;
+    :batch 4 .
+
+id:receptor034 a :Receptor ;
+    rdfs:label "Receptor 034" ;
+    skos:notation "R-034" ;
+    :cataloguedIn id:collection03 ;
+    :status "Archived" ;
+    :recordedOn "2026-01-18"^^xsd:date ;
+    :batch 1 .
+
+id:receptor035 a :Receptor ;
+    rdfs:label "Receptor 035" ;
+    skos:notation "R-035" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-16"^^xsd:date ;
+    :batch 5 .
+
+id:receptor036 a :Receptor ;
+    rdfs:label "Receptor 036" ;
+    skos:notation "R-036" ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-24"^^xsd:date ;
+    :batch 4 .
+
+id:receptor037 a :Receptor ;
+    rdfs:label "Receptor 037" ;
+    skos:notation "R-037" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-03-15"^^xsd:date ;
+    :batch 3 .
+
+id:receptor038 a :Receptor ;
+    rdfs:label "Receptor 038" ;
+    skos:notation "R-038" ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-09"^^xsd:date ;
+    :batch 11 .
+
+id:receptor039 a :Receptor ;
+    rdfs:label "Receptor 039" ;
+    skos:notation "R-039" ;
+    :status "Draft" ;
+    :recordedOn "2026-04-17"^^xsd:date ;
+    :batch 4 .
+
+id:receptor040 a :Receptor ;
+    rdfs:label "Receptor 040" ;
+    skos:notation "R-040" ;
+    :cataloguedIn id:collection05 ;
+    :status "Draft" ;
+    :recordedOn "2026-05-04"^^xsd:date ;
+    :batch 5 .
+
+id:receptor041 a :Receptor ;
+    rdfs:label "Receptor 041" ;
+    skos:notation "R-041" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-16"^^xsd:date ;
+    :batch 1 .
+
+id:receptor042 a :Receptor ;
+    rdfs:label "Receptor 042" ;
+    skos:notation "R-042" ;
+    :status "Draft" ;
+    :recordedOn "2026-06-14"^^xsd:date ;
+    :batch 6 .
+
+id:receptor043 a :Receptor ;
+    rdfs:label "Receptor 043" ;
+    skos:notation "R-043" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-06-27"^^xsd:date ;
+    :batch 6 .
+
+id:receptor044 a :Receptor ;
+    rdfs:label "Receptor 044" ;
+    skos:notation "R-044" ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-01"^^xsd:date ;
+    :batch 11 .
+
+id:receptor045 a :Receptor ;
+    rdfs:label "Receptor 045" ;
+    skos:notation "R-045" ;
+    :status "Draft" ;
+    :recordedOn "2026-02-08"^^xsd:date ;
+    :batch 2 .
+
+id:receptor046 a :Receptor ;
+    rdfs:label "Receptor 046" ;
+    skos:notation "R-046" ;
+    :cataloguedIn id:collection02 ;
+    :status "Draft" ;
+    :recordedOn "2026-08-09"^^xsd:date ;
+    :batch 8 .
+
+id:receptor047 a :Receptor ;
+    rdfs:label "Receptor 047" ;
+    skos:notation "R-047" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-13"^^xsd:date ;
+    :batch 12 .
+
+id:receptor048 a :Receptor ;
+    rdfs:label "Receptor 048" ;
+    skos:notation "R-048" ;
+    :status "Archived" ;
+    :recordedOn "2026-01-13"^^xsd:date ;
+    :batch 1 .
+
+id:receptor049 a :Receptor ;
+    rdfs:label "Receptor 049" ;
+    skos:notation "R-049" ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-03"^^xsd:date ;
+    :batch 12 .
+
+id:receptor050 a :Receptor ;
+    rdfs:label "Receptor 050" ;
+    skos:notation "R-050" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-10-19"^^xsd:date ;
+    :batch 10 .
+
+id:receptor051 a :Receptor ;
+    rdfs:label "Receptor 051" ;
+    skos:notation "R-051" ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-24"^^xsd:date ;
+    :batch 11 .
+
+id:receptor052 a :Receptor ;
+    rdfs:label "Receptor 052" ;
+    skos:notation "R-052" ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-23"^^xsd:date ;
+    :batch 7 .
+
+id:receptor053 a :Receptor ;
+    rdfs:label "Receptor 053" ;
+    skos:notation "R-053" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-28"^^xsd:date ;
+    :batch 7 .
+
+id:receptor054 a :Receptor ;
+    rdfs:label "Receptor 054" ;
+    skos:notation "R-054" ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-24"^^xsd:date ;
+    :batch 12 .
+
+id:receptor055 a :Receptor ;
+    rdfs:label "Receptor 055" ;
+    skos:notation "R-055" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-06-06"^^xsd:date ;
+    :batch 6 .
+
+id:receptor056 a :Receptor ;
+    rdfs:label "Receptor 056" ;
+    skos:notation "R-056" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-04"^^xsd:date ;
+    :batch 5 .
+
+id:receptor057 a :Receptor ;
+    rdfs:label "Receptor 057" ;
+    skos:notation "R-057" ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-27"^^xsd:date ;
+    :batch 12 .
+
+id:receptor058 a :Receptor ;
+    rdfs:label "Receptor 058" ;
+    skos:notation "R-058" ;
+    :cataloguedIn id:collection06 ;
+    :status "Draft" ;
+    :recordedOn "2026-11-02"^^xsd:date ;
+    :batch 11 .
+
+id:receptor059 a :Receptor ;
+    rdfs:label "Receptor 059" ;
+    skos:notation "R-059" ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-02"^^xsd:date ;
+    :batch 1 .
+
+id:receptor060 a :Receptor ;
+    rdfs:label "Receptor 060" ;
+    skos:notation "R-060" ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-25"^^xsd:date ;
+    :batch 11 .
+
+id:receptor061 a :Receptor ;
+    rdfs:label "Receptor 061" ;
+    skos:notation "R-061" ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-06"^^xsd:date ;
+    :batch 12 .
+
+id:receptor062 a :Receptor ;
+    rdfs:label "Receptor 062" ;
+    skos:notation "R-062" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-05"^^xsd:date ;
+    :batch 5 .
+
+id:receptor063 a :Receptor ;
+    rdfs:label "Receptor 063" ;
+    skos:notation "R-063" ;
+    :status "Draft" ;
+    :recordedOn "2026-01-11"^^xsd:date ;
+    :batch 1 .
+
+id:receptor064 a :Receptor ;
+    rdfs:label "Receptor 064" ;
+    skos:notation "R-064" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-28"^^xsd:date ;
+    :batch 4 .
+
+id:receptor065 a :Receptor ;
+    rdfs:label "Receptor 065" ;
+    skos:notation "R-065" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-02-18"^^xsd:date ;
+    :batch 2 .
+
+id:receptor066 a :Receptor ;
+    rdfs:label "Receptor 066" ;
+    skos:notation "R-066" ;
+    :status "Draft" ;
+    :recordedOn "2026-01-25"^^xsd:date ;
+    :batch 1 .
+
+id:receptor067 a :Receptor ;
+    rdfs:label "Receptor 067" ;
+    skos:notation "R-067" ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-03-02"^^xsd:date ;
+    :batch 3 .
+
+id:receptor068 a :Receptor ;
+    rdfs:label "Receptor 068" ;
+    skos:notation "R-068" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-10-26"^^xsd:date ;
+    :batch 10 .
+
+id:receptor069 a :Receptor ;
+    rdfs:label "Receptor 069" ;
+    skos:notation "R-069" ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-27"^^xsd:date ;
+    :batch 7 .
+
+id:receptor070 a :Receptor ;
+    rdfs:label "Receptor 070" ;
+    skos:notation "R-070" ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-16"^^xsd:date ;
+    :batch 9 .
+
+id:receptor071 a :Receptor ;
+    rdfs:label "Receptor 071" ;
+    skos:notation "R-071" ;
+    :cataloguedIn id:collection01 ;
+    :status "Archived" ;
+    :recordedOn "2026-01-01"^^xsd:date ;
+    :batch 1 .
+
+id:receptor072 a :Receptor ;
+    rdfs:label "Receptor 072" ;
+    skos:notation "R-072" ;
+    :status "Draft" ;
+    :recordedOn "2026-12-14"^^xsd:date ;
+    :batch 12 .
+
+id:receptor073 a :Receptor ;
+    rdfs:label "Receptor 073" ;
+    skos:notation "R-073" ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-26"^^xsd:date ;
+    :batch 1 .
+
+id:receptor074 a :Receptor ;
+    rdfs:label "Receptor 074" ;
+    skos:notation "R-074" ;
+    :cataloguedIn id:collection06 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-11"^^xsd:date ;
+    :batch 5 .
+
+id:receptor075 a :Receptor ;
+    rdfs:label "Receptor 075" ;
+    skos:notation "R-075" ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-24"^^xsd:date ;
+    :batch 9 .
+
+id:receptor076 a :Receptor ;
+    rdfs:label "Receptor 076" ;
+    skos:notation "R-076" ;
+    :cataloguedIn id:collection02 ;
+    :status "Archived" ;
+    :recordedOn "2026-11-11"^^xsd:date ;
+    :batch 11 .
+
+id:receptor077 a :Receptor ;
+    rdfs:label "Receptor 077" ;
+    skos:notation "R-077" ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-27"^^xsd:date ;
+    :batch 5 .
+
+id:receptor078 a :Receptor ;
+    rdfs:label "Receptor 078" ;
+    skos:notation "R-078" ;
+    :status "Draft" ;
+    :recordedOn "2026-08-14"^^xsd:date ;
+    :batch 8 .
+
+id:receptor079 a :Receptor ;
+    rdfs:label "Receptor 079" ;
+    skos:notation "R-079" ;
+    :cataloguedIn id:collection02 ;
+    :status "Archived" ;
+    :recordedOn "2026-11-24"^^xsd:date ;
+    :batch 11 .
+
+id:receptor080 a :Receptor ;
+    rdfs:label "Receptor 080" ;
+    skos:notation "R-080" ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-10-16"^^xsd:date ;
+    :batch 10 .
+
+id:receptor081 a :Receptor ;
+    rdfs:label "Receptor 081" ;
+    skos:notation "R-081" ;
+    :status "Recorded" ;
+    :recordedOn "2026-08-06"^^xsd:date ;
+    :batch 8 .
+
+id:receptor082 a :Receptor ;
+    rdfs:label "Receptor 082" ;
+    skos:notation "R-082" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-11"^^xsd:date ;
+    :batch 7 .
+
+id:receptor083 a :Receptor ;
+    rdfs:label "Receptor 083" ;
+    skos:notation "R-083" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-10-17"^^xsd:date ;
+    :batch 10 .
+
+id:receptor084 a :Receptor ;
+    rdfs:label "Receptor 084" ;
+    skos:notation "R-084" ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-10"^^xsd:date ;
+    :batch 11 .
+
+id:receptor085 a :Receptor ;
+    rdfs:label "Receptor 085" ;
+    skos:notation "R-085" ;
+    :cataloguedIn id:collection04 ;
+    :status "Archived" ;
+    :recordedOn "2026-06-01"^^xsd:date ;
+    :batch 6 .
+
+id:receptor086 a :Receptor ;
+    rdfs:label "Receptor 086" ;
+    skos:notation "R-086" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-17"^^xsd:date ;
+    :batch 9 .
+
+id:receptor087 a :Receptor ;
+    rdfs:label "Receptor 087" ;
+    skos:notation "R-087" ;
+    :status "Archived" ;
+    :recordedOn "2026-04-01"^^xsd:date ;
+    :batch 4 .
+
+id:receptor088 a :Receptor ;
+    rdfs:label "Receptor 088" ;
+    skos:notation "R-088" ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-11"^^xsd:date ;
+    :batch 1 .
+
+id:receptor089 a :Receptor ;
+    rdfs:label "Receptor 089" ;
+    skos:notation "R-089" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-03-25"^^xsd:date ;
+    :batch 3 .
+
+id:receptor090 a :Receptor ;
+    rdfs:label "Receptor 090" ;
+    skos:notation "R-090" ;
+    :status "Recorded" ;
+    :recordedOn "2026-08-13"^^xsd:date ;
+    :batch 8 .
+
+id:receptor091 a :Receptor ;
+    rdfs:label "Receptor 091" ;
+    skos:notation "R-091" ;
+    :cataloguedIn id:collection06 ;
+    :status "Recorded" ;
+    :recordedOn "2026-03-11"^^xsd:date ;
+    :batch 3 .
+
+id:receptor092 a :Receptor ;
+    rdfs:label "Receptor 092" ;
+    skos:notation "R-092" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-03-26"^^xsd:date ;
+    :batch 3 .
+
+id:receptor093 a :Receptor ;
+    rdfs:label "Receptor 093" ;
+    skos:notation "R-093" ;
+    :status "Draft" ;
+    :recordedOn "2026-07-13"^^xsd:date ;
+    :batch 7 .
+
+id:receptor094 a :Receptor ;
+    rdfs:label "Receptor 094" ;
+    skos:notation "R-094" ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-12"^^xsd:date ;
+    :batch 12 .
+
+id:receptor095 a :Receptor ;
+    rdfs:label "Receptor 095" ;
+    skos:notation "R-095" ;
+    :cataloguedIn id:collection06 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-21"^^xsd:date ;
+    :batch 5 .
+
+id:receptor096 a :Receptor ;
+    rdfs:label "Receptor 096" ;
+    skos:notation "R-096" ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-22"^^xsd:date ;
+    :batch 5 .
+
+id:receptor097 a :Receptor ;
+    rdfs:label "Receptor 097" ;
+    skos:notation "R-097" ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-08-08"^^xsd:date ;
+    :batch 8 .
+
+id:receptor098 a :Receptor ;
+    rdfs:label "Receptor 098" ;
+    skos:notation "R-098" ;
+    :cataloguedIn id:collection01 ;
+    :status "Draft" ;
+    :recordedOn "2026-10-21"^^xsd:date ;
+    :batch 10 .
+
+id:receptor099 a :Receptor ;
+    rdfs:label "Receptor 099" ;
+    skos:notation "R-099" ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-04"^^xsd:date ;
+    :batch 7 .
+
+id:receptor100 a :Receptor ;
+    rdfs:label "Receptor 100" ;
+    skos:notation "R-100" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-02-11"^^xsd:date ;
+    :batch 2 .
+
+id:receptor101 a :Receptor ;
+    rdfs:label "Receptor 101" ;
+    skos:notation "R-101" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-08"^^xsd:date ;
+    :batch 12 .
+
+id:receptor102 a :Receptor ;
+    rdfs:label "Receptor 102" ;
+    skos:notation "R-102" ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-27"^^xsd:date ;
+    :batch 4 .
+
+id:receptor103 a :Receptor ;
+    rdfs:label "Receptor 103" ;
+    skos:notation "R-103" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-15"^^xsd:date ;
+    :batch 12 .
+
+id:receptor104 a :Receptor ;
+    rdfs:label "Receptor 104" ;
+    skos:notation "R-104" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-18"^^xsd:date ;
+    :batch 5 .
+
+id:receptor105 a :Receptor ;
+    rdfs:label "Receptor 105" ;
+    skos:notation "R-105" ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-05"^^xsd:date ;
+    :batch 9 .
+
+id:receptor106 a :Receptor ;
+    rdfs:label "Receptor 106" ;
+    skos:notation "R-106" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-10"^^xsd:date ;
+    :batch 12 .
+
+id:receptor107 a :Receptor ;
+    rdfs:label "Receptor 107" ;
+    skos:notation "R-107" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-02-04"^^xsd:date ;
+    :batch 2 .
+
+id:receptor108 a :Receptor ;
+    rdfs:label "Receptor 108" ;
+    skos:notation "R-108" ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-01"^^xsd:date ;
+    :batch 5 .
+
+id:receptor109 a :Receptor ;
+    rdfs:label "Receptor 109" ;
+    skos:notation "R-109" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-09"^^xsd:date ;
+    :batch 7 .
+
+id:receptor110 a :Receptor ;
+    rdfs:label "Receptor 110" ;
+    skos:notation "R-110" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-03-05"^^xsd:date ;
+    :batch 3 .
+
+id:receptor111 a :Receptor ;
+    rdfs:label "Receptor 111" ;
+    skos:notation "R-111" ;
+    :status "Recorded" ;
+    :recordedOn "2026-10-20"^^xsd:date ;
+    :batch 10 .
+
+id:receptor112 a :Receptor ;
+    rdfs:label "Receptor 112" ;
+    skos:notation "R-112" ;
+    :cataloguedIn id:collection05 ;
+    :status "Archived" ;
+    :recordedOn "2026-04-25"^^xsd:date ;
+    :batch 4 .
+
+id:receptor113 a :Receptor ;
+    rdfs:label "Receptor 113" ;
+    skos:notation "R-113" ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-04-23"^^xsd:date ;
+    :batch 4 .
+
+id:receptor114 a :Receptor ;
+    rdfs:label "Receptor 114" ;
+    skos:notation "R-114" ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-13"^^xsd:date ;
+    :batch 9 .
+
+id:receptor115 a :Receptor ;
+    rdfs:label "Receptor 115" ;
+    skos:notation "R-115" ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-06-27"^^xsd:date ;
+    :batch 6 .
+
+id:receptor116 a :Receptor ;
+    rdfs:label "Receptor 116" ;
+    skos:notation "R-116" ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-17"^^xsd:date ;
+    :batch 9 .
+
+id:receptor117 a :Receptor ;
+    rdfs:label "Receptor 117" ;
+    skos:notation "R-117" ;
+    :status "Recorded" ;
+    :recordedOn "2026-02-08"^^xsd:date ;
+    :batch 2 .
+
+id:receptor118 a :Receptor ;
+    rdfs:label "Receptor 118" ;
+    skos:notation "R-118" ;
+    :cataloguedIn id:collection04 ;
+    :status "Draft" ;
+    :recordedOn "2026-07-15"^^xsd:date ;
+    :batch 7 .
+
+id:receptor119 a :Receptor ;
+    rdfs:label "Receptor 119" ;
+    skos:notation "R-119" ;
+    :cataloguedIn id:collection01 ;
+    :status "Draft" ;
+    :recordedOn "2026-12-26"^^xsd:date ;
+    :batch 12 .
+
+id:receptor120 a :Receptor ;
+    rdfs:label "Receptor 120" ;
+    skos:notation "R-120" ;
+    :status "Recorded" ;
+    :recordedOn "2026-11-25"^^xsd:date ;
+    :batch 11 .
+
+# Targets
+
+id:target001 a :Target ;
+    rdfs:label "Target 001" ;
+    skos:notation "T-001" ;
+    :includesAllele id:allele005 ;
+    :includesPeptide id:peptide001 , id:peptide002 ;
+    :recordedReceptor id:receptor028 , id:receptor029 , id:receptor040 ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-05-16"^^xsd:date ;
+    :batch 5 .
+
+id:target002 a :Target ;
+    rdfs:label "Target 002" ;
+    skos:notation "T-002" ;
+    :includesAllele id:allele007 ;
+    :includesPeptide id:peptide003 , id:peptide004 ;
+    :recordedReceptor id:receptor009 , id:receptor010 , id:receptor017 , id:receptor030 ,
+        id:receptor031 , id:receptor032 , id:receptor033 ;
+    :cataloguedIn id:collection06 ;
+    :status "Draft" ;
+    :recordedOn "2026-05-09"^^xsd:date ;
+    :batch 5 .
+
+id:target003 a :Target ;
+    rdfs:label "Target 003" ;
+    skos:notation "T-003" ;
+    :includesAllele id:allele008 ;
+    :includesPeptide id:peptide005 , id:peptide006 ;
+    :recordedReceptor id:receptor013 , id:receptor022 , id:receptor024 , id:receptor032 ,
+        id:receptor034 , id:receptor035 , id:receptor036 , id:receptor037 ,
+        id:receptor038 , id:receptor039 , id:receptor040 , id:receptor043 ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-25"^^xsd:date ;
+    :batch 12 .
+
+id:target004 a :Target ;
+    rdfs:label "Target 004" ;
+    skos:notation "T-004" ;
+    :includesAllele id:allele004 ;
+    :includesPeptide id:peptide007 , id:peptide008 ;
+    :recordedReceptor id:receptor041 ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-22"^^xsd:date ;
+    :batch 7 .
+
+id:target005 a :Target ;
+    rdfs:label "Target 005" ;
+    skos:notation "T-005" ;
+    :includesAllele id:allele008 ;
+    :includesPeptide id:peptide009 , id:peptide010 ;
+    :recordedReceptor id:receptor005 , id:receptor037 , id:receptor042 , id:receptor043 ,
+        id:receptor044 , id:receptor045 , id:receptor046 , id:receptor054 ,
+        id:receptor055 ;
+    :cataloguedIn id:collection03 ;
+    :status "Recorded" ;
+    :recordedOn "2026-01-16"^^xsd:date ;
+    :batch 1 .
+
+id:target006 a :Target ;
+    rdfs:label "Target 006" ;
+    skos:notation "T-006" ;
+    :includesAllele id:allele005 ;
+    :includesPeptide id:peptide011 , id:peptide012 ;
+    :recordedReceptor id:receptor006 , id:receptor036 , id:receptor042 , id:receptor044 ,
+        id:receptor046 , id:receptor047 , id:receptor048 , id:receptor049 ,
+        id:receptor050 , id:receptor051 , id:receptor052 , id:receptor053 ,
+        id:receptor054 , id:receptor056 ;
+    :cataloguedIn id:collection02 ;
+    :status "Draft" ;
+    :recordedOn "2026-09-08"^^xsd:date ;
+    :batch 9 .
+
+id:target007 a :Target ;
+    rdfs:label "Target 007" ;
+    skos:notation "T-007" ;
+    :includesAllele id:allele001 ;
+    :includesPeptide id:peptide013 , id:peptide014 ;
+    :recordedReceptor id:receptor004 , id:receptor022 , id:receptor055 , id:receptor056 ;
+    :cataloguedIn id:collection01 ;
+    :status "Draft" ;
+    :recordedOn "2026-03-19"^^xsd:date ;
+    :batch 3 .
+
+id:target008 a :Target ;
+    rdfs:label "Target 008" ;
+    skos:notation "T-008" ;
+    :includesAllele id:allele002 ;
+    :includesPeptide id:peptide015 , id:peptide016 ;
+    :recordedReceptor id:receptor019 , id:receptor057 , id:receptor058 , id:receptor059 ,
+        id:receptor060 , id:receptor068 ;
+    :cataloguedIn id:collection05 ;
+    :status "Draft" ;
+    :recordedOn "2026-03-27"^^xsd:date ;
+    :batch 3 .
+
+id:target009 a :Target ;
+    rdfs:label "Target 009" ;
+    skos:notation "T-009" ;
+    :includesAllele id:allele002 ;
+    :includesPeptide id:peptide017 , id:peptide018 ;
+    :recordedReceptor id:receptor051 , id:receptor061 ;
+    :cataloguedIn id:collection05 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-07"^^xsd:date ;
+    :batch 12 .
+
+id:target010 a :Target ;
+    rdfs:label "Target 010" ;
+    skos:notation "T-010" ;
+    :includesAllele id:allele003 ;
+    :includesPeptide id:peptide019 , id:peptide020 ;
+    :recordedReceptor id:receptor016 , id:receptor055 , id:receptor058 , id:receptor062 ,
+        id:receptor063 , id:receptor064 , id:receptor065 , id:receptor066 ,
+        id:receptor067 , id:receptor068 , id:receptor075 ;
+    :cataloguedIn id:collection06 ;
+    :status "Archived" ;
+    :recordedOn "2026-01-16"^^xsd:date ;
+    :batch 1 .
+
+id:target011 a :Target ;
+    rdfs:label "Target 011" ;
+    skos:notation "T-011" ;
+    :includesAllele id:allele006 ;
+    :includesPeptide id:peptide021 , id:peptide022 ;
+    :recordedReceptor id:receptor058 , id:receptor059 , id:receptor069 , id:receptor070 ,
+        id:receptor071 ;
+    :cataloguedIn id:collection02 ;
+    :status "Draft" ;
+    :recordedOn "2026-10-26"^^xsd:date ;
+    :batch 10 .
+
+id:target012 a :Target ;
+    rdfs:label "Target 012" ;
+    skos:notation "T-012" ;
+    :includesAllele id:allele007 ;
+    :includesPeptide id:peptide023 , id:peptide024 ;
+    :recordedReceptor id:receptor062 , id:receptor072 , id:receptor073 , id:receptor074 ,
+        id:receptor075 , id:receptor076 , id:receptor077 , id:receptor080 ;
+    :cataloguedIn id:collection04 ;
+    :status "Recorded" ;
+    :recordedOn "2026-03-04"^^xsd:date ;
+    :batch 3 .
+
+id:target013 a :Target ;
+    rdfs:label "Target 013" ;
+    skos:notation "T-013" ;
+    :includesAllele id:allele008 ;
+    :includesPeptide id:peptide025 , id:peptide026 ;
+    :recordedReceptor id:receptor069 , id:receptor077 , id:receptor078 , id:receptor079 ,
+        id:receptor080 , id:receptor081 , id:receptor082 , id:receptor083 ,
+        id:receptor084 , id:receptor089 ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-10-07"^^xsd:date ;
+    :batch 10 .
+
+id:target014 a :Target ;
+    rdfs:label "Target 014" ;
+    skos:notation "T-014" ;
+    rdfs:comment "The target with the most recorded links in the demo." ;
+    :includesAllele id:allele007 ;
+    :includesPeptide id:peptide042 ;
+    :recordedReceptor id:receptor001 , id:receptor002 , id:receptor003 , id:receptor004 ,
+        id:receptor005 , id:receptor006 , id:receptor007 , id:receptor008 ,
+        id:receptor009 , id:receptor010 , id:receptor011 , id:receptor012 ,
+        id:receptor013 , id:receptor014 , id:receptor015 , id:receptor016 ,
+        id:receptor017 , id:receptor018 , id:receptor019 , id:receptor020 ,
+        id:receptor021 , id:receptor022 , id:receptor023 , id:receptor024 ,
+        id:receptor025 ;
+    :cataloguedIn id:collection01 ;
+    procyon:uncertain "An uncertain match is waiting for review. No link has been made." ;
+    :status "Recorded" ;
+    :recordedOn "2026-06-06"^^xsd:date ;
+    :batch 6 .
+
+id:target015 a :Target ;
+    rdfs:label "Target 015" ;
+    skos:notation "T-015" ;
+    :includesPeptide id:peptide027 , id:peptide028 ;
+    :recordedReceptor id:receptor009 , id:receptor077 , id:receptor083 , id:receptor084 ,
+        id:receptor085 , id:receptor086 ;
+    :cataloguedIn id:collection02 ;
+    :status "Archived" ;
+    :recordedOn "2026-05-16"^^xsd:date ;
+    :batch 5 .
+
+id:target016 a :Target ;
+    rdfs:label "Target 016" ;
+    skos:notation "T-016" ;
+    :includesAllele id:allele005 ;
+    :includesPeptide id:peptide029 , id:peptide030 ;
+    :recordedReceptor id:receptor087 , id:receptor088 , id:receptor095 ;
+    :cataloguedIn id:collection05 ;
+    :status "Archived" ;
+    :recordedOn "2026-07-28"^^xsd:date ;
+    :batch 7 .
+
+id:target017 a :Target ;
+    rdfs:label "Target 017" ;
+    skos:notation "T-017" ;
+    :includesAllele id:allele005 ;
+    :includesPeptide id:peptide031 , id:peptide032 ;
+    :recordedReceptor id:receptor003 , id:receptor014 , id:receptor019 , id:receptor088 ,
+        id:receptor089 , id:receptor090 , id:receptor091 , id:receptor092 ,
+        id:receptor093 , id:receptor094 , id:receptor095 , id:receptor096 ,
+        id:receptor099 ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-09-17"^^xsd:date ;
+    :batch 9 .
+
+id:target018 a :Target ;
+    rdfs:label "Target 018" ;
+    skos:notation "T-018" ;
+    :includesAllele id:allele002 ;
+    :includesPeptide id:peptide033 , id:peptide034 ;
+    :recordedReceptor id:receptor097 ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-28"^^xsd:date ;
+    :batch 7 .
+
+id:target019 a :Target ;
+    rdfs:label "Target 019" ;
+    skos:notation "T-019" ;
+    :includesAllele id:allele005 ;
+    :includesPeptide id:peptide035 , id:peptide036 ;
+    :recordedReceptor id:receptor094 , id:receptor098 , id:receptor099 , id:receptor100 ,
+        id:receptor101 , id:receptor104 , id:receptor111 ;
+    :cataloguedIn id:collection01 ;
+    :status "Recorded" ;
+    :recordedOn "2026-12-18"^^xsd:date ;
+    :batch 12 .
+
+id:target020 a :Target ;
+    rdfs:label "Target 020" ;
+    skos:notation "T-020" ;
+    :includesAllele id:allele001 ;
+    :includesPeptide id:peptide037 ;
+    :recordedReceptor id:receptor004 , id:receptor016 , id:receptor089 , id:receptor090 ,
+        id:receptor102 , id:receptor103 , id:receptor104 , id:receptor105 ,
+        id:receptor106 ;
+    :cataloguedIn id:collection06 ;
+    :status "Archived" ;
+    :recordedOn "2026-11-26"^^xsd:date ;
+    :batch 11 .
+
+id:target021 a :Target ;
+    rdfs:label "Target 021" ;
+    skos:notation "T-021" ;
+    :includesAllele id:allele008 ;
+    :includesPeptide id:peptide038 ;
+    :recordedReceptor id:receptor019 , id:receptor107 , id:receptor108 , id:receptor112 ;
+    :cataloguedIn id:collection04 ;
+    :status "Draft" ;
+    :recordedOn "2026-08-28"^^xsd:date ;
+    :batch 8 .
+
+id:target022 a :Target ;
+    rdfs:label "Target 022" ;
+    skos:notation "T-022" ;
+    :includesAllele id:allele004 ;
+    :includesPeptide id:peptide039 ;
+    :recordedReceptor id:receptor001 , id:receptor004 , id:receptor012 , id:receptor100 ,
+        id:receptor103 , id:receptor109 , id:receptor110 , id:receptor111 ,
+        id:receptor112 , id:receptor113 , id:receptor114 , id:receptor115 ,
+        id:receptor116 , id:receptor120 ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-17"^^xsd:date ;
+    :batch 7 .
+
+id:target023 a :Target ;
+    rdfs:label "Target 023" ;
+    skos:notation "T-023" ;
+    :includesAllele id:allele001 ;
+    :includesPeptide id:peptide040 ;
+    :recordedReceptor id:receptor114 , id:receptor117 ;
+    :cataloguedIn id:collection02 ;
+    :status "Recorded" ;
+    :recordedOn "2026-07-10"^^xsd:date ;
+    :batch 7 .
+
+id:target024 a :Target ;
+    rdfs:label "Target 024" ;
+    skos:notation "T-024" ;
+    :includesAllele id:allele005 ;
+    :includesPeptide id:peptide041 ;
+    :recordedReceptor id:receptor002 , id:receptor007 , id:receptor016 , id:receptor017 ,
+        id:receptor020 , id:receptor026 , id:receptor111 , id:receptor114 ,
+        id:receptor117 , id:receptor118 , id:receptor119 , id:receptor120 ;
+    :cataloguedIn id:collection04 ;
+    :status "Archived" ;
+    :recordedOn "2026-01-01"^^xsd:date ;
+    :batch 1 .
+
+# Stated a second time on purpose. Release counts it once and adds a note.
+id:target014 :recordedReceptor id:receptor008 .
