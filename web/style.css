@@ -82,7 +82,8 @@ label.check > input { width: 18px; min-height: 18px; margin: 0; accent-color: va
 .shell { height: 100dvh; display: flex; flex-direction: column; }
 .top { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 0 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 9px; font-size: 1.22rem; letter-spacing: -.02em; margin-right: 14px; }
-.brand b { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A long name takes two lines, so that its end can be read too. */
+.brand b { max-width: 300px; line-height: 1.2; text-wrap: balance; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .top nav { display: flex; gap: 3px; }
 .top nav button, .panels button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 13px; border: 0; border-radius: 9px; background: none; font-weight: 580; color: var(--muted); }
 .top nav button:hover, .panels button:hover { color: var(--ink); background: var(--raised); }

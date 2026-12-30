@@ -94,7 +94,8 @@ class ReleaseCase(unittest.TestCase):
     def publish(self, at: str = AT, **versions: str) -> dict[str, dict[str, Any]]:
         """Publish with new versions for some graphs, and return the entries by graph."""
         for graph in self.config["graphs"]:
-            graph["version"] = versions.get(graph["id"], graph["version"])
+            if graph["id"] in versions:
+                graph["version"] = versions[graph["id"]]
         return by_id(publish(self.save(), self.store, at).manifest)
 
     def live(self) -> dict[str, dict[str, Any]]:

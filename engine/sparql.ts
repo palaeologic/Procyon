@@ -3,8 +3,8 @@
  * memory. It only ever reads, and the WebAssembly it runs on has no way to open a connection.
  */
 import { createHash } from "node:crypto";
-import { closeSync, openSync, readFileSync, readSync } from "node:fs";
-import { initSync, namedNode, Store } from "oxigraph/web.js";
+import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { defaultGraph, initSync, namedNode, Store, type DefaultGraph, type NamedNode } from "oxigraph/web.js";
 import type { GraphEntry, Policy } from "../contract/release.ts";
 import { UnusableRelease } from "./load.ts";
 
@@ -33,28 +33,34 @@ export const MOST = { rows: 100_000, bytes: 32 * 1024 * 1024 };
 export class SparqlEngine {
   private readonly memory: WebAssembly.Memory;
   private readonly store: Store;
-  /** Whether no two graphs can make the same statement. */
-  private readonly apart: boolean;
+  /** Graphs that make every statement exactly once. Left out if the released ones do. */
+  private readonly once?: (DefaultGraph | NamedNode)[];
 
   constructor(graphs: RdfGraph[], file: (sha256: string) => string, policy: Policy) {
     this.memory = initSync({ module: readFileSync(WASM) }).memory;
     this.store = new Store();
-    const screen = contentGuard(policy);
-    for (const graph of graphs) {
+    const load = (graph: RdfGraph, use: Use) => {
       // An error doesn't come back out of WebAssembly as it went in, so the reason is kept here.
       let reason: string | undefined;
       const refuse = (why: string): never => { throw new Error(reason = why); };
       try {
-        this.store.load(pieces(file(graph.rdf), graph, screen, refuse), { format: "application/n-quads" });
+        this.store.load(pieces(file(graph.rdf), graph, use, refuse), { format: "application/n-quads" });
       } catch (error) {
         throw new UnusableRelease(`${graph.id}: its RDF ${reason ?? (error instanceof WebAssembly.RuntimeError ? "is too large for SPARQL" : "can't be read")}`);
       }
-    }
+    };
+    const screen = contentGuard(policy);
+    for (const graph of graphs) load(graph, screen);
     // Records never repeat their definitions, and conclusions never repeat their records.
-    this.apart = new Set(graphs.map(graph => graph.role)).size === graphs.length;
+    if (new Set(graphs.map(graph => graph.role)).size === graphs.length) return;
     // Oxigraph gives a statement once for each graph that makes it, also when it is asked about all
-    // graphs as one. Counts would be wrong, so in that case one graph of its own holds each once.
-    if (!this.apart) this.store.update("INSERT { ?s ?p ?o } WHERE { GRAPH ?g { ?s ?p ?o } }");
+    // graphs as one, and counts would be wrong. So the default graph gets what all but the largest
+    // say, where each statement is there once, and then loses what the largest says as well.
+    const size = ({ rdf }: RdfGraph) => statSync(file(rdf)).size;
+    const largest = graphs.reduce((one, other) => size(other) > size(one) ? other : one);
+    for (const graph of graphs) if (graph !== largest) load(graph, withoutName);
+    this.store.update(`DELETE { ?s ?p ?o } WHERE { ?s ?p ?o . GRAPH <${largest.iri}> { ?s ?p ?o } }`);
+    this.once = [defaultGraph(), namedNode(largest.iri)];
   }
 
   /**
@@ -84,13 +90,11 @@ export class SparqlEngine {
       const end = top.findLast(({ word }) => word === "VALUES")?.at ?? query.length;
       text = `${query.slice(0, end)}\nLIMIT ${MOST.rows + 1}\n${query.slice(end)}`;
     }
-    const chosen = from.length > 0 || named.length > 0;
+    const graphs = from.length || named.length ? { default_graph: from.map(iri => namedNode(iri)), named_graphs: named.map(iri => namedNode(iri)) }
+      : words.some(({ word }) => word === "FROM") ? {} : this.once ? { default_graph: this.once } : { use_default_graph_as_union: true };
     let body: string;
     try {
-      body = this.store.query(text, {
-        results_format: type, use_default_graph_as_union: this.apart && !chosen && !words.some(({ word }) => word === "FROM"),
-        ...(chosen ? { default_graph: from.map(iri => namedNode(iri)), named_graphs: named.map(iri => namedNode(iri)) } : {}),
-      }) as string;
+      body = this.store.query(text, { results_format: type, ...graphs }) as string;
     } catch (error) {
       if (!(error instanceof Error) || error.name !== "Error") throw error;
       return explain(error.message, query);
@@ -113,10 +117,11 @@ export class SparqlEngine {
 // Reading the files
 
 type Refuse = (why: string) => never;
-type Screen = (lines: string, graph: RdfGraph, refuse: Refuse) => void;
+/** Gets whole lines, and can give back others to load in their place. */
+type Use = (lines: string, graph: RdfGraph, refuse: Refuse) => string | void;
 
 /** A file piece by piece, because RDF with its proofs is large. Nothing is kept of one that doesn't match its digest. */
-function* pieces(path: string, graph: RdfGraph, screen: Screen, refuse: Refuse) {
+function* pieces(path: string, graph: RdfGraph, use: Use, refuse: Refuse) {
   const hash = createHash("sha256"), decoder = new TextDecoder("utf-8", { fatal: true });
   const buffer = Buffer.allocUnsafe(PIECE);
   const file = openSync(path, "r");
@@ -128,8 +133,7 @@ function* pieces(path: string, graph: RdfGraph, screen: Screen, refuse: Refuse) 
       const text = rest + decoder.decode(piece, { stream: true });
       const end = text.lastIndexOf("\n") + 1;
       rest = text.slice(end);
-      screen(text.slice(0, end), graph, refuse);
-      yield piece;
+      yield use(text.slice(0, end), graph, refuse) ?? piece;
     }
   } finally {
     closeSync(file);
@@ -137,11 +141,14 @@ function* pieces(path: string, graph: RdfGraph, screen: Screen, refuse: Refuse) 
   if (rest || hash.digest("hex") !== graph.rdf) refuse("doesn't match its digest");
 }
 
+/** Puts statements into the default graph. The first time they were read, each line was seen to end like this. */
+const withoutName: Use = (lines, { iri }) => lines.replaceAll(` <${iri}> .\n`, " .\n");
+
 /** Every text, and every name that Procyon didn't make itself. */
 const TERMS = /"((?:[^"\\]|\\.)*)"|<(?!urn:procyon:)([^>]*)>/g;
 
 /** The check that an index makes of its own files (engine/load.ts), on RDF. Readers see names here too, so it covers those. */
-function contentGuard({ prohibited }: Policy): Screen {
+function contentGuard({ prohibited }: Policy): Use {
   const predicates = new Set(prohibited.predicates);
   const patterns = prohibited.patterns.map(pattern => new RegExp(pattern, "u"));
   return (lines, { iri }, refuse) => {

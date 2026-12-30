@@ -1,9 +1,10 @@
 """Write a graph as sorted N-Quads, and read one back. Conclusions carry PROV-O proofs."""
 
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from hashlib import sha256
-from itertools import islice
+from itertools import accumulate, islice
 import json
 from typing import NamedTuple
 
@@ -31,55 +32,64 @@ PUBLISHED_NOTES = {"uncertain": PROCYON + "uncertain", "other": PROCYON + "note"
 
 
 class References(NamedTuple):
-    """`<id>@<version>` of a graph of conclusions and of its two sources."""
+    """`<id>@<version>` of a graph of conclusions, its record graphs and its ontology."""
 
     graph: str
-    records: str
+    records: tuple[str, ...]
     ontology: str
 
 
 class Evidence:
-    """What a graph of conclusions needs in order to name its premises."""
+    """What a graph of conclusions needs in order to name its premises.
 
-    def __init__(self, names: References, records: Sequence[Fact], values: Sequence[Value],
+    Statements about records are numbered through: the facts and then the values of each record
+    graph in turn, and at the end the conclusions.
+    """
+
+    def __init__(self, names: References, records: Sequence[Content],
                  conclusions: Sequence[Fact], ontology: Sequence[Fact]) -> None:
         self.names = names
-        self.conclusions = conclusions
         self.ontology = ontology
         # One for each conclusion, to be filled in by whoever calculates them.
         self.fingerprints = [""] * len(conclusions)
-        self._records = records
-        self._values = values
+        self._rows: list[tuple[str, Sequence[Fact | Value]]] = [
+            (name, rows) for name, content in zip(names.records, records)
+            for rows in (content.facts, content.values)]
+        self._rows.append((names.graph, conclusions))
+        # The number of the first statement in each of these.
+        self._firsts = list(accumulate((len(rows) for _, rows in self._rows), initial=0))[:-1]
         # Most proofs share a few definitions, so their lines are written once.
         self._definitions = [f"premise {names.ontology} {' '.join(fact)}" for fact in ontology]
 
     def about_records(self, proof: Proof) -> list[tuple[str, Fact | Value]]:
         """The premises that aren't definitions, each with its graph, in reading order."""
-        first = len(self._records)
-        return [(self.names.records, self._records[i]) if i < first else self._later(i - first)
-                for i in proof.records]
+        return [self._statement(i) for i in proof.records]
 
     def told(self, proof: Proof) -> list[str]:
         """The premises as lines of the text behind a fingerprint."""
-        start, records, first = f"premise {self.names.records} ", self._records, len(self._records)
-        lines = [start + " ".join(records[i]) if i < first else self._told_later(i - first)
+        # Most premises are facts of the first graph, so those take the shortest way.
+        (graph, records), first = self._rows[0], self._firsts[1]
+        start = f"premise {graph} "
+        lines = [start + " ".join(records[i]) if i < first else self._told(i)
                  for i in proof.records]
         lines += [self._definitions[i] for i in proof.ontology]
         return lines
 
-    def _later(self, i: int) -> tuple[str, Fact | Value]:
-        if i < len(self._values):
-            return self.names.records, self._values[i]
-        return self.names.graph, self.conclusions[i - len(self._values)]
+    def _statement(self, i: int) -> tuple[str, Fact | Value]:
+        place = bisect_right(self._firsts, i) - 1
+        graph, rows = self._rows[place]
+        return graph, rows[i - self._firsts[place]]
 
-    def _told_later(self, i: int) -> str:
-        graph, (subject, predicate, *end) = self._later(i)
+    def _told(self, i: int) -> str:
+        graph, (subject, predicate, *end) = self._statement(i)
         if len(end) == 3:
             value = json.dumps(end, ensure_ascii=False, separators=(",", ":"))
             return f"premise {graph} {subject} {predicate} {value}"
+        said = f"premise {graph} {subject} {predicate} {end[0]}"
+        if i < self._firsts[-1]:
+            return said
         # A conclusion brings its own fingerprint, so this one covers everything below it.
-        print_ = self.fingerprints[i - len(self._values)]
-        return f"premise {graph} {subject} {predicate} {end[0]} {print_}"
+        return f"{said} {self.fingerprints[i - self._firsts[-1]]}"
 
 
 def export(content: Content, names: Names, graph_iri: str,

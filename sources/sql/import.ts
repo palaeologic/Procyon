@@ -11,15 +11,16 @@ import { identify, literal, nameless, usable } from "./values.ts";
 const TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const GONE = "links to rows that don't exist";
 
-export async function importSql(databases: Database[], model: Model, to: Export): Promise<Tables> {
+/** `exportOf` names a database. All it gives have the same base, so that a link can lead from one database to another. */
+export async function importSql(databases: Database[], model: Model, exportOf: (database: string) => Export): Promise<Tables> {
   const summary: Tables = { classes: model.classes.length, records: 0, links: 0, leftOut: new Map() };
   const leave = (reason: string) => { summary.leftOut.set(reason, (summary.leftOut.get(reason) ?? 0) + 1); };
   const kinds = new Map(databases.map(({ id, kind }) => [id, kind]));
-  const terms = define(model, to);
-  const address = (one: Class, key: string[]) => to.address(terms.get(one.root.id)!, identify(one, key).slice(one.root.id.length + 1));
+  const terms = define(model, exportOf);
+  const address = (one: Class, key: string[]) => exportOf(one.source).address(terms.get(one.root.id)!, identify(one, key).slice(one.root.id.length + 1));
 
   async function records(one: Class, { parts }: Reading) {
-    const kind = kinds.get(one.source)!;
+    const kind = kinds.get(one.source)!, to = exportOf(one.source);
     const own = [one.name, one.code, one.about].map(column => column ? texts("t", [column], kind)[0] : sql`NULL`);
     const columns = [...texts("t", one.key, kind), ...own, ...texts("t", one.attributes.map(({ column }) => column), kind)];
     const order = join(one.key.map(column => at("t", column)), ", ");
@@ -44,7 +45,7 @@ export async function importSql(databases: Database[], model: Model, to: Export)
 
   async function links(link: Link, near: Reading, far: Reading) {
     const { id, from, to: other, columns, toColumns, through } = link;
-    const kind = kinds.get(from.source)!, isOneDatabase = from.source === other.source;
+    const kind = kinds.get(from.source)!, isOneDatabase = from.source === other.source, to = exportOf(from.source);
     const { tables, where } = tablesOf(link, kind, isOneDatabase ? "LEFT JOIN" : undefined);
     const found = [...texts("a", from.key, kind), ...isOneDatabase ? texts("b", other.key, kind) : through ? texts("t", through.to, kind) : texts("a", columns, kind)];
     const order = join(found.map((_, i) => name("c" + i)), ", ");
@@ -70,18 +71,18 @@ export async function importSql(databases: Database[], model: Model, to: Export)
 }
 
 /** Says what the classes, attributes and links mean, and gives the address of each. */
-function define({ classes, links }: Model, to: Export): Map<string, string> {
+function define({ classes, links }: Model, exportOf: (database: string) => Export): Map<string, string> {
   const terms = new Map<string, string>();
   const add = (one: Class): string => {
     const known = terms.get(one.id);
     if (known) return known;
-    const type = to.class(one.id, one, one.broader && add(one.broader));
+    const to = exportOf(one.source), type = to.class(one.id, one, one.broader && add(one.broader));
     terms.set(one.id, type);
     for (const attribute of one.attributes) terms.set(attribute.id, to.attribute(type, attribute.id.slice(one.id.length + 1), attribute, attribute.datatype));
     return type;
   };
   classes.forEach(add);
-  for (const link of links) terms.set(link.id, to.link(terms.get(link.from.id)!, link.id.slice(link.from.id.length + 1), link, terms.get(link.to.id)!));
+  for (const link of links) terms.set(link.id, exportOf(link.from.source).link(terms.get(link.from.id)!, link.id.slice(link.from.id.length + 1), link, terms.get(link.to.id)!));
   return terms;
 }
 

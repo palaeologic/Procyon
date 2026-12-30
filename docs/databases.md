@@ -30,7 +30,7 @@ bun run open --live postgres://reader@localhost/lab
 bun run open --live postgres://reader@localhost/lab sqlite:genes.db
 ```
 
-Only you can open the page, and only on this computer.
+Only you can open the page, and only on this computer. If you name several databases, every fact says which one it comes from.
 
 ## Addresses and passwords
 

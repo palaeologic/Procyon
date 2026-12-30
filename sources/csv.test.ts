@@ -15,7 +15,8 @@ async function read(files: Record<string, string>) {
     writeFileSync(join(folder, name), content);
     return join(folder, name);
   });
-  const summary = await importCsv(paths, new Export("https://example.org/lab/", lines => { text += lines; }));
+  const to = new Export("https://example.org/lab/", lines => { text += lines; });
+  const summary = await importCsv(paths, () => to);
   const short = (term: string) => term.replace(/<[^>]*[#/]([^>#/]+)>/g, "$1");
   return { summary, lines: text.trim().split("\n").map(line => short(line.replace(/ \.$/, ""))) };
 }

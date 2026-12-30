@@ -24,6 +24,7 @@ export function load(released: Released[], policy: Policy): Scope {
   const names = new Names();
   const places = parts.map((part, graph) => names.add(part, graph, parts, guard));
   const facts = readFacts(parts, places, names);
+  names.forgetMentions(parts, places);
   const type = Int32Array.from(names.type);
   const classes = settleClasses(parts, facts, names, type);
   const { rank, byRank } = order(names);
@@ -88,6 +89,8 @@ class Names {
   readonly coordinates = new Map<number, Coordinate>();
   readonly index = new Map<string, number>();
   private readonly aliases = new Map<number, string[]>();
+  /** What every graph but the first calls an item that several declare. */
+  private readonly called = new Map<number, { graph: number; label: string }[]>();
 
   /** Returns, for each position in the graph's `terms`, the item it means. */
   add(part: Released, graph: number, parts: Released[], guard: Guard): Int32Array {
@@ -147,8 +150,38 @@ class Names {
     // One identifier means one thing. Approximate matches are links between two items.
     check(this.category[known] === category && !this.declares(graph, known), part, "reuses an identifier");
     append(this.alsoIn, known, graph);
+    append(this.called, known, { graph, label });
     if (this.labels[known] !== label) append(this.aliases, known, label);
     return known;
+  }
+
+  /**
+   * A graph has to name each record that it links to, also when only another graph says something
+   * about it. That alone makes it no source of the record, so it isn't shown and counted as one.
+   */
+  forgetMentions(parts: Released[], places: Int32Array[]) {
+    if (!this.alsoIn.size) return;
+    const says = new Set<number>();
+    parts.forEach(({ file: { facts, values, codes, descriptions } }, graph) => {
+      const note = (term: number) => {
+        const item = places[graph][term];
+        if (this.alsoIn.has(item)) says.add(item * parts.length + graph);
+      };
+      for (let i = 0; i < facts.length; i += 3) note(facts[i]);
+      for (const [term] of values) note(term);
+      for (const texts of [codes, descriptions]) for (const term of Object.keys(texts)) note(Number(term));
+    });
+    for (const [item, others] of this.alsoIn) {
+      const [first, ...more] = [this.home[item], ...others].filter(graph => says.has(item * parts.length + graph));
+      if (first === undefined) continue;
+      if (first !== this.home[item]) {
+        append(this.aliases, item, this.labels[item]);
+        this.labels[item] = this.called.get(item)!.find(({ graph }) => graph === first)!.label;
+        this.home[item] = first;
+      }
+      if (more.length) this.alsoIn.set(item, more);
+      else this.alsoIn.delete(item);
+    }
   }
 
   private declares(graph: number, item: number) {
@@ -351,11 +384,17 @@ function readProofs(parts: Released[], places: Int32Array[], { base, subject }: 
     check(file.proofs?.length === file.facts.length / 3 && identifierLike(entry.reasoner), part,
       "has a conclusion without a proof");
     const needs = entry.requires.map(({ id }) => parts.findIndex(other => other.entry.id === id));
-    const evidence = (["records", "ontology"] as const).map(role =>
+    const [records, [ontology, ...others]] = (["records", "ontology"] as const).map(role =>
       needs.filter(other => parts[other]?.entry.role === role));
-    check(evidence.every(found => found.length === 1), part, "needs one record graph and one ontology");
-    const [records, ontology] = evidence.map(([one]) => one);
-    const { facts, values } = parts[records].entry.counts;
+    check(records.length > 0 && ontology !== undefined && !others.length && new Set(needs).size === records.length + 1, part, "needs record graphs and one ontology");
+    check(records.every(other => parts[other].entry.audience === entry.audience), part, "rests on another audience");
+    // Statements are numbered through: the facts and then the values of each record graph, and at the end the conclusions.
+    let all = 0;
+    const ranges = records.map(graph => {
+      const { facts, values } = parts[graph].entry.counts, first = all;
+      all += facts + values;
+      return { graph, first, values: first + facts, end: all };
+    });
     for (const [rule, statements, definitions, steps = 1] of file.proofs) {
       check(names.category[places[graph][rule]] === RULE, part, "has a proof without a rule");
       // A rule of the ontology's own can hold everything there is to say. A standard one can't.
@@ -363,12 +402,12 @@ function readProofs(parts: Released[], places: Int32Array[], { base, subject }: 
       rules[row] = places[graph][rule];
       let sum = 1;
       for (const number of statements) {
-        if (number >= 0 && number < facts) premises.push(base[records] + number);
-        else if (number >= facts && number < facts + values) premises.push(-1 - valueAt(records, number - facts));
+        const from = number >= 0 ? ranges.find(({ end }) => number < end) : undefined;
+        if (from) premises.push(number < from.values ? base[from.graph] + number - from.first : -1 - valueAt(from.graph, number - from.values));
         else {
-          const conclusion = file.proofs[number - facts - values];
+          const conclusion = file.proofs[number - all];
           check(conclusion, part, "has a proof with a gap");
-          premises.push(base[graph] + number - facts - values);
+          premises.push(base[graph] + number - all);
           sum += conclusion[3] ?? 1;
         }
       }

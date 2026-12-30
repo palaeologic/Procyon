@@ -4,7 +4,7 @@ Procyon turns RDF into released versions that never change, and lets people sear
 
 ```mermaid
 flowchart LR
-  files[Spreadsheets, databases,<br>Django, GraphQL APIs] --> import[Import<br>one RDF file]
+  files[Spreadsheets, databases,<br>Django, GraphQL APIs] --> import[Import<br>RDF files]
   import --> release
   rdf[RDF files, ontology,<br>shapes and policy] --> release
   subgraph offline [Where your data is prepared]
@@ -25,7 +25,7 @@ flowchart LR
 
 | Part | Code | What it does |
 |---|---|---|
-| Import | [sources/](../sources), [integrations/django/](../integrations/django) | Turns tables, databases, GraphQL APIs and Django projects into one RDF file. The Django part runs inside the other project and depends on nothing but Django |
+| Import | [sources/](../sources), [integrations/django/](../integrations/django) | Turns tables, databases, GraphQL APIs and Django projects into RDF files. The Django part runs inside the other project and depends on nothing but Django |
 | Release | [release/](../release), Python | Reads RDF and an ontology, refuses what doesn't fit, validates with SHACL, calculates conclusions, writes a version and makes it live |
 | Reasoner | [release/reasoner.py](../release/reasoner.py), [release/owl.py](../release/owl.py), [release/typical.py](../release/typical.py), [release/rules.py](../release/rules.py), [release/derive.py](../release/derive.py) | Turns OWL, what follows from "some", and people's own rules into one kind of rule, and calculates conclusions with their proofs |
 | Contracts | [contract/](../contract) | The three agreements between the parts: exploration, release format, and sessions with access |
@@ -80,7 +80,9 @@ A live source can't be checked, rolled back or explained ([roadmap](roadmap.md#l
 
 Conclusions are calculated once, when data is released. Explorer only reads them, together with their proof.
 
-**A calculated fact is visible to exactly those who may see all of its evidence.** Each record graph is reasoned over alone, with its ontology, and its conclusions form a graph that requires both. No conclusion ever combines two record graphs. The price: a conclusion that would need two audiences isn't drawn, even for someone who may read both. If it appeared for them, its absence for others would become a hint.
+**A calculated fact is visible only to those who may see all of its evidence.** Conclusions form a graph of their own, which requires the record graphs and the ontology behind them. That is one record graph, or several of the same audience, so that a rule can bring a database and an ontology together while each keeps its own name and versions. No conclusion ever combines two audiences.
+
+This has a price. A conclusion that would need two audiences isn't drawn, even for someone who may read both. And whoever may read only one of several graphs sees none of their joint conclusions, not even those that rest on that graph alone. If only some of them appeared, the missing ones would become a hint.
 
 Everything that an ontology or a rule file says becomes the same small form: if some facts hold, then one more does. That covers most of OWL 2 RL, SWRL and people's own rules, with one evaluator and one way to explain. A conclusion may rest on earlier ones, and each has a "Why?" of its own. Records are never merged and never made up. [Reasoning](reasoning.md) says what that leaves out.
 

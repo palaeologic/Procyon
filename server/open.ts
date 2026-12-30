@@ -30,19 +30,19 @@ type Data = Pick<Options, "releases" | "pool" | "sparql" | "title" | "start">;
 async function snapshot(args: string[], every?: number): Promise<{ data: Data; follow?: () => Promise<never> }> {
   const folder = mkdtempSync(join(tmpdir(), "procyon-open-"));
   process.on("exit", () => rmSync(folder, { recursive: true, force: true }));
-  const imported = join(folder, "sources.nt"), sources = join(folder, "sources"), directory = join(folder, "releases");
+  const imported = join(folder, "imported"), sources = join(folder, "sources"), directory = join(folder, "releases");
   const read = async (again = false) => {
     rmSync(sources, { recursive: true, force: true });
     try {
       // Someone may have changed the mapping that the first time wrote.
-      const files = await gather(again ? option(args, "--write-mapping")[0] : args, imported, again ? () => {} : undefined);
+      const files = await gather(again ? option(args, "--write-mapping")[0] : args, imported, { apart: true, say: again ? () => {} : undefined });
       // The rows of a table are what someone wants to see, however few there are.
-      if (files.includes(imported) && !args.includes("--show")) files.push("--show", "instances");
+      if (existsSync(imported) && !args.includes("--show")) files.push("--show", "instances");
       const command = ["draft", ...files, "--into", sources, "--to", directory];
       const problem = again ? await problemOf(...command) : await release(...command) ? undefined : "Nothing was opened.";
       if (problem) throw new Unusable(problem);
     } finally {
-      rmSync(imported, { force: true });
+      rmSync(imported, { recursive: true, force: true });
     }
   };
   const { databases, apis } = sort(args);

@@ -169,8 +169,6 @@ Rules work on tables and databases too. The file that `bun run import` writes ha
 bun run open staining.csv extra.ttl my.rules
 ```
 
-**A rule can bring two sources together** when both hold the same value, such as the symbol of a gene. It can conclude `owl:sameAs`, which needs no declaration. [This example](../examples/django-lab/README.md#6-bring-in-an-ontology) links the markers in the database of a lab with an ontology about immune cells.
-
 Readers see the name and the sentence with every conclusion, so write them for people. The patterns look like those of SPARQL:
 
 - **IF** holds links and classes, separated by a dot. `a` stands for "belongs to the class". The order you write them in is the order in which "Why?" shows the facts.
@@ -184,6 +182,18 @@ Readers see the name and the sentence with every conclusion, so write them for p
 A mistake stops the release and names the file, the line and what is wrong. Rules can build on each other, on conclusions from OWL and on themselves.
 
 Your rules become part of the ontology graph. Everyone who can read that graph sees their names and sentences, and changing a rule needs a new version of the graph.
+
+### Rules across sources
+
+A rule can bring two sources together when both hold the same value, such as the symbol of a gene:
+
+```sh
+bun run open postgres://reader@localhost/lab cells.ttl genes.csv my.rules
+```
+
+Each file, table and database stays a source of its own. "Why?" says for every fact which of them it comes from, and in which version. If two sources each have their own record for the same thing, a rule can conclude `owl:sameAs` between them, which needs no declaration. [This example](../examples/django-lab/README.md#6-bring-in-an-ontology) links the markers in the database of a lab with an ontology about immune cells.
+
+In a release for others, say in the configuration [which record graphs belong together](release.md#conclusions-from-several-record-graphs). They need the same audience. Only people who may read all of them see what follows, and for everyone else it leaves no trace.
 
 ### SWRL
 
@@ -212,8 +222,8 @@ Large groups are a sign of a value that means "unknown". Each record is then the
 | Limit | What happens |
 |---|---|
 | 100 steps in one explanation, such as 101 links of a transitive relationship in a row | The conclusion is left out. The record it starts from gets a note |
-| 5 million conclusions for one record graph | The release stops and names the rule to look at |
-| 50 million combinations of facts to try, for one record graph | The same |
+| 5 million conclusions in one graph | The release stops and names the rule to look at |
+| 50 million combinations of facts to try, for one graph of conclusions | The same |
 | 100 alternatives in one expression | The axiom isn't used, and is counted |
 
 The numbers are fixed, so the same input always stops at the same place. `procyon:chainOf` keeps its own limit of [four links](release.md#why-chains-stop-at-four-links).

@@ -35,7 +35,7 @@ const count = integer(0, 2 ** 31);
 const entry = (before: Check): Check => shape({
   id: identifier, iri: text(1, 2048), origin: text(1, 256), role: oneOf("ontology", "records", "conclusions"),
   kind: oneOf("Original", "Calculated"), audience: text(1, 256), state: oneOf("released", "quarantined", "staged"),
-  version, mapping: version, reasoner: optional(version), requires: list(shape({ id: identifier, sha256 }), 8),
+  version, mapping: version, reasoner: optional(version), requires: list(shape({ id: identifier, sha256 }), 64),
   sourceAt: time, releasedAt: time, staleAt: time,
   counts: shape({ items: count, facts: count, values: count, notes: count }), sha256, rdf: sha256, before,
 });

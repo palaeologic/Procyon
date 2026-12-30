@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Policy } from "../contract/release.ts";
 import { digest } from "./digest.ts";
-import { EXTENDED, openPolicy, STANDARD, twoAudiences, type Fixture } from "./fixture.ts";
+import { EXTENDED, openPolicy, severalSources, STANDARD, twoAudiences, type Fixture } from "./fixture.ts";
 import { readable } from "./readable.ts";
 import { MOST, SparqlEngine, type Answer } from "./sparql.ts";
 
@@ -41,6 +41,16 @@ describe("a query", () => {
     expect(rows(ask(reviewer, "SELECT ?label { id:t1 :recorded/rdfs:label ?label }"))).toEqual(["Receptor 1", "Receptor 10", "Receptor 2", "Receptor 99"]);
     expect(rows(ask(reviewer, "SELECT (COUNT(*) AS ?n) { id:t1 a :Target }"))).toEqual(["1"]);
     expect(rows(ask(reviewer, "SELECT (COUNT(*) AS ?n) { GRAPH ?g { id:t1 a :Target } }"))).toEqual(["2"]);
+  });
+
+  test("sees each statement once, whichever graphs make it", () => {
+    const count = (engine: SparqlEngine, where: string) => Number(rows(ask(engine, `SELECT (COUNT(*) AS ?n) { ${where} }`))[0]);
+    const several = open(severalSources(), ["terms", "cells", "lab", "joint"]);
+    for (const engine of [reader, reviewer, several]) {
+      const all = count(engine, "GRAPH ?g { ?s ?p ?o }"), distinct = count(engine, "SELECT DISTINCT ?s ?p ?o { GRAPH ?g { ?s ?p ?o } }");
+      expect(count(engine, "?s ?p ?o")).toBe(distinct);
+      expect(all > distinct).toBe(engine !== reader);
+    }
   });
 
   test("tells recorded from calculated facts by their graph, and follows a proof", () => {

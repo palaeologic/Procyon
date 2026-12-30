@@ -8,11 +8,12 @@ leave out. It counts what it left out, says why, and never prints any of it.
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Iterator
 from datetime import datetime, timezone
+from itertools import chain, count
 import json
 from pathlib import Path
 import re
 from sys import intern
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import unquote
 
 from pyoxigraph import BlankNode, Literal, NamedNode, RdfFormat, Triple, serialize
@@ -77,6 +78,8 @@ WORDS = {
 
 # Explorer lists every definition in one reply, so there is a limit to how many it can show.
 MOST_CLASSES = 1500
+# A list of more sources than that helps nobody, and each one takes time to check.
+MOST_SOURCES = 20
 UNFIT = "other statements that don't fit"
 UNNAMED = "The source gives this record no name. This one comes from its address."
 MENTIONED = "The source only mentions this record and says nothing about it."
@@ -98,6 +101,27 @@ BLANK = "_:"
 Term = str | Literal
 
 
+class File(NamedTuple):
+    path: Path
+    # Made from its name, so that it stays the same from night to night.
+    id: str
+    # The ontologies that it describes.
+    ontologies: list[str]
+    # What it says about records, in the form that Release accepts.
+    records: dict[Triple, None]
+    # Every record that one of its links leads to.
+    linked: set[str]
+
+
+class Source(NamedTuple):
+    """One graph of records."""
+
+    id: str
+    origin: str
+    version: str
+    records: dict[Triple, None]
+
+
 class Draft:
     """Call `read` for every file, then `arrange`, then `write`."""
 
@@ -105,8 +129,13 @@ class Draft:
         self._policy = policy
         # Everything the files say: subject, predicate, objects.
         self._about: dict[str, dict[str, list[Term]]] = defaultdict(lambda: defaultdict(list))
-        # Each file, with the ontologies that it describes.
-        self._files: list[tuple[Path, list[str]]] = []
+        self._files: list[File] = []
+        # The file that is about each subject. Where several are, which of them say what. With one
+        # file both stay empty.
+        self._file_of: dict[str, int] = {}
+        self._shared: dict[str, dict[tuple[str, Term], set[int]]] = {}
+        # The files that say what is being written at the moment.
+        self._now: Collection[int] = ()
         self._statements = 0
         self._allowed: dict[str, bool] = {}
         self._imports: set[str] = set()
@@ -121,15 +150,20 @@ class Draft:
         self._kinds: dict[str, str] = {}
         self._records: set[str] = set()
         self._mentioned: set[str] = set()
+        # Classes that are records though no file describes them, with the files that mention them.
+        self._only_mentioned: dict[str, set[int]] = defaultdict(set)
         self._used: set[str] = set()
         self._shows_classes = False
+        # Files with records, and how many of those had to become one source.
+        self._brought_together: tuple[int, int] | None = None
         self.ontology: dict[Triple, None] = {}
-        self.records: dict[Triple, None] = {}
 
     def read(self, path: Path) -> None:
         number = len(self._files)
         described: list[str] = []
-        self._files.append((path, described))
+        self._files.append(File(path, self._new_id(path.stem), described, {}, set()))
+        if number == 1:
+            self._file_of = dict.fromkeys(self._about, 0)
         for quad in read_any(path):
             self._statements += 1
             subject, predicate = _plain(quad.subject, number), intern(quad.predicate.value)
@@ -141,11 +175,43 @@ class Draft:
             elif not all(map(self._is_allowed, (subject, predicate, target))):
                 self._left["statements that the policy prohibits, such as sequences"] += 1
             else:
-                self._about[subject][predicate].append(target)
+                if not number or self._is_new(number, subject, predicate, target):
+                    self._about[subject][predicate].append(target)
                 if predicate == TYPE and target == OWL + "Ontology":
                     described.append(subject)
         if not self._statements:
             raise ReleaseError(f"{path.name}: holds no statements")
+
+    def _new_id(self, name: str) -> str:
+        name = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-")[:48] or "source"
+        # Their names are names of files too, and some disks don't tell capitals apart.
+        taken = {"definitions", "calculated", *(file.id.lower() for file in self._files)}
+        names = chain([name], (f"{name}-{n}" for n in count(2)))
+        return next(one for one in names if one.lower() not in taken)
+
+    def _is_new(self, number: int, subject: str, predicate: str, target: Term) -> bool:
+        """Remember that this file says it. False if an earlier one said the same."""
+        first, said = self._file_of.setdefault(subject, number), self._shared.get(subject)
+        if said is None:
+            if first == number:
+                return True
+            said = self._shared[subject] = {
+                (known, end): {first} for known, ends in self._about[subject].items()
+                for end in ends}
+        files = said.setdefault((predicate, target), set())
+        files.add(number)
+        return len(files) == 1
+
+    def _who_says(self, subject: str, predicate: str, target: Term) -> Collection[int]:
+        said = self._shared.get(subject)
+        return said[predicate, target] if said else (self._file_of.get(subject, 0),)
+
+    def _files_about(self, subject: str) -> list[int]:
+        if said := self._shared.get(subject):
+            return sorted(set().union(*said.values()))
+        if subject in self._about:
+            return [self._file_of.get(subject, 0)]
+        return sorted(self._only_mentioned.get(subject, ()))
 
     def _is_allowed(self, term: Term) -> bool:
         if isinstance(term, Literal):
@@ -180,13 +246,11 @@ class Draft:
         if not self._shows_classes:
             self._defined = self._definitions() - self._records
         self._classify(self._records & self._classes)
-        self._unnamed = {record for record in self._records
-                         if not self._choose(self._about.get(record, {}), NAMES)}
+        self._find_mentions()
+        self._find_unnamed()
         for record in sorted(self._records):
             self._record(record)
-        for record in sorted(self._mentioned):
-            self._state(record, RDFS + "label", Literal(self._name(record)))
-            self._state(record, PROCYON + "note", Literal(MENTIONED))
+        self._name_linked()
         self._define_classes()
         self._define_properties()
 
@@ -197,7 +261,7 @@ class Draft:
 
     def _name_blank_nodes(self) -> None:
         """Give an address to each blank node that stands for a thing and not for OWL grammar."""
-        counts: Counter[str] = Counter()
+        counts: Counter[tuple[int, str]] = Counter()
         names: dict[str, str] = {}
         for node, said in self._about.items():
             kinds = [kind for kind in said.get(TYPE, ()) if isinstance(kind, str)]
@@ -205,8 +269,11 @@ class Draft:
                     any(kind.startswith(BUILT_IN) for kind in kinds)
                     or any(predicate.startswith(GRAMMAR) for predicate in said.keys() - {TYPE})):
                 kind = _last_part(kinds[0]) if kinds else "Unnamed"
-                counts[kind] += 1
-                names[node] = f"file:///{kind}#{kind}_{counts[kind]}"
+                # Each file has its own count, so that a change in one renames nothing in another.
+                file = self._file_of.get(node, 0)
+                counts[file, kind] += 1
+                names[node] = (f"file:///{self._files[file].id}/{kind}#{kind}_"
+                               f"{counts[file, kind]}")
         if names:
             for said in self._about.values():
                 for predicate, targets in said.items():
@@ -214,6 +281,11 @@ class Draft:
                                        else target for target in targets]
             for node, name in names.items():
                 self._about[name] = self._about.pop(node)
+                self._file_of[name] = self._file_of.pop(node, 0)
+            for subject, said in self._shared.items():
+                self._shared[subject] = {
+                    (predicate, names.get(target, target) if isinstance(target, str) else target):
+                    files for (predicate, target), files in said.items()}
 
     def _sort_out(self) -> None:
         found = {"class": self._classes, "property": self._properties, "": set()}
@@ -317,15 +389,34 @@ class Draft:
         if len(self._groups) == 1:
             self._groups = {address: "Class" for address in self._groups}
 
+    def _find_mentions(self) -> None:
+        if nobody := self._records - self._about.keys():
+            for subject, said in self._about.items():
+                for predicate, targets in said.items():
+                    for target in targets:
+                        if isinstance(target, str) and target in nobody:
+                            self._only_mentioned[target].update(
+                                self._who_says(subject, predicate, target))
+
+    def _find_unnamed(self) -> None:
+        self._unnamed = {record for record in self._records
+                         if not self._choose(self._about.get(record, {}), NAMES)}
+        # If hardly any record of a file has a name, a note on each of them says nothing new.
+        unnamed, records = (Counter(self._files_about(record)[0] for record in some)
+                            for some in (self._unnamed, self._records))
+        self._with_notes = {file for file in unnamed if unnamed[file] * 2 <= records[file]}
+
     # Statements
 
     def _record(self, record: str) -> None:
         said = self._about.get(record, {})
         self._words(record, said)
         if record in self._kinds:
+            self._now = self._files_about(record)
             self._state(record, TYPE, self._kinds[record])
         for predicate, targets in said.items():
             for target in targets:
+                self._now = self._who_says(record, predicate, target)
                 if predicate == TYPE:
                     self._type(record, target)
                 elif predicate in (SUBCLASS_OF, SAME_CLASS):
@@ -336,16 +427,21 @@ class Draft:
     def _words(self, record: str, said: dict[str, list[Term]]) -> None:
         """One name, one text and one code. Further ones stay as other names and comments."""
         name = self._name(record)
+        self._now = files = self._files_about(record)
         self._state(record, RDFS + "label", Literal(name))
         self._left[UNFIT] += sum(isinstance(target, str) for predicate in said
                                  if predicate in WORDY for target in said[predicate])
-        # If hardly any record has a name, a note on each of them says nothing new.
-        if record in self._unnamed and len(self._unnamed) * 2 <= len(self._records):
+        # What comes from the address is said once.
+        self._now = files[:1]
+        if record in self._unnamed and files[0] in self._with_notes:
             self._state(record, PROCYON + "note", Literal(UNNAMED))
+        if not self._choose(said, CODES) and (code := _obo_code(record)):
+            self._state(record, DCTERMS + "identifier", Literal(code))
         for order, first, further in ((NAMES, RDFS + "label", ALSO_CALLED),
                                       (TEXTS, DCTERMS + "description", NOTE),
                                       (CODES, DCTERMS + "identifier", ALSO_CALLED)):
             for i, (predicate, text) in enumerate(self._choose(said, order)):
+                self._now = self._who_says(record, predicate, text)
                 if i == 0 and order is not NAMES:
                     self._state(record, first, Literal(self._cut(text.value)))
                 elif i > 0 and predicate in FIXED:
@@ -354,12 +450,21 @@ class Draft:
                         self._state(record, further, self._literal(text, words=True))
                 elif i > 0:
                     self._say(record, predicate, text)
-        if not self._choose(said, CODES) and (code := _obo_code(record)):
-            self._state(record, DCTERMS + "identifier", Literal(code))
         for predicate in OTHER_NAMES & said.keys():
             for text in said[predicate]:
+                self._now = self._who_says(record, predicate, text)
                 if isinstance(text, Literal) and text.value.strip() and text.value != name:
                     self._state(record, ALSO_CALLED, self._literal(text, words=True))
+
+    def _name_linked(self) -> None:
+        """A graph has to name every record that it links to, also what another file describes."""
+        for number, file in enumerate(self._files):
+            self._now = [number]
+            for record in sorted(file.linked):
+                if number not in self._files_about(record):
+                    self._state(record, RDFS + "label", Literal(self._name(record)))
+                    if record in self._mentioned:
+                        self._state(record, PROCYON + "note", Literal(MENTIONED))
 
     def _type(self, record: str, kind: Term) -> None:
         if record in self._kinds or kind in (OWL + "NamedIndividual", OWL + "Thing"):
@@ -588,25 +693,35 @@ class Draft:
         return text[:2000].rstrip() + "…"
 
     def _state(self, subject: str, predicate: str, target: Term) -> None:
-        self.records[_triple(subject, predicate, target)] = None
+        triple = _triple(subject, predicate, target)
+        for number in self._now:
+            self._files[number].records[triple] = None
+            if isinstance(target, str) and predicate != TYPE:
+                self._files[number].linked.add(target)
 
     def _define_as(self, subject: str, predicate: str, target: Term) -> None:
         self.ontology[_triple(subject, predicate, target)] = None
 
     # Files
 
-    def write(self, folder: Path, policy: Path, own_rules: Path | None = None) -> dict[str, str]:
-        """Write the sources of a release. Returns the title and the record to start from."""
+    def write(self, folder: Path, policy: Path, own_rules: Path | None = None) -> dict[str, Any]:
+        """Write the sources of a release.
+
+        Returns a title, the record to start from, and how many records there are.
+        """
         if folder.exists() and any(folder.iterdir()):
             raise ReleaseError(f"{folder.name}: this folder isn't empty")
-        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "records").mkdir(parents=True, exist_ok=True)
         prefixes = {"dcterms": DCTERMS, "owl": OWL, "procyon": PROCYON, "rdf": RDF, "rdfs": RDFS,
                     "skos": SKOS, "xsd": XSD}
-        for name, statements in (("ontology.ttl", self.ontology), ("records.ttl", self.records)):
+        sources = self._sources()
+        paths = {source.id: f"records/{source.id}.ttl" for source in sources}
+        for name, statements in (("ontology.ttl", self.ontology),
+                                 *((paths[source.id], source.records) for source in sources)):
             serialize(statements, str(folder / name), RdfFormat.TURTLE, prefixes=prefixes)
         (folder / "policy.json").write_bytes(policy.read_bytes())
         (folder / "shapes.ttl").write_text(SHAPES, encoding="utf-8")
-        title, version = self._title()
+        version = next(filter(None, (self._called(n)[1] for n in range(len(self._files)))), "1")
         namespaces = self._namespaces()
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         config: dict[str, Any] = {
@@ -617,10 +732,12 @@ class Draft:
                 {"id": "definitions", "role": "ontology", "origin": "Definitions",
                  "audience": "everyone", "version": version, "sourceAt": now,
                  "files": [{"path": "ontology.ttl"}]},
-                {"id": "records", "role": "records", "origin": title, "audience": "everyone",
-                 "version": version, "sourceAt": now, "ontology": "definitions",
-                 "files": [{"path": "records.ttl"}],
-                 "conclusions": {"id": "calculated", "origin": "Calculated by Procyon"}},
+                *({"id": source.id, "role": "records", "origin": source.origin,
+                   "audience": "everyone", "version": source.version, "sourceAt": now,
+                   "ontology": "definitions", "files": [{"path": paths[source.id]}]}
+                  for source in sources),
+                {"id": "calculated", "role": "conclusions", "origin": "Calculated by Procyon",
+                 "from": [source.id for source in sources]},
             ],
         }
         if own_rules:
@@ -628,23 +745,42 @@ class Draft:
             config["graphs"][0]["ownRules"] = own_rules.name
         (folder / "release.json").write_text(
             json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        return {"title": title, "start": Names(namespaces).id(self._start())}
+        # A header has room for one name.
+        more = sum(bool(file.records) for file in self._files) - 1
+        return {"title": sources[0].origin + (f" and {more:,} more" if more else ""),
+                "start": Names(namespaces).id(self._start()),
+                "records": len(self._records | self._mentioned)}
 
-    def _title(self) -> tuple[str, str]:
-        """What each source calls itself, or the name of its file, and the first version."""
-        titles: dict[str, None] = {}
-        versions: list[str] = []
-        for path, described in self._files:
-            said = [self._about[ontology] for ontology in described]
-            names = [name.value for one in said for _, name in self._choose(one, NAMES)[:1]]
-            versions += [value.value for one in said for value in one.get(OWL + "versionInfo", ())
-                         if isinstance(value, Literal) and VERSION.fullmatch(value.value)]
-            title = " ".join((names[0] if names else path.stem).split())
-            titles[title if len(title) < 58 else title[:56].rstrip() + "…"] = None
-        first, *others = titles
-        title = " and ".join((first, *others)) if len(others) < 2 else (
-            f"{first} and {len(others)} more")
-        return title if is_origin(title) else "Your data", versions[0] if versions else "1"
+    def _sources(self) -> list[Source]:
+        """One graph for each file with records. Very many become one at the end."""
+        found: list[Source] = []
+        for number, file in enumerate(self._files):
+            if file.records:
+                title, version = self._called(number)
+                same = sum(source.origin.startswith(title) for source in found)
+                found.append(Source(file.id, f"{title} {same + 1}" if same else title,
+                                    version or "1", file.records))
+        if len(found) > MOST_SOURCES:
+            rest = found[MOST_SOURCES - 1:]
+            self._brought_together = len(found), len(rest)
+            found[MOST_SOURCES - 1:] = [Source(
+                self._new_id("more"), f"{len(rest)} more files", "1",
+                {triple: None for source in rest for triple in source.records})]
+        return found
+
+    def _called(self, number: int) -> tuple[str, str]:
+        """What a file calls itself, or else its name, and the version that it states."""
+        file = self._files[number]
+        said = [{predicate: [target for target in targets
+                             if number in self._who_says(ontology, predicate, target)]
+                 for predicate, targets in self._about[ontology].items()}
+                for ontology in file.ontologies]
+        names = [name.value for one in said for _, name in self._choose(one, NAMES)[:1]]
+        versions = [value.value for one in said for value in one.get(OWL + "versionInfo", ())
+                    if isinstance(value, Literal) and VERSION.fullmatch(value.value)]
+        title = " ".join((names[0] if names else file.path.stem).split())
+        title = title if len(title) < 58 else title[:56].rstrip() + "…"
+        return title if is_origin(title) else "Your data", versions[0] if versions else ""
 
     def _namespaces(self) -> dict[str, str]:
         """Those whose terms keep a readable identifier. In any other, each gets a digest."""
@@ -666,7 +802,7 @@ class Draft:
         """A good first example: the record with the most different kinds of links."""
         kinds: dict[str, set[tuple[str, bool]]] = defaultdict(set)
         counts: Counter[str] = Counter()
-        for triple in self.records:
+        for triple in chain.from_iterable(file.records for file in self._files):
             subject, predicate, target = triple
             if isinstance(target, NamedNode) and predicate.value != TYPE:
                 for end, arrives in ((subject.value, False), (target.value, True)):
@@ -688,6 +824,9 @@ class Draft:
             yield f"Showing the {shown}. To see the {other} instead, add: --show {other}"
         else:
             yield f"Showing the {'classes' if self._shows_classes else 'instances'}."
+        if self._brought_together:
+            files, rest = self._brought_together
+            yield (f"{files} files have records. The last {rest} of them are shown as one source.")
         if self._unnamed:
             yield (f"{_many(len(self._unnamed), 'record')} without a name in the source got one "
                    "from the address.")
@@ -702,8 +841,8 @@ class Draft:
 
 
 def draft(files: Iterable[Path], folder: Path, show: str | None = None,
-          policy: Path | None = None) -> tuple[dict[str, str], list[str]]:
-    """Write the sources of a release into `folder`. Returns its title and start, and a report."""
+          policy: Path | None = None) -> tuple[dict[str, Any], list[str]]:
+    """Write the sources of a release into `folder`. Returns what `write` does, and a report."""
     result = Draft(Policy.load(policy or SEQUENCES))
     own_rules = []
     for file in files:

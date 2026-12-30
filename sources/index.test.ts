@@ -1,7 +1,7 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { gather, isSafe } from "./index.ts";
 import { clean, lab, make } from "./sql/fixture.ts";
 import { parseAddresses } from "./sql/index.ts";
@@ -44,6 +44,37 @@ test("databases and tables become one file, and everything else is passed on as 
   expect(existsSync(into + ".part")).toBe(false);
 });
 
+test("each database and table can have a file of its own, and a link is in the file of the record that it starts from", async () => {
+  const [own, genes] = await Promise.all([make("sqlite", "our_lab", lab("sqlite")), make("sqlite", "genes", `
+    CREATE TABLE gene (symbol varchar(20) NOT NULL PRIMARY KEY, title varchar(80) NOT NULL); INSERT INTO gene VALUES ('CD4', 'CD4 molecule')`)]);
+  mkdirSync(file("other"));
+  const tables = [file("dyes.csv", "id,name\nD1,Violet\n"), file("vials.csv", "id,name,dye\nV1,First vial,Violet\n"), file("other/vials.csv", "id,name\nV2,Second vial\n")];
+  const mapping = file("both.json");
+  await gather([own.address, genes.address, "--write-mapping", mapping], file("both.nt"));
+  const { links, ...rest } = JSON.parse(readFileSync(mapping, "utf8")) as Mapping;
+  file("both.json", JSON.stringify({ ...rest, links: [...links, { id: "Marker_gene", label: "Gene", from: "Marker", to: "Gene", columns: ["gene_symbol"] }] }));
+
+  const args = [own.address, genes.address, ...tables, "--mapping", mapping], into = file("apart");
+  const files = await gather([...args, "ontology.ttl"], into, { apart: true });
+  expect(files.pop()).toBe("ontology.ttl");
+  expect(files.map(path => relative(into, path))).toEqual(["0/our_lab.nt", "1/genes.nt", "2/dyes.nt", "3/vials.nt", "4/vials.nt"]);
+  expect(existsSync(into + ".part")).toBe(false);
+  const lines = (path: string) => readFileSync(path, "utf8").trim().split("\n"), parts = files.map(lines);
+  expect(parts.map(part => part.flatMap(line => / <http:\/\/purl\.org\/dc\/terms\/title> "(.*)" \.$/.exec(line)?.[1] ?? []))).toEqual([["Our lab"], ["Genes"], ["dyes"], ["vials"], ["vials"]]);
+  const where = (...address: string[]) => parts.map((part, i) => part.some(line => address.every(part => line.includes(part))) ? i : -1).filter(i => i >= 0);
+  expect([where("/id/Marker-2> ", "#Marker_gene> ", "/id/Gene-CD4> ."), where("#Marker_gene> ", "#label> "), where("/id/Gene-CD4> ", "#label> ")]).toEqual([[0], [0], [1]]);
+  expect([where("/id/vials-V1> ", "/id/dyes-D1> ."), where("/id/dyes-D1> ", "#label> ")]).toEqual([[3], [2]]);
+
+  // Together they say what the one file says, apart from the name of the whole.
+  const content = (all: string[]) => all.filter(line => !/^<[^>]*\/> /.test(line)).sort();
+  const [one] = await gather(args, file("one.nt"));
+  expect(content(parts.flat())).toEqual(content(lines(one)));
+
+  const failed = await gather([...args, file("bad.csv", "a,a\n1,2\n")], file("failed"), { apart: true }).then(() => "", (error: Error) => error.message);
+  expect(failed).toContain("bad.csv");
+  for (const name of ["failed", "failed.part"]) expect(existsSync(file(name))).toBe(false);
+});
+
 test("an API becomes part of the file, and only the API hears who asks", async () => {
   const heard: (string | null)[] = [];
   const type = { kind: "OBJECT", name: "Marker", description: null, possibleTypes: null, enumValues: null };
@@ -68,6 +99,9 @@ test("an API becomes part of the file, and only the API hears who asks", async (
   delete process.env.GRAPHQL_AUTHORIZATION;
   expect(heard.at(-1)).toBe("Bearer from a variable");
   expect(readFileSync(into, "utf8")).toContain('title> "API at 127.0.0.1"');
+  const [first, second] = await gather([`lab=${api}`, table], file("api"), { apart: true });
+  expect([first, second].map(path => relative(file("api"), path))).toEqual(["0/markers.nt", "1/lab.nt"]);
+  expect(readFileSync(second, "utf8")).toStartWith('<https://example.org/lab/> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Ontology> .\n<https://example.org/lab/> <http://purl.org/dc/terms/title> "Lab" .');
 
   expect(await refusal(api, api)).toContain("one API at a time");
   expect(await refusal(api, "--headers", file("none.txt"))).toContain("can't be read");

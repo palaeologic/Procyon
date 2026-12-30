@@ -53,7 +53,7 @@ found = infer(records, ontology, {"rule_subproperty"})
 # {("target014", "recordedAssociation", "receptor001"): Proof(rule="rule_subproperty", records=(0,), ontology=(0,), steps=1)}
 ```
 
-The numbers in a proof are positions in the two lists. With [other rules](reasoning.md) than the five that need only RDFS and `procyon:chainOf`, pass attributes as `values` too. The numbers then go on after the records: first the values, then the conclusions in the order in which you get them. Pass one record graph at a time: a proof can only be shown to people who may see everything in it.
+The numbers in a proof are positions in the two lists. With [other rules](reasoning.md) than the five that need only RDFS and `procyon:chainOf`, pass attributes as `values` too. The numbers then go on after the records: first the values, then the conclusions in the order in which you get them. Pass only what the same people may read, because a proof can only be shown to those who may see everything in it.
 
 ### Your own store
 
