@@ -126,8 +126,8 @@ def application():
         "common/" + LICENCES + "LICENSE": REPO / "LICENSE",
         "common/" + LICENCES + "THIRD_PARTY_NOTICES.md": REPO / "THIRD_PARTY_NOTICES.md",
         "common/" + LICENCES + "SOURCES.md": HERE / "README.md",
-        **{f"{target}/{name}.js": dist / "server" / f"{name}.js"
-           for target in ("demo", "host") for name in (target, "worker")},
+        **{f"{target}/{name}": dist / "server" / name for target in ("demo", "host")
+           for name in (f"{target}.js", "worker.js", "sparql-process.js", "oxigraph.wasm")},
     }
     if not web:
         raise Refused("dist/web is missing. Run bun run build")
