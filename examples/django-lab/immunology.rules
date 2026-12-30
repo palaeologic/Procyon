@@ -1,0 +1,18 @@
+# Brings the lab together with ../immunology.ttl, an ontology that knows more about cells.
+# README.md shows how to use this file.
+#
+# `lab:` stands for what the export writes, and `:` for the ontology. Both have the official
+# symbols of genes, so these tell which marker of the lab is which molecule of the ontology.
+PREFIX lab: <https://example.org/project/terms#>
+PREFIX : <https://example.org/immunology#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+
+RULE "The same gene"
+"A marker of the lab and a molecule of the ontology with the same gene symbol are the same."
+IF   { ?marker lab:Marker_gene_symbol ?gene . ?molecule :geneSymbol ?gene }
+THEN { ?marker owl:sameAs ?molecule }
+
+RULE "Cells that carry a marker"
+"A cell that expresses a molecule of the ontology expresses the same marker of the lab."
+IF   { ?marker owl:sameAs ?molecule . ?cell :expresses ?molecule }
+THEN { ?cell :expresses ?marker }

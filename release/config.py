@@ -1,17 +1,17 @@
 """Read and check the JSON file that describes a release. Anything unexpected is refused."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from datetime import datetime
 import json
 from pathlib import Path
 import re
-from typing import Any
+from typing import Any, NoReturn
 
 import pyoxigraph
 
 from .errors import ReleaseError
-from .terms import IDENTIFIER, RESERVED, RULES
+from .terms import IDENTIFIER, RESERVED, SWITCHES
 
 FORMATS = {
     ".ttl": pyoxigraph.RdfFormat.TURTLE,
@@ -24,6 +24,8 @@ VERSION = re.compile(r"[A-Za-z0-9._-]{1,64}")
 PREFIX = re.compile(r"[A-Za-z0-9_-]{0,32}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+# Conclusions can rest on this many record graphs. Explorer accepts a few more in a manifest.
+MOST_SOURCES = 50
 
 
 @dataclass(frozen=True)
@@ -37,6 +39,7 @@ class SourceFile:
 @dataclass(frozen=True)
 class GraphConfig:
     id: str
+    # Left empty, it follows from the id and the version.
     iri: str
     role: str
     origin: str
@@ -44,9 +47,13 @@ class GraphConfig:
     version: str
     source_at: str
     files: tuple[SourceFile, ...] = ()
+    # Ontologies only: a file with people's own rules.
+    own_rules: Path | None = None
     # Record graphs only.
     ontology: str = ""
-    conclusions: "GraphConfig | None" = None
+    # Conclusions only: the record graphs that they rest on, in identifier order. Their audience
+    # is that of these graphs, and their version and time follow from them.
+    sources: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -60,6 +67,7 @@ class Config:
     fresh_days: int
     ontologies: tuple[GraphConfig, ...]
     records: tuple[GraphConfig, ...]
+    conclusions: tuple[GraphConfig, ...]
 
 
 def is_time(value: str) -> bool:
@@ -89,6 +97,13 @@ def read_bytes(path: Path) -> bytes:
         return path.read_bytes()
     except OSError:
         raise ReleaseError(f"{path.name}: cannot be read") from None
+
+
+def read_text(path: Path) -> str:
+    try:
+        return read_bytes(path).decode()
+    except UnicodeDecodeError:
+        raise ReleaseError(f"{path.name}: not UTF-8 text") from None
 
 
 def read_json(path: Path) -> Any:
@@ -154,24 +169,31 @@ def load(path: Path) -> Config:
             raise ReleaseError(f"{path.name}: namespaces is not allowed")
         policy = path.parent / top.text("policy", bool)
         shapes = path.parent / top.text("shapes", bool)
-        rules = [f"rule_{name}" for name in top.take("rules", list)]
-        if len(set(rules)) != len(rules) or not RULES.keys() >= set(rules):
+        switches = top.take("rules", list)
+        if (not all(isinstance(name, str) and name in SWITCHES for name in switches)
+                or len(set(switches)) != len(switches)):
             raise ReleaseError(f"{path.name}: rules is not allowed")
         fresh_days = top.take("freshDays", int)
         if not 1 <= fresh_days <= 3660:
             raise ReleaseError(f"{path.name}: freshDays is not allowed")
-        graphs = [_graph(f"{path.name}: graphs[{i}]", value, path.parent)
-                  for i, value in enumerate(top.take("graphs", list))]
-    ontologies = tuple(graph for graph in graphs if graph.role == "ontology")
-    records = _join(path.name, graphs, {graph.id: graph for graph in ontologies})
+        graphs = [graph for i, value in enumerate(top.take("graphs", list))
+                  for graph in _graph(f"{path.name}: graphs[{i}]", value, path.parent)]
     return Config(release, mapping, namespaces, policy, shapes,
-                  tuple(rule for rule in RULES if rule in rules), fresh_days, ontologies, records)
+                  tuple(rule for name, rules in SWITCHES.items() if name in switches
+                        for rule in rules), fresh_days, *_join(path.name, graphs))
 
 
-def _graph(where: str, value: Any, folder: Path) -> GraphConfig:
+def _graph(where: str, value: Any, folder: Path) -> Iterator[GraphConfig]:
+    """One graph, and the conclusions that a record graph has of its own."""
     with Fields(where, value) as fields:
         key = fields.text("id", IDENTIFIER.fullmatch)
-        role = fields.text("role", ("ontology", "records").__contains__)
+        role = fields.text("role", ("ontology", "records", "conclusions").__contains__)
+        if role == "conclusions":
+            sources = fields.take("from", list)
+            if not all(isinstance(name, str) for name in sources):
+                raise ReleaseError(f"{where}: from is not allowed")
+            yield _conclusions(key, fields, sources)
+            return
         version = fields.text("version", VERSION.fullmatch)
         audience = fields.text("audience", IDENTIFIER.fullmatch)
         source_at = fields.text("sourceAt", is_time)
@@ -180,19 +202,24 @@ def _graph(where: str, value: Any, folder: Path) -> GraphConfig:
         if not files:
             raise ReleaseError(f"{where}: files is empty")
         origin = fields.text("origin", is_origin)
-        iri = _graph_iri(fields) or default_iri(key, version)
-        ontology, conclusions = "", None
+        iri = _graph_iri(fields)
+        ontology, own_rules = "", None
+        if role == "ontology" and fields.has("ownRules"):
+            own_rules = folder / fields.text("ownRules", bool)
         if role == "records":
             ontology = fields.text("ontology", IDENTIFIER.fullmatch)
-            if fields.has("conclusions"):
-                with Fields(f"{where}.conclusions", fields.take("conclusions", dict)) as inner:
-                    # The version needs the ontology's, which may not have been read yet.
-                    conclusions = GraphConfig(
-                        id=inner.text("id", IDENTIFIER.fullmatch), iri=_graph_iri(inner),
-                        role="conclusions", origin=inner.text("origin", is_origin),
-                        audience=audience, version="", source_at=source_at)
-    return GraphConfig(key, iri, role, origin, audience, version, source_at, files, ontology,
-                       conclusions)
+        yield GraphConfig(key, iri, role, origin, audience, version, source_at, files, own_rules,
+                          ontology)
+        if role == "records" and fields.has("conclusions"):
+            with Fields(f"{where}.conclusions", fields.take("conclusions", dict)) as inner:
+                yield _conclusions(inner.text("id", IDENTIFIER.fullmatch), inner, [key])
+
+
+def _conclusions(key: str, fields: Fields, sources: list[str]) -> GraphConfig:
+    # In identifier order, because statements are numbered through in this order. The order in the
+    # configuration has no version, so it must not change anything.
+    return GraphConfig(key, _graph_iri(fields), "conclusions", fields.text("origin", is_origin),
+                       audience="", version="", source_at="", sources=tuple(sorted(sources)))
 
 
 def _graph_iri(fields: Fields) -> str:
@@ -220,25 +247,41 @@ def _file(where: str, value: Any, folder: Path) -> SourceFile:
     return SourceFile(Path(name).name, folder / name, digest, graph)
 
 
-def _join(name: str, graphs: list[GraphConfig],
-          ontologies: dict[str, GraphConfig]) -> tuple[GraphConfig, ...]:
-    """Connect record graphs to their ontologies, and give conclusions a version."""
-    records = []
-    for graph in graphs:
-        if graph.role != "records":
-            continue
-        if graph.ontology not in ontologies:
-            raise ReleaseError(f"{name}: ontology of a record graph is not in this release")
-        inferred = graph.conclusions
-        if inferred:
-            # Conclusions change with either source, so their version names both.
-            version = f"{graph.version}+{ontologies[graph.ontology].version}"
-            inferred = replace(inferred, version=version,
-                               iri=inferred.iri or default_iri(inferred.id, version))
-        records.append(replace(graph, conclusions=inferred))
-    every = [*ontologies.values(), *records, *(g.conclusions for g in records if g.conclusions)]
-    if (len({graph.id for graph in every}) != len(every)
-            or len({graph.iri for graph in every}) != len(every)
-            or len(ontologies) + len(records) != len(graphs)):
+def _join(name: str, graphs: list[GraphConfig]) -> Iterator[tuple[GraphConfig, ...]]:
+    """Ontologies, record graphs and conclusions, once it is clear that they fit together."""
+    ontologies, records, conclusions = (
+        {graph.id: graph for graph in graphs if graph.role == role}
+        for role in ("ontology", "records", "conclusions"))
+    if not ontologies.keys() >= {graph.ontology for graph in records.values()}:
+        raise ReleaseError(f"{name}: ontology of a record graph is not in this release")
+    iris = [graph.iri for graph in graphs if graph.iri]
+    if len({graph.id for graph in graphs}) != len(graphs) or len(set(iris)) != len(iris):
         raise ReleaseError(f"{name}: two graphs share an id or iri")
-    return tuple(records)
+    used: set[str] = set()
+    for graph in conclusions.values():
+        _check_sources(graph, records, used)
+        used.update(graph.sources)
+        conclusions[graph.id] = replace(graph, audience=records[graph.sources[0]].audience)
+    yield from (tuple(some.values()) for some in (ontologies, records, conclusions))
+
+
+def _check_sources(graph: GraphConfig, records: dict[str, GraphConfig], used: set[str]) -> None:
+    def refuse(what: str) -> NoReturn:
+        raise ReleaseError(f"{graph.id}: {what}")
+
+    if not graph.sources:
+        refuse("from is empty")
+    if not records.keys() >= set(graph.sources):
+        refuse("from names something that is no record graph of this release")
+    if len(set(graph.sources)) != len(graph.sources):
+        refuse("from names a graph twice")
+    if len(graph.sources) > MOST_SOURCES:
+        refuse(f"from names more than {MOST_SOURCES} graphs")
+    for name in graph.sources:
+        if name in used:
+            refuse(f"{name} has its conclusions calculated elsewhere already")
+    sources = [records[name] for name in graph.sources]
+    if len({source.audience for source in sources}) > 1:
+        refuse("its sources have different audiences, and conclusions never combine two")
+    if len({source.ontology for source in sources}) > 1:
+        refuse("its sources rest on different ontologies")

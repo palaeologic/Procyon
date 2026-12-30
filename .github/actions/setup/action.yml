@@ -5,6 +5,9 @@ inputs:
   python:
     description: Version of Python for the release step
     default: "3.10"
+  example:
+    description: Whether to set up examples/django-lab as well
+    default: "false"
 
 runs:
   using: composite
@@ -38,6 +41,17 @@ runs:
         .venv/bin/pip install --disable-pip-version-check --quiet --require-hashes --only-binary :all: --no-deps -r requirements.txt
         .venv/bin/pip check
         echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+    # The only place where psycopg and text-unidecode are installed.
+    - name: Install the Django example
+      if: inputs.example == 'true'
+      shell: bash
+      working-directory: examples/django-lab
+      run: |
+        python -m venv .venv
+        .venv/bin/pip install --disable-pip-version-check --quiet --require-hashes --only-binary :all: --no-deps -r requirements.txt
+        .venv/bin/pip install --disable-pip-version-check --quiet --require-hashes --no-deps --no-build-isolation --use-pep517 -r requirements-source.txt
+        .venv/bin/pip check
 
     - name: Publish the synthetic demo releases
       shell: bash

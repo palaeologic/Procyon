@@ -9,7 +9,7 @@ A deployment has these parts. You bring the ones in the second half of the table
 | Release step, `python -m release` | Turns RDF files into a checked version in a folder. Runs offline, wherever your data is prepared |
 | Server, `host.js` | Reads that folder, signs people in, checks access and answers |
 | Identity provider | Signs people in with OpenID Connect |
-| Access catalog or permission service | Says who may see which graphs |
+| Access catalog or permission service, optional | Says who may see which graphs. Without one, everyone who signs in sees everything |
 | Reverse proxy | Accepts HTTPS and passes requests on |
 | PostgreSQL, optional | Keeps saved views |
 
@@ -28,7 +28,7 @@ bun dist/server/host.js
 
 Run it as a user of its own that can read its files and change none of them. [packaging/README.md](../packaging/README.md) describes a container instead, and [packaging/compose.host.yaml](../packaging/compose.host.yaml) is an example with every setting in place. That image has not been built or run yet.
 
-**Memory.** An index of two million facts takes about 230 MB, and up to 1.1 GB for a moment while it loads. [Performance](performance.md#memory) has a rule of thumb.
+**Memory.** An index of two million facts takes about 230 MB, and up to 1.1 GB for a moment while it loads. [Performance](performance.md#memory) has a rule of thumb. People with the capability `query` need more: SPARQL loads the released RDF into a process of its own for each exact set of graphs. For 100,000 records with their proofs that takes about 1.1 GB, and one query can use as much again. Up to four sets are loaded at once, and each is dropped after five minutes without a query. Up to four processes read a live SQLite file. With a million rows, each of them needs up to 200 MB. Leave room for all of this if you limit the memory.
 
 **Run one instance per address.** Sessions are kept in memory, so a second instance behind the same address doesn't know who signed in at the first. A restart signs everyone out.
 
@@ -44,11 +44,12 @@ All settings are environment variables. The server doesn't start if one is missi
 | `PROCYON_ISSUER_ORIGINS` | | More HTTPS origins, separated by commas, if the provider keeps its token or key addresses elsewhere. Every other address is refused |
 | `PROCYON_CLIENT_ID` | Yes | Name under which the provider knows Procyon |
 | `PROCYON_CLIENT_SECRET` | Yes | Its secret |
-| `PROCYON_RELEASES` | Yes | Release directory |
+| `PROCYON_RELEASES` | Yes, or `PROCYON_LIVE` | Release directory |
+| `PROCYON_LIVE` | Instead of `PROCYON_RELEASES` | File that names [live databases](databases.md#go-live-for-an-organisation) |
 | `PROCYON_POLICY` | Yes | File that says what must never be shown |
 | `PROCYON_PINS` | | File of approved releases. See [Approve releases](#approve-releases) |
-| `PROCYON_ACCESS_FILE` | One of these two | Access catalog |
-| `PROCYON_ACCESS_URL` | One of these two | HTTPS address of your permission service |
+| `PROCYON_ACCESS_FILE` | | Access catalog. See [Access](#access) |
+| `PROCYON_ACCESS_URL` | | HTTPS address of your permission service, instead of the file |
 | `PROCYON_ACCESS_TOKEN` | With the URL | Token that Procyon shows to that service |
 | `PROCYON_DATABASE_URL` | | PostgreSQL address. Without it nobody can save views |
 | `PROCYON_DATABASE_CA_FILE` | | Certificate of a private authority that signed the database's certificate |
@@ -75,7 +76,9 @@ If a private authority signed the provider's certificate, give Bun that authorit
 
 ## Access
 
-Procyon asks before every answer and once more before it sends it. If it gets no usable reply, the reader gets no data. Choose one of two ways.
+**Without access rules, everyone who can sign in may read every graph and use every feature.** That is the default, and the server's log says so when it starts. Your identity provider then decides alone who gets in, so check there who may use the application.
+
+**With access rules, readers are separated by graph.** Give an access catalog or a permission service, never both. Procyon asks before every answer and once more before it sends it. If it gets no usable reply, the reader gets no data. A setting that is empty or only half there stops the server instead of opening everything.
 
 ### Access catalog
 
@@ -102,7 +105,7 @@ A JSON file that you keep outside the repository:
 }
 ```
 
-- An audience lists **exact graph ids** from your release configuration. A record graph also needs its ontology, and conclusions need their record graph too. If something is missing, the graphs that rest on it stay hidden. The `audience` in a release never gives anyone access.
+- An audience lists **exact graph ids** from your release configuration. A record graph also needs its ontology, and conclusions need every record graph that they rest on too. If something is missing, the graphs that rest on it stay hidden. The `audience` in a release never gives anyone access.
 - Someone who isn't listed, is listed twice, or has a role or audience that isn't defined gets no data.
 - If the file isn't valid, nobody gets data until it is. Write a new file next to the old one and rename it over it, so that the server never reads half a file.
 
@@ -114,6 +117,7 @@ A JSON file that you keep outside the repository:
 | `export` | Export what they see |
 | `history` | See what changed between versions |
 | `propose` | Write change proposals |
+| `query` | Ask in [SPARQL and GraphQL](query.md), and create tokens for programs that do. They see the addresses (IRIs) of the records and graphs they may read, which the app doesn't show |
 
 ### Permission service
 
@@ -185,12 +189,12 @@ Both blocks belong inside `http`. We have not tested this example with nginx.
 [docs/release.md](release.md) describes the release configuration and every command. In short:
 
 ```sh
-python -m release check release.json --to /srv/procyon/releases     # writes nothing
+python -m release check release.json --to /srv/procyon/releases
 python -m release publish release.json --to /srv/procyon/releases
 python -m release status --to /srv/procyon/releases
 ```
 
-The server notices the new version by itself, builds the new index beside the old one, and switches when it is ready. If the new version isn't complete, intact and approved, the last good one stays and the log says why. The server's user needs to read the directory and must not be able to write to it.
+`check` writes nothing. The server notices the new version by itself, builds the new index beside the old one, and switches when it is ready. If the new version isn't complete, intact and approved, the last good one stays and the log says why. The server's user needs to read the directory and must not be able to write to it.
 
 **If you publish on another computer**, copy the folders `graphs/`, `rdf/` and `manifests/` first and `active.json` last. Copy it under another name and then rename it. Remove old files only after that.
 
@@ -219,7 +223,7 @@ This makes the previous release live again. The directory keeps two earlier ones
 |---|---|---|
 | Stop one person | Remove them from the access catalog, or from your permission service | With their next request. A permission service's answer can be up to 5 seconds old |
 | Stop everyone from reading one graph | `python -m release quarantine GRAPH --to DIR` | With the next request, in every version, conclusions included |
-| End all sessions | Restart the server | At once |
+| End all sessions and tokens | Restart the server | At once |
 
 Closing someone's account at the identity provider is not enough: their session lasts until it ends by itself. Remove their access as well.
 
@@ -266,10 +270,12 @@ The server writes one JSON object per line to its error output. No message holds
 | `release-changed` | Another release or mark is live |
 | `release-refused` | The live release can't be used. The last good one stays |
 | `graphs-refused` | One of its graph files can't be used |
+| `database-failed`, `database-back` | A [live database](databases.md#go-live-for-an-organisation) doesn't answer or its tables aren't what the mapping says, and later works again |
+| `query-stopped` | A SPARQL query took too long or needed too much memory. Its process was ended and started again |
 | `sign-in-refused` | Someone came back from the identity provider without a valid sign-in |
 | `worker-stopped`, `answer-failed`, `request-failed` | Something went wrong inside. Please report it if it happens again |
 
-Watch above all for `release-refused` and `graphs-refused`: readers still see data, but not the newest.
+Watch above all for `release-refused` and `graphs-refused`: readers still see data, but not the newest. With live databases, watch for `database-failed`: readers miss that database until it is back.
 
 ## Back up
 

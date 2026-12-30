@@ -33,6 +33,8 @@ The `python` commands need the environment from above: `. .venv/bin/activate`.
 |---|---|
 | `bun run demo:data` | Publishes both releases of the synthetic demo |
 | `bun run demo` | Builds the app and starts the demo |
+| `bun run open FILE…` | Builds the app and opens your own files or databases |
+| `bun run import SOURCE… --to FILE.nt` | Writes what a database, an API or tables hold as one RDF file |
 | `bun run build` | Writes the app and the server to `dist/` |
 | `bun run check` | Checks the types |
 | `bun run lint` | Checks the code style |
@@ -41,9 +43,11 @@ The `python` commands need the environment from above: `. .venv/bin/activate`.
 | `python -m unittest discover -s release/tests -t .` | Tests the release step |
 | `python packaging/test_prepare.py` | Tests the container recipe |
 | `bun run notices` | Writes `THIRD_PARTY_NOTICES.md` |
-| `bun run notices --check` | Checks licences, pinned versions and that file. Needs Python 3.10 in `.venv` |
+| `bun run notices --check` | Checks licences, pinned versions and that file. Needs Python 3.10 in `.venv`, and the environment of the [Django example](examples/django-lab#1-set-it-up) |
+| `sh examples/django-lab/test.sh` | Tests the Django export, the example lab, and reading its API. Set up the example first |
 | `sh scripts/secrets.sh` | Searches the whole history for secrets |
-| `sh packaging/ci/postgres.sh bun test tests/views.test.ts` | Tests saved views against a throwaway PostgreSQL. Needs PostgreSQL's programs and `openssl` |
+| `sh packaging/ci/postgres.sh bun test tests/views.test.ts tests/live.test.ts sources` | Tests saved views and databases against a throwaway PostgreSQL. Needs PostgreSQL's programs and `openssl` |
+| `sh examples/django-lab/test.sh` | Tests the Django export and the example lab. With `sh packaging/ci/postgres.sh` in front, on PostgreSQL |
 | `docker compose config --quiet` | Checks the Compose file |
 
 Continuous integration runs all of them on every pull request, without secrets.

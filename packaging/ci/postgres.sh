@@ -62,10 +62,14 @@ admin --dbname procyon_test --file "$views"
 admin --dbname procyon_test <<SQL
 CREATE ROLE procyon LOGIN PASSWORD '$password';
 GRANT SELECT, INSERT, DELETE ON procyon_views TO procyon;
+-- Django's tests make a database of their own. In this one the role may do no more than before.
+ALTER ROLE procyon CREATEDB;
 SQL
 
 export PROCYON_TEST_DATABASE_URL="postgres://procyon:$password@localhost:$port/procyon_test"
 export PROCYON_TEST_DATABASE_CA_FILE="$work/ca.pem"
+# On a Mac, Django's driver finds PostgreSQL's library through pg_config.
+export PATH="$PATH:$PG_BIN"
 status=0
 "$@" || status=$?
 exit "$status"

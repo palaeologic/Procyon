@@ -13,9 +13,10 @@ const web = await Bun.build({
   entrypoints: ["web/main.tsx"], outdir: "dist/web", target: "browser", minify: true, define: production, naming: "[name]-[hash].[ext]",
 });
 const server = await Bun.build({
-  entrypoints: ["server/host.ts", "server/demo.ts", "server/worker.ts"], outdir: "dist/server", target: "bun", define: production, naming: "[name].[ext]",
+  entrypoints: ["server/host.ts", "server/demo.ts", "server/worker.ts", "server/sparql-process.ts", "sources/sql/sqlite.ts"], outdir: "dist/server", target: "bun", define: production, naming: "[name].[ext]",
 });
 if (!web.success || !server.success) throw new AggregateError([...web.logs, ...server.logs], "The build failed");
+await cp("node_modules/oxigraph/web_bg.wasm", "dist/server/oxigraph.wasm");
 
 const named = (extension: string) => web.outputs.map(output => basename(output.path)).find(name => name.endsWith(extension))!;
 // Cytoscape adds an inline style unless it finds an element with this name. The style it wants

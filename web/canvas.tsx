@@ -7,7 +7,7 @@ import { useExplorer, type Selection } from "./explorer";
 import { ITEM, type Position } from "./layout";
 import { Button, ICONS, Icon, type LookOf } from "./parts";
 import { from, number, plural, sentence, shorten } from "./words";
-import { contents, type Contents, type Workspace } from "./workspace";
+import { contents, type Contents, type Path, type Workspace } from "./workspace";
 
 /** Colours for relationships. Calculated ones are always violet and dashed, and the key says so in words. */
 const LINES = {
@@ -82,7 +82,8 @@ export function iconImage(name: keyof typeof ICONS, color: string): string {
 }
 
 /** Lets a word that is wider than an item break, without breaking ordinary words. */
-export const breakable = (text: string) => text.replace(/\S{14,}/g, word => word.replace(/(.{12})(?=.)/g, "$1\u200b"));
+export const breakable = (text: string) => text.replace(/[-/_](?=\S)/g, "$&\u200b")
+  .replace(/[^\s\u200b]{14,}/g, word => word.replace(/(.{12})(?=.)/g, "$1\u200b"));
 
 function elements(work: Workspace, lines: Map<string, Line>, lookOf: LookOf, dark: boolean): (ElementDefinition & { classes: string[]; position?: Position })[] {
   const { items, facts, more } = contents(work);
@@ -142,12 +143,22 @@ function draw(cy: Core, next: ReturnType<typeof elements>, animate: boolean) {
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function fitGraph(cy: Core, animate = !calm()) {
-  const { w, h, x1, y1 } = cy.elements().boundingBox({ includeOverlays: false });
+/** Smaller than this, the names on a path can't be read. */
+const READABLE = 0.8;
+
+/** Shows everything, or only a path. One that is too long to read as a whole is shown from its start on. */
+export function fitGraph(cy: Core, animate = !calm(), path?: Path) {
+  const links = path?.facts.reduce((all, { id }) => all.union(cy.getElementById("f:" + id)), cy.collection());
+  const { w, h, x1, y1 } = (links?.union(links.connectedNodes()) ?? cy.elements()).boundingBox({ includeOverlays: false });
   if (!w || !cy.width()) return;
-  const space = 34;
-  const zoom = Math.min((cy.width() - 2 * space) / w, (cy.height() - 2 * space) / h, 1.12);
-  const pan = { x: cy.width() / 2 - (x1 + w / 2) * zoom, y: cy.height() / 2 - (y1 + h / 2) * zoom };
+  // A path keeps clear of the buttons in the corners.
+  const [left, top, rest] = path ? [60, 58, 18] : [34, 34, 34];
+  const [width, height] = [cy.width() - left - rest, cy.height() - top - rest];
+  const zoom = Math.max(Math.min(width / w, height / h, 1.12), path ? READABLE : 0);
+  const start = path && cy.getElementById("n:" + path.input.from).position();
+  const place = (space: number, size: number, low: number, from: number) => size * zoom <= space ? (space - size * zoom) / 2 - low * zoom
+    : from < low + size / 2 ? -low * zoom : space - (low + size) * zoom;
+  const pan = { x: left + place(width, w, x1, start?.x ?? 0), y: top + place(height, h, y1, start?.y ?? 0) };
   cy.stop();
   if (animate) cy.animate({ zoom, pan, duration: 220 });
   else cy.viewport({ zoom, pan });
@@ -174,7 +185,8 @@ function idsOf(selection?: Selection): string[] {
   if (!selection) return [];
   if (selection.kind === "item") return ["n:" + selection.item.id];
   if (selection.kind !== "path") return ["f:" + selection.fact.id];
-  return ["n:" + selection.from.id, "n:" + selection.to.id, ...selection.facts.map(fact => "f:" + fact.id)];
+  const { input, facts } = selection.path;
+  return ["n:" + input.from, "n:" + input.to, ...facts.map(fact => "f:" + fact.id)];
 }
 
 export function Canvas({ dark }: { dark: boolean }) {
@@ -192,11 +204,12 @@ export function Canvas({ dark }: { dark: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const graph = useRef<Core | undefined>(undefined);
   const chosen = useMemo(() => idsOf(explorer.selection), [explorer.selection]);
+  const path = explorer.selection?.kind === "path" ? explorer.selection.path : undefined;
   const [selected] = chosen;
 
   // Cytoscape calls back long after a render, so it always looks up the latest one here.
-  const latest = useRef({ explorer, drawn });
-  latest.current = { explorer, drawn };
+  const latest = useRef({ explorer, drawn, path });
+  latest.current = { explorer, drawn, path };
   const activate = (id: string | undefined) => {
     const { explorer, drawn } = latest.current;
     const rest = drawn.more.find(one => "n:" + one.id === id || "f:" + one.id === id);
@@ -213,12 +226,12 @@ export function Canvas({ dark }: { dark: boolean }) {
     cy.on("mouseover", "node, edge", event => setPointed(event.target.id()));
     cy.on("mouseout", "node, edge", () => setPointed(undefined));
     cy.on("dragfree", "node", event => latest.current.explorer.move(event.target.id().slice(2), { ...event.target.position() }));
-    const watch = new ResizeObserver(() => { cy.resize(); fitGraph(cy, false); });
+    const watch = new ResizeObserver(() => { cy.resize(); fitGraph(cy, false, latest.current.path); });
     watch.observe(box.current!);
     return () => { watch.disconnect(); cy.destroy(); graph.current = undefined; };
   }, []);
 
-  const shape = useRef("");
+  const shape = useRef(""), shown = useRef(path);
   useEffect(() => {
     const cy = graph.current!;
     cy.style(sheet(dark));
@@ -226,14 +239,16 @@ export function Canvas({ dark }: { dark: boolean }) {
     draw(cy, elements(work, lines, lookOf, dark), !first && !calm());
     // Look again at the whole when its extent changed, but not when someone only moved an item.
     const extent = [work.seed.id, work.layout, drawn.items.length, drawn.more.length].join();
-    if (extent !== shape.current) {
+    const newPath = path && path !== shown.current;
+    shown.current = path;
+    if (extent !== shape.current || newPath) {
       shape.current = extent;
       setFocused(undefined);
       // Fit to where things are going, not to where they are while they move.
-      const timer = setTimeout(() => fitGraph(cy, !first && !calm()), first || calm() ? 0 : 240);
+      const timer = setTimeout(() => fitGraph(cy, !first && !calm(), path), first || calm() ? 0 : 240);
       return () => clearTimeout(timer);
     }
-  }, [work, drawn, lines, lookOf, dark]);
+  }, [work, drawn, lines, lookOf, dark, path]);
 
   // Pointing and moving happen many times a second, so each touches only what it marks.
   useMark(graph, "selected", chosen, drawn);
@@ -337,7 +352,7 @@ export function Canvas({ dark }: { dark: boolean }) {
 }
 
 /** Four buttons that do what dragging does, for people who can't drag. */
-function Steps({ title, go }: { title: string; go: (step: number[]) => void }) {
+export function Steps({ title, go }: { title: string; go: (step: number[]) => void }) {
   return <div className="steps" role="group" aria-label={title}><span>{title}</span>
     <Button label="Left" onClick={() => go([-1, 0])}/><Button label="Right" onClick={() => go([1, 0])}/><Button label="Up" onClick={() => go([0, -1])}/><Button label="Down" onClick={() => go([0, 1])}/></div>;
 }

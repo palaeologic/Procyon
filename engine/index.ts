@@ -1,26 +1,33 @@
 import {
   LIMITS, type Count, type Direction, type Filters, type Group, type Inputs, type Op,
-  type Outputs, type Page, type Proof, type Reply, type Request, type Status,
+  type Outputs, type Page, type Reply, type Request, type Status,
 } from "../contract/explorer.ts";
-import { CHAIN, DOMAIN, RANGE, SUBCLASS, SUBPROPERTY, TYPE } from "../contract/release.ts";
+import { ABOUT_TERMS, CHAIN, DOMAIN, OTHER_NAME, RANGE, SUBCLASS, SUBPROPERTY, TYPE } from "../contract/release.ts";
 import { differences } from "./changes.ts";
 import { digest } from "./digest.ts";
 import { shortestPaths } from "./path.ts";
 import { matchPattern } from "./pattern.ts";
+import { membersAt, places, positionsOf, type Positions } from "./places.ts";
 import { canonical, Cursors, valid } from "./request.ts";
 import { Budget, Run, Stopped } from "./run.ts";
-import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, type Scope } from "./scope.ts";
+import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, type Scope } from "./scope.ts";
 import { fold } from "./text.ts";
+import { contentsOf, membersOf, totals, valuesOf } from "./totals.ts";
 
-const PATH_STEPS = 1_000_000;
+/** More than the hardest searches in bench/paths.ts need. */
+const PATH_STEPS = 10_000_000;
 const PATTERN_STEPS = 50_000_000;
+/** Rows of large answers kept for the next page. Together they stay smaller than the index. */
+const RECENT_ROWS = 500_000;
 /** Terms that describe the ontology itself. They have definitions, but aren't something to ask about. */
-const META: readonly string[] = [TYPE, SUBCLASS, SUBPROPERTY, DOMAIN, RANGE, CHAIN];
+const META: readonly string[] = [TYPE, SUBCLASS, SUBPROPERTY, DOMAIN, RANGE, CHAIN, ...ABOUT_TERMS];
 
 /** Answers questions about one scope. It holds nothing about who is asking. */
 export class Engine {
   private readonly cursors: Cursors;
-  private readonly recent = new Map<string, { until: number; value: unknown }>();
+  private readonly recent = new Map<string, { until: number; value: unknown; rows: number }>();
+  private attributes?: ReturnType<typeof contentsOf>;
+  private positions?: Positions;
 
   /** `history` opens the earlier versions this reader can compare with. Few people ask, so it waits until one does. */
   constructor(readonly scope: Scope, secret: string,
@@ -50,7 +57,7 @@ export class Engine {
     const { scope } = this;
     switch (request.op) {
       case "catalog": return this.catalog(request, late);
-      case "schema": return this.whole(this.remember("schema", () => schema(scope)));
+      case "schema": return this.whole(this.remember("schema", () => ({ ...schema(scope, this.contents()), places: this.where().count })));
       case "search": return this.search(request, run);
       case "describe": return this.describe(request);
       case "relationshipCounts": return this.relationshipCounts(request, run);
@@ -59,19 +66,26 @@ export class Engine {
       case "definitions": return this.definitions(request);
       case "path": return this.path(request.input, run);
       case "pattern": return this.pattern(request, run);
+      case "totals": return this.totals(request, run);
+      case "places": return this.places(request, run);
       case "changes": return this.changes(request, run, late);
     }
   }
 
   /** Immutable data makes this safe. It is kept inside the scope, so no other access set can reach it. */
-  private remember<T>(key: string, compute: () => T): T {
+  private remember<T>(key: string, compute: () => T, count: (value: T) => number = () => 0): T {
     const now = Date.now();
     const known = this.recent.get(key);
     if (known && known.until > now) return known.value as T;
     const value = compute();
     this.recent.delete(key);
-    this.recent.set(key, { until: now + 60_000, value });
-    if (this.recent.size > 32) this.recent.delete(this.recent.keys().next().value!);
+    this.recent.set(key, { until: now + 60_000, value, rows: count(value) });
+    let rows = [...this.recent.values()].reduce((sum, one) => sum + one.rows, 0);
+    for (const [oldest, one] of this.recent) {
+      if (oldest === key || this.recent.size <= 32 && rows <= RECENT_ROWS) break;
+      this.recent.delete(oldest);
+      rows -= one.rows;
+    }
     return value;
   }
 
@@ -121,7 +135,7 @@ export class Engine {
     const graphs = scope.graphs.map(graph =>
       (origin === undefined || graph.origin === origin) && (kind === undefined || graph.kind === kind));
     return {
-      item: (item: number) => !classes || classes[scope.at.type[item]] === 1,
+      item: (item: number) => !classes || scope.isIn(classes, item),
       graph: (graph: number) => graphs[graph],
     };
   }
@@ -129,7 +143,10 @@ export class Engine {
   private catalog(request: Request<"catalog">, late: readonly string[]) {
     const { scope } = this;
     const contents = this.remember("contents", () => scope.graphs.map((_, graph) => graphContents(scope, graph)));
-    const types = this.remember("types", () => schema(scope).classes.map(({ item, records }) => ({ item, count: records })));
+    const types = this.remember("types", () => {
+      const records = recordsOf(scope);
+      return terms(scope, CLASS).map(item => ({ item: scope.item(item), count: records(item) })).filter(({ count }) => count > 0);
+    });
     return this.page<"catalog">(request, scope.graphs.length, (from, to) => ({
       entries: scope.graphs.slice(from, to).map((_, i) => ({ graph: scope.graph(from + i, late), contents: contents[from + i] })),
       types,
@@ -147,19 +164,26 @@ export class Engine {
       const only = category === undefined ? -1 : CATEGORIES.indexOf(category);
       const buckets: number[][] = [[], [], [], []];
       const counts = new Map<number, number>();
+      const count = (type: number) => { counts.set(type, (counts.get(type) ?? 0) + 1); };
       for (const item of at.byRank) {
         run.tick();
         if (only >= 0 && at.category[item] !== only) continue;
-        const place = item === exact ? 0 : position(at.text[item], wanted);
+        // With nothing to look for, records come first, then classes, relationships and rules.
+        const place = item === exact ? 0 : wanted ? position(at.text[item], wanted) : at.category[item];
         if (place < 0 || origin !== undefined && !scope.declaredIn(item).some(filter.graph)) continue;
-        if (at.type[item] >= 0) counts.set(at.type[item], (counts.get(at.type[item]) ?? 0) + 1);
+        // The same as `classesOf`, without making a list for each of a million records.
+        if (at.type[item] >= 0) count(at.type[item]);
+        at.moreTypes.get(item)?.forEach(count);
         if (filter.item(item)) buckets[place].push(item);
       }
       const byClass = [...counts].sort(([a, m], [b, n]) => n - m || at.rank[a] - at.rank[b]);
       return { items: Uint32Array.from(buckets.flat()), types: byClass.map(([i, count]): Count => ({ item: scope.item(i), count })) };
     });
-    return this.page<"search">(request, items.length, (from, to) =>
-      ({ items: Array.from(items.subarray(from, to), item => scope.item(item)), types }));
+    const wanted = fold(text.trim());
+    return this.page<"search">(request, items.length, (from, to) => {
+      const found = Array.from(items.subarray(from, to));
+      return { items: found.map(item => scope.item(item)), types, also: Object.fromEntries(found.flatMap(item => otherName(scope, item, wanted))) };
+    });
   }
 
   private describe(request: Request<"describe">) {
@@ -168,7 +192,7 @@ export class Engine {
     const item = this.find(request.input.id);
     const type = scope.find(TYPE);
     const [start, end] = type === undefined || at.category[item] !== ENTITY ? [0, 0] : scope.along(item, "out", type);
-    const notes = at.notes.get(item) ?? [];
+    const notes = scope.notes(item);
     const first = at.firstValue[item];
     const rows = [end - start, notes.length, at.firstValue[item + 1] - first];
     return this.page<"describe">(request, rows[0] + rows[1] + rows[2], (from, to) => {
@@ -182,7 +206,7 @@ export class Engine {
       return {
         item: scope.item(item),
         types: range(part(0), i => scope.fact(at.edges[start + i] >>> 1)),
-        notes: range(part(1), i => ({ graph: scope.graphs[notes[i].graph].id, reason: notes[i].reason, text: notes[i].text })),
+        notes: range(part(1), i => notes[i]),
         attributes: range(part(2), i => scope.attribute(item, first + i)),
       };
     });
@@ -195,11 +219,15 @@ export class Engine {
     const filter = this.filter(request.input);
     const type = at.category[item] === ENTITY ? scope.find(TYPE) : undefined;
     const groups: Group[] = [];
-    let current: { key: number; kinds: Set<Group["kinds"][number]>; count: number; last: number } | undefined;
+    let current: { key: number; kinds: Set<Group["kinds"][number]>; count: number; last: number; types: Set<number> } | undefined;
     const close = () => {
       if (!current?.count) return;
       const [direction, predicate] = [current.key & 1 ? "in" : "out", current.key >>> 1] as [Direction, number];
-      groups.push({ predicate: scope.item(predicate), direction, count: current.count, kinds: [...current.kinds].sort().reverse() });
+      const [shared] = current.types.size === 1 ? current.types : [-1];
+      groups.push({
+        predicate: scope.item(predicate), direction, count: current.count, kinds: [...current.kinds].sort().reverse(),
+        ...(shared >= 0 ? { type: scope.item(shared) } : {}),
+      });
     };
     for (let i = at.firstEdge[item]; i < at.firstEdge[item + 1]; i++) {
       run.tick();
@@ -208,13 +236,14 @@ export class Engine {
       const key = at.predicate[fact] * 2 + (edge & 1);
       if (current?.key !== key) {
         close();
-        current = { key, kinds: new Set(), count: 0, last: -1 };
+        current = { key, kinds: new Set(), count: 0, last: -1, types: new Set() };
       }
       const neighbour = scope.neighbour(edge);
       if (!filter.graph(at.source[fact]) || !filter.item(neighbour)) continue;
       current.kinds.add(scope.kind(at.source[fact]));
       if (neighbour !== current.last) current.count++;
       current.last = neighbour;
+      current.types.add(at.type[neighbour]);
     }
     close();
     return this.page<"relationshipCounts">(request, groups.length, (from, to) =>
@@ -249,19 +278,14 @@ export class Engine {
     const { at } = scope;
     const position = scope.findFact(id);
     if (position === undefined || position < at.firstProof) throw new Stopped("not-found");
-    const row = position - at.firstProof;
-    const premises = Array.from(at.premises.subarray(at.firstPremise[row], at.firstPremise[row + 1]), p => scope.fact(p));
-    const conclusion = scope.fact(position);
     const { mapping, reasoner = "" } = scope.graphs[at.source[position]];
-    const rule = scope.item(at.rules[row]);
-    const version = new Map(scope.graphs.map(graph => [graph.id, graph.version]));
-    const terms = (fact: typeof conclusion) => fact.id.split("/").slice(1).join(" ");
-    const fingerprint = digest([
-      "procyon-proof 1", `reasoner ${reasoner}`, `mapping ${mapping}`, `rule ${rule.id}`, `conclusion ${terms(conclusion)}`,
-      ...premises.map(premise => `premise ${premise.graph}@${version.get(premise.graph)} ${terms(premise)}`),
-    ].join("\n"));
-    const proof: Proof = { rule, premises, reasoner, mapping, fingerprint };
-    return { conclusion, proof };
+    return {
+      conclusion: scope.fact(position),
+      proof: {
+        rule: scope.item(at.rules[position - at.firstProof]), premises: Array.from(premisesOf(scope, position), place => scope.premise(place)),
+        reasoner, mapping, fingerprint: fingerprint(scope, position),
+      },
+    };
   }
 
   private definitions(request: Request<"definitions">) {
@@ -277,7 +301,7 @@ export class Engine {
     const first = at.firstValue[item];
     const total = facts.length + at.firstValue[item + 1] - first;
     return this.page<"definitions">(request, total, (from, to) => ({
-      item: scope.item(item),
+      item: scope.item(item), notes: scope.notes(item),
       facts: Array.from({ length: to - from }, (_, i) => from + i < facts.length
         ? scope.fact(facts[from + i]) : scope.attribute(item, first + from + i - facts.length)),
     }));
@@ -295,11 +319,41 @@ export class Engine {
   }
 
   private pattern(request: Request<"pattern">, run: Run) {
-    const { type, where } = request.input;
-    const matches = this.remember(canonical(["pattern", type, where]), () =>
-      matchPattern(this.scope, type, where, new Budget(PATTERN_STEPS, run)));
-    return this.page<"pattern">(request, matches.length, (from, to) =>
-      ({ matches: matches.slice(from, to).map(({ item, counts }) => ({ item: this.scope.item(item), counts })) }));
+    const { scope } = this;
+    const { type, where, within, at } = request.input;
+    const of = within?.of === undefined ? undefined : this.find(within.of, RELATIONSHIP);
+    const matches = this.remember(canonical(["pattern", type, where, within?.by, within?.key, at]), () => {
+      const budget = new Budget(PATTERN_STEPS, run), found = matchPattern(scope, type, where, budget);
+      const members = within ? membersOf(scope, within, found, budget) : found;
+      return at ? membersAt(scope, this.where(), at, members, budget) : [...members];
+    }, ({ length }) => length);
+    return this.page<"pattern">(request, matches.length, (from, to) => ({
+      matches: matches.slice(from, to).map(({ item, counts }) => ({ item: scope.item(item), counts, ...(of === undefined ? {} : { values: valuesOf(scope, item, of) }) })),
+    }));
+  }
+
+  private totals(request: Request<"totals">, run: Run) {
+    const { limit: _, cursor: __, ...question } = request.input;
+    const { count, page } = this.remember(canonical(["totals", question]), () => totals(this.scope, question, this.contents(), new Budget(PATTERN_STEPS, run)), ({ count }) => count);
+    return this.page<"totals">(request, count, page);
+  }
+
+  private places(request: Request<"places">, run: Run) {
+    const { limit: _, cursor: __, ...question } = request.input;
+    const { count, page } = this.remember(canonical(["places", question]), () => {
+      const budget = new Budget(PATTERN_STEPS, run), named = "ids" in question;
+      const records = named ? new Set(question.ids.map(id => this.find(id, ENTITY))) : Array.from(matchPattern(this.scope, question.type, question.where, budget), ({ item }) => item);
+      return places(this.scope, this.where(), records, named, budget);
+    }, ({ count }) => count);
+    return this.page<"places">(request, count, page);
+  }
+
+  private where() {
+    return this.positions ??= positionsOf(this.scope);
+  }
+
+  private contents() {
+    return this.attributes ??= contentsOf(this.scope);
   }
 
   private changes(request: Request<"changes">, run: Run, late: readonly string[]) {
@@ -316,12 +370,48 @@ export class Engine {
   }
 }
 
+const premisesOf = ({ at }: Scope, conclusion: number) =>
+  at.premises.subarray(at.firstPremise[conclusion - at.firstProof], at.firstPremise[conclusion - at.firstProof + 1]);
+
+/** SHA-256 of the explanation as text. It covers the fingerprints of the conclusions it rests on. docs/release.md shows the form. */
+function fingerprint(scope: Scope, conclusion: number, known = new Map<number, string>()): string {
+  const { at, graphs } = scope;
+  const found = known.get(conclusion);
+  if (found) return found;
+  const { mapping, reasoner } = graphs[at.source[conclusion]];
+  const terms = (place: number) => [at.subject, at.predicate, at.object].map(column => at.ids[column[place]]).join(" ");
+  const premise = (place: number) => {
+    const { graph, id, object } = scope.premise(place);
+    const [, subject, predicate] = id.split("/");
+    const said = "value" in object ? `${subject} ${predicate} ${JSON.stringify([object.value, object.datatype ?? "", object.language ?? ""])}` : terms(place);
+    const own = place >= at.firstProof ? " " + fingerprint(scope, place, known) : "";
+    return `premise ${graph}@${graphs.find(({ id }) => id === graph)!.version} ${said}${own}`;
+  };
+  const result = digest([
+    "procyon-proof 1", `reasoner ${reasoner}`, `mapping ${mapping}`, `rule ${at.ids[at.rules[conclusion - at.firstProof]]}`,
+    `conclusion ${terms(conclusion)}`, ...Array.from(premisesOf(scope, conclusion), premise),
+  ].join("\n"));
+  known.set(conclusion, result);
+  return result;
+}
+
 /** 0 for the whole name, 1 for its start, 2 for the start of a word, 3 for anywhere, -1 for no match. */
-function position(text: string, wanted: string): number {
+export function position(text: string, wanted: string): number {
   const found = text.indexOf(wanted);
   if (found < 0) return -1;
   if (found === 0) return text.length === wanted.length || text[wanted.length] === "\n" ? 0 : 1;
   return text.includes(" " + wanted) || text.includes("\n" + wanted) ? 2 : 3;
+}
+
+/** The other name that a search found an item by, if its own name and code don't say why it is there. */
+function otherName(scope: Scope, item: number, wanted: string): [id: string, name: string][] {
+  const { at } = scope;
+  if (!wanted || fold(`${at.labels[item]}\n${at.codes.get(item) ?? ""}`).includes(wanted)) return [];
+  const predicate = scope.find(OTHER_NAME);
+  for (let i = at.firstValue[item]; i < at.firstValue[item + 1]; i++) {
+    if (at.valuePredicate[i] === predicate && fold(at.values[i]).includes(wanted)) return [[at.ids[item], at.values[i]]];
+  }
+  return [];
 }
 
 function size(value: unknown) {
@@ -332,10 +422,10 @@ function size(value: unknown) {
 function graphContents(scope: Scope, graph: number): Count[] {
   const { at } = scope;
   const counts = new Map<number, number>();
-  const add = (item: number) => { if (item >= 0) counts.set(item, (counts.get(item) ?? 0) + 1); };
+  const add = (item: number) => { counts.set(item, (counts.get(item) ?? 0) + 1); };
   if (scope.graphs[graph].role === "records") {
     at.ids.forEach((_, item) => {
-      if (at.category[item] === ENTITY && scope.declaredIn(item).includes(graph)) add(at.type[item]);
+      if (at.category[item] === ENTITY && scope.declaredIn(item).includes(graph)) scope.classesOf(item).forEach(add);
     });
   } else if (scope.graphs[graph].role === "conclusions") {
     at.source.forEach((source, fact) => { if (source === graph) add(at.predicate[fact]); });
@@ -344,12 +434,32 @@ function graphContents(scope: Scope, graph: number): Count[] {
     .map(([item, count]) => ({ item: scope.item(item), count }));
 }
 
-function schema(scope: Scope): Outputs["schema"] {
+/** Definitions of one kind, in label order. */
+const terms = ({ at }: Scope, category: number) => Array.from(at.byRank).filter(item => at.category[item] === category);
+
+/** Counts the records of a class, those of its narrower classes included. */
+function recordsOf(scope: Scope): (item: number) => number {
   const { at } = scope;
   const direct = new Map<number, number>();
-  at.category.forEach((category, item) => {
-    if (category === ENTITY && at.type[item] >= 0) direct.set(at.type[item], (direct.get(at.type[item]) ?? 0) + 1);
-  });
+  at.type.forEach((type, item) => { if (type >= 0 && !at.moreTypes.has(item)) direct.set(type, (direct.get(type) ?? 0) + 1); });
+  const groups = [...direct].map(([type, count]) => ({ types: [type], count }));
+  // Records with several classes count once for each combination that they have in common.
+  const mixed = new Map<string, (typeof groups)[number]>();
+  for (const item of at.moreTypes.keys()) {
+    const types = scope.classesOf(item), key = types.join();
+    const known = mixed.get(key);
+    if (known) known.count++;
+    else mixed.set(key, { types, count: 1 });
+  }
+  groups.push(...mixed.values());
+  return item => {
+    const marks = scope.within(at.ids[item]);
+    return groups.reduce((sum, { types, count }) => sum + (types.some(type => marks[type]) ? count : 0), 0);
+  };
+}
+
+function schema(scope: Scope, contents: ReturnType<typeof contentsOf>): Omit<Outputs["schema"], "places"> {
+  const { at } = scope;
   const links = new Map<number, number>();
   for (const predicate of at.predicate) links.set(predicate, (links.get(predicate) ?? 0) + 1);
   const valued = new Set(at.valuePredicate);
@@ -363,19 +473,15 @@ function schema(scope: Scope): Outputs["schema"] {
   const range = scope.find(RANGE);
   const leadsToValue = (item: number) =>
     at.valuePredicate.subarray(at.firstValue[item], at.firstValue[item + 1]).some(predicate => predicate === range);
-  const terms = (category: number) => Array.from(at.byRank).filter(item => at.category[item] === category);
-  const records = (item: number) => {
-    const marks = scope.within(at.ids[item]);
-    return [...direct].reduce((sum, [type, count]) => sum + (marks[type] ? count : 0), 0);
-  };
-  const [classes, relationships, rules] = [CLASS, RELATIONSHIP, RULE].map(terms);
-  if (classes.length + relationships.length + rules.length > 2000) throw new Stopped("budget");
+  const records = recordsOf(scope);
+  const [classes, relationships] = [CLASS, RELATIONSHIP].map(category => terms(scope, category));
+  if (classes.length + relationships.length > 2000) throw new Stopped("budget");
   return {
-    classes: classes.map(item => ({ item: scope.item(item), broader: related(item, SUBCLASS), records: records(item) })),
+    classes: classes.filter(item => !META.includes(at.ids[item])).map(item => ({ item: scope.item(item), broader: related(item, SUBCLASS), records: records(item) })),
     relationships: relationships.filter(item => !META.includes(at.ids[item])).map(item => ({
       item: scope.item(item), broader: related(item, SUBPROPERTY), from: related(item, DOMAIN), to: related(item, RANGE),
       links: links.get(item) ?? 0, literal: !links.has(item) && (valued.has(item) || leadsToValue(item)),
+      ...(contents.has(item) ? { holds: contents.get(item) } : {}),
     })),
-    rules: rules.map(item => scope.item(item)),
   };
 }

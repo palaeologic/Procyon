@@ -82,6 +82,9 @@ class ReleaseCase(unittest.TestCase):
     def write(self, name: str, turtle: str) -> None:
         (self.folder / name).write_text(PREFIXES + turtle, encoding="utf-8")
 
+    def write_text(self, name: str, text: str) -> None:
+        (self.folder / name).write_text(text, encoding="utf-8")
+
     def save(self) -> Path:
         (self.folder / "policy.json").write_text(json.dumps(self.policy))
         path = self.folder / "config.json"
@@ -91,7 +94,8 @@ class ReleaseCase(unittest.TestCase):
     def publish(self, at: str = AT, **versions: str) -> dict[str, dict[str, Any]]:
         """Publish with new versions for some graphs, and return the entries by graph."""
         for graph in self.config["graphs"]:
-            graph["version"] = versions.get(graph["id"], graph["version"])
+            if graph["id"] in versions:
+                graph["version"] = versions[graph["id"]]
         return by_id(publish(self.save(), self.store, at).manifest)
 
     def live(self) -> dict[str, dict[str, Any]]:
@@ -128,7 +132,8 @@ class GraphView:
                       for key, i in zip(terms, self.raw["types"])}
         self.values = [(terms[s], terms[p], *rest) for s, p, *rest in self.raw["values"]]
         self.notes = [(terms[i], reason, text) for i, reason, text in self.raw["notes"]]
-        self.proofs = {fact: (terms[rule], records, ontology) for fact, (rule, records, ontology)
+        self.proofs = {fact: (terms[rule], records, ontology)
+                       for fact, (rule, records, ontology, *_)
                        in zip(self.facts, self.raw.get("proofs", []))}
 
 

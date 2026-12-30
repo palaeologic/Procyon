@@ -7,7 +7,7 @@ const kind = optional(oneOf("Original", "Calculated"));
 const place = (value: unknown) =>
   Array.isArray(value) && value.length === 2 && value.every(number => Number.isFinite(number) && Math.abs(number) < 1e6);
 const isShaped = shape({
-  v: value => value === 1, seed: identifier, layout: oneOf("radial", "layers", "grid"), table: value => typeof value === "boolean",
+  v: value => value === 1, seed: identifier, layout: oneOf("radial", "layers", "grid"), table: value => typeof value === "boolean", map: optional(value => value === true),
   steps: list(shape({
     id: identifier, predicate: identifier, direction: oneOf("in", "out"), pages: integer(1, LIMITS.graph / LIMITS.page),
     type: optional(identifier), origin: optional(text(1, 256)), kind,
@@ -32,7 +32,7 @@ export function visible(scope: Scope, view: View): View | undefined {
   if (!sees(view.seed)) return undefined;
   const { path, evidence, positions = {}, hidden = [] } = view;
   const result: View = {
-    v: 1, seed: view.seed, layout: view.layout, table: view.table,
+    v: 1, seed: view.seed, layout: view.layout, table: view.table, ...(view.map ? { map: true } : {}),
     steps: view.steps.filter(({ id, predicate, direction }) => {
       const [item, relationship] = [scope.find(id), scope.find(predicate)];
       if (item === undefined || relationship === undefined) return false;

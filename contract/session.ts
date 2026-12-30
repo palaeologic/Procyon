@@ -2,11 +2,12 @@
 import type { Direction, Filters, Inputs } from "./explorer.ts";
 
 /** `read` is needed for anything at all. The others switch on one feature each. */
-export const CAPABILITIES = ["read", "save", "share", "export", "history", "propose"] as const;
+export const CAPABILITIES = ["read", "save", "share", "export", "history", "propose", "query"] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 export interface Session {
-  mode: "demo" | "oidc";
+  /** `local` shows someone their own files on their own computer. */
+  mode: "demo" | "local" | "oidc";
   name: string;
   title: string;
   /** Interpretation note the deployment wants beside every link. */
@@ -21,6 +22,11 @@ export interface Session {
 }
 export interface SignedOut { mode: Session["mode"]; title: string }
 
+/** Lets a program ask in SPARQL and GraphQL as the person who made it. It is shown once, and does nothing else. */
+export interface ProgramToken { token: string; until: number }
+/** A question to start from, made from what this reader can see. */
+export interface Example { language: "sparql" | "graphql"; title: string; query: string }
+
 /**
  * A saved view is a list of instructions. It holds no results, labels, counts or access,
  * and is replayed against whatever the person opening it may see at that moment.
@@ -31,6 +37,8 @@ export interface View {
   steps: Step[];
   layout: Layout;
   table: boolean;
+  /** The map was on screen instead of the graph or the table. */
+  map?: true;
   path?: Inputs["path"];
   /** Calculated fact whose explanation was on the canvas. */
   evidence?: string;

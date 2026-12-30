@@ -28,20 +28,23 @@ export function readable({ graphs }: { graphs: GraphEntry[] }, granted: readonly
 }
 
 function rests(entry: GraphEntry, needs: GraphEntry[]) {
-  const ontologies = needs.filter(need => need.role === "ontology").length;
+  const ontologies = needs.filter(need => need.role === "ontology");
   const records = needs.filter(need => need.role === "records");
   if (entry.role === "ontology") return entry.kind === "Original" && needs.length === 0;
-  if (entry.role === "records") return entry.kind === "Original" && ontologies > 0 && records.length === 0;
-  return entry.kind === "Calculated" && ontologies > 0 && records.length === 1 &&
-    records[0].audience === entry.audience && needs.length === ontologies + 1;
+  if (entry.role === "records") return entry.kind === "Original" && ontologies.length > 0 && records.length === 0;
+  // Conclusions never combine two audiences, nor records that are read with different definitions.
+  const [ontology, ...others] = ontologies;
+  return entry.kind === "Calculated" && ontology !== undefined && !others.length && records.length > 0 &&
+    new Set(needs).size === needs.length && needs.length === records.length + 1 &&
+    records.every(one => one.audience === entry.audience && one.requires.some(({ id }) => id === ontology.id));
 }
 
 /** Earlier versions that belong together, and which of them to compare with today's. */
 export interface Earlier { graphs: GraphEntry[]; compare: string[] }
 
 /**
- * What each readable graph replaced. Conclusions are compared as they stood with the records
- * and definitions they were calculated from, so an explanation of an old one still holds.
+ * What each readable graph replaced. Conclusions are compared together with all the records and
+ * definitions they were calculated from then, so an explanation of an old one still holds.
  */
 export function earlier(entries: GraphEntry[]): Earlier[] {
   const versions = (id: string) => entries.filter(entry => entry.id === id).flatMap(entry => [entry, entry.before ?? []]).flat();
@@ -49,18 +52,16 @@ export function earlier(entries: GraphEntry[]): Earlier[] {
     const found = entry.requires.map(({ id, sha256 }) => versions(id).find(version => version.sha256 === sha256));
     return found.every(version => version !== undefined) ? found : undefined;
   };
-  const group = (compare: string[], ...graphs: GraphEntry[]): Earlier => ({
-    compare, graphs: graphs.map(({ before: _, ...entry }) => entry),
-  });
-  return entries.flatMap(entry => {
-    if (entry.role === "ontology") return entry.before ? [group([entry.id], entry.before)] : [];
-    if (entry.role !== "records") return [];
-    const conclusions = entries.find(other => other.role === "conclusions" && other.requires.some(({ id }) => id === entry.id));
-    // Without their exact evidence, old conclusions are left out and the records compared alone.
-    for (const last of [conclusions?.before, entry.before]) {
-      const needs = last && evidence(last);
-      if (needs) return [group(last.id === entry.id ? [entry.id] : [entry.id, last.id], ...needs, last)];
-    }
-    return [];
-  });
+  const replaced = ({ before }: GraphEntry): Earlier[] => {
+    const needs = before && evidence(before);
+    if (!needs) return [];
+    const graphs: GraphEntry[] = [...needs, before];
+    // The definitions that conclusions needed are compared by themselves.
+    const compare = graphs.filter(one => one.id === before.id || one.role === "records").map(({ id }) => id);
+    return [{ compare, graphs: graphs.map(({ before: _, ...entry }) => entry) }];
+  };
+  const together = entries.filter(({ role }) => role === "conclusions").flatMap(replaced);
+  // Without their exact evidence, old conclusions are left out and the records compared alone.
+  const known = new Set(together.flatMap(({ compare }) => compare));
+  return [...together, ...entries.filter(({ id, role }) => role !== "conclusions" && !known.has(id)).flatMap(replaced)];
 }

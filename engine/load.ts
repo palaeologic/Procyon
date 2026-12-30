@@ -1,7 +1,7 @@
 import { identifier } from "../contract/check.ts";
-import { SUBCLASS, TYPE, type GraphEntry, type GraphFile, type Policy } from "../contract/release.ts";
+import { EQUIVALENT_CLASS, MOST_STEPS, OTHER_NAME, SUBCLASS, TYPE, type GraphEntry, type GraphFile, type Policy } from "../contract/release.ts";
 import type { Note } from "../contract/explorer.ts";
-import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, Scope, type Columns } from "./scope.ts";
+import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, Scope, type Columns, type Coordinate } from "./scope.ts";
 import { fold, sortKey } from "./text.ts";
 
 /** Safe to log: it names a graph and a check, never anything from the data. */
@@ -10,7 +10,7 @@ export class UnusableRelease extends Error {}
 export interface Released { entry: GraphEntry; file: GraphFile }
 
 const ROLES = ["ontology", "records", "conclusions"];
-const REASONS: readonly string[] = ["missing", "repeated", "uncertain", "limit", "other"] satisfies Note["reason"][];
+const REASONS: readonly string[] = ["missing", "repeated", "uncertain", "limit", "contradiction", "other"] satisfies Note["reason"][];
 
 /**
  * Builds the index for one exact set of graphs. It resolves every reference inside the
@@ -24,18 +24,20 @@ export function load(released: Released[], policy: Policy): Scope {
   const names = new Names();
   const places = parts.map((part, graph) => names.add(part, graph, parts, guard));
   const facts = readFacts(parts, places, names);
+  names.forgetMentions(parts, places);
   const type = Int32Array.from(names.type);
-  const typeCalculated = fillCalculatedTypes(parts, facts, names, type);
+  const classes = settleClasses(parts, facts, names, type);
   const { rank, byRank } = order(names);
+  const { placeOf, ...values } = readValues(parts, places, names, rank, guard);
   const columns: Columns = {
     ids: names.ids, labels: names.labels, category: Uint8Array.from(names.category),
-    home: Uint16Array.from(names.home), alsoIn: names.alsoIn, type, typeCalculated,
+    home: Uint16Array.from(names.home), alsoIn: names.alsoIn, type, ...classes,
     codes: names.codes, descriptions: names.descriptions,
     text: names.searchText(), rank, byRank,
     ...facts, ...indexEdges(names.ids.length, facts, rank),
-    ...readValues(parts, places, names, rank, guard),
-    notes: readNotes(parts, places, names, guard),
-    ...readProofs(parts, places, facts, names),
+    ...values,
+    notes: readNotes(parts, places, names, guard), coordinates: names.coordinates,
+    ...readProofs(parts, places, facts, names, placeOf),
   };
   return new Scope(parts.map(part => part.entry), columns, names.index);
 }
@@ -61,6 +63,19 @@ function contentGuard({ prohibited }: Policy) {
 }
 type Guard = ReturnType<typeof contentGuard>;
 
+const GEO = "http://www.w3.org/2003/01/geo/wgs84_pos#", GEOSPARQL = "http://www.opengis.net/ont/geosparql#";
+const COORDINATES = new Map<string, Coordinate>([
+  [GEO + "lat", "latitude"], [GEO + "long", "longitude"], [GEO + "location", "geometry"],
+  [GEOSPARQL + "asWKT", "point"], [GEOSPARQL + "hasGeometry", "geometry"], [GEOSPARQL + "hasDefaultGeometry", "geometry"],
+  ...["http", "https"].flatMap((scheme): [string, Coordinate][] =>
+    [[scheme + "://schema.org/latitude", "latitude"], [scheme + "://schema.org/longitude", "longitude"], [scheme + "://schema.org/geo", "geometry"]]),
+]);
+/** Standard terms, or an attribute that is plainly called latitude or longitude, as an export from a database has it. */
+export function coordinateOf(iri: string, label: string): Coordinate | undefined {
+  const [, latitude, longitude] = /^(?:decimal )?(?:(lat|latitude)|(lng|lon|long|longitude))$/i.exec(label.trim()) ?? [];
+  return COORDINATES.get(iri) ?? (latitude ? "latitude" : longitude ? "longitude" : undefined);
+}
+
 /** Every item in the scope. The first graph that declares one gives it its label. */
 class Names {
   readonly ids: string[] = [];
@@ -71,8 +86,11 @@ class Names {
   readonly alsoIn = new Map<number, number[]>();
   readonly codes = new Map<number, string>();
   readonly descriptions = new Map<number, string>();
+  readonly coordinates = new Map<number, Coordinate>();
   readonly index = new Map<string, number>();
   private readonly aliases = new Map<number, string[]>();
+  /** What every graph but the first calls an item that several declare. */
+  private readonly called = new Map<number, { graph: number; label: string }[]>();
 
   /** Returns, for each position in the graph's `terms`, the item it means. */
   add(part: Released, graph: number, parts: Released[], guard: Guard): Int32Array {
@@ -90,6 +108,8 @@ class Names {
       check(ontology ? category > ENTITY : true, part, "has a term of an unknown kind");
       if (ontology) guard.term(file.iris![t], part);
       place[t] = this.declare(id, guard.text(file.labels[t], part), category, graph, part);
+      const coordinate = category === RELATIONSHIP ? coordinateOf(file.iris![t], file.labels[t]) : undefined;
+      if (coordinate) this.coordinates.set(place[t], coordinate);
     }
     const needed = entry.requires.map(({ id }) => parts.findIndex(other => other.entry.id === id));
     for (let t = declared; t < file.terms.length; t++) {
@@ -112,6 +132,7 @@ class Names {
         if (!target.has(item)) target.set(item, guard.text(text, part));
       }
     }
+    for (const [t, predicate, name] of file.values) if (file.terms[predicate] === OTHER_NAME) append(this.aliases, place[t], name);
     return place;
   }
 
@@ -129,8 +150,38 @@ class Names {
     // One identifier means one thing. Approximate matches are links between two items.
     check(this.category[known] === category && !this.declares(graph, known), part, "reuses an identifier");
     append(this.alsoIn, known, graph);
+    append(this.called, known, { graph, label });
     if (this.labels[known] !== label) append(this.aliases, known, label);
     return known;
+  }
+
+  /**
+   * A graph has to name each record that it links to, also when only another graph says something
+   * about it. That alone makes it no source of the record, so it isn't shown and counted as one.
+   */
+  forgetMentions(parts: Released[], places: Int32Array[]) {
+    if (!this.alsoIn.size) return;
+    const says = new Set<number>();
+    parts.forEach(({ file: { facts, values, codes, descriptions } }, graph) => {
+      const note = (term: number) => {
+        const item = places[graph][term];
+        if (this.alsoIn.has(item)) says.add(item * parts.length + graph);
+      };
+      for (let i = 0; i < facts.length; i += 3) note(facts[i]);
+      for (const [term] of values) note(term);
+      for (const texts of [codes, descriptions]) for (const term of Object.keys(texts)) note(Number(term));
+    });
+    for (const [item, others] of this.alsoIn) {
+      const [first, ...more] = [this.home[item], ...others].filter(graph => says.has(item * parts.length + graph));
+      if (first === undefined) continue;
+      if (first !== this.home[item]) {
+        append(this.aliases, item, this.labels[item]);
+        this.labels[item] = this.called.get(item)!.find(({ graph }) => graph === first)!.label;
+        this.home[item] = first;
+      }
+      if (more.length) this.alsoIn.set(item, more);
+      else this.alsoIn.delete(item);
+    }
   }
 
   private declares(graph: number, item: number) {
@@ -187,26 +238,49 @@ function readFacts(parts: Released[], places: Int32Array[], names: Names): Facts
   return { subject, predicate, object, source, base };
 }
 
-/** A record whose source gives no class takes the narrowest one that a rule worked out. */
-function fillCalculatedTypes(parts: Released[], facts: Facts, names: Names, type: Int32Array): Set<number> {
-  const filled = new Set<number>();
-  const isType = names.index.get(TYPE), subclass = names.index.get(SUBCLASS);
-  const broader = new Map<number, number[]>();
-  const candidates = new Map<number, number[]>();
-  for (let row = 0; row < facts.subject.length; row++) {
-    const [s, p, o] = [facts.subject[row], facts.predicate[row], facts.object[row]];
-    if (p === subclass) append(broader, s, o);
-    if (p === isType && type[s] === -1 && parts[facts.source[row]].entry.role === "conclusions") append(candidates, s, o);
-  }
-  const depth = (item: number, seen = new Set([item])): number => {
-    for (const next of broader.get(item) ?? []) if (!seen.has(next)) depth(next, seen.add(next));
-    return seen.size;
+/**
+ * Which class to show for each record, and which others it belongs to besides broader ones. A
+ * class that a rule worked out is shown when the source gives none, or only a broader one.
+ */
+function settleClasses(parts: Released[], { subject, predicate, object, source }: Facts, names: Names, type: Int32Array) {
+  const [isType, subclass, equivalent] = [TYPE, SUBCLASS, EQUIVALENT_CLASS].map(id => names.index.get(id));
+  const wider = new Map<number, number[]>();
+  const known = new Map<number, Set<number>>();
+  /** A class and every broader one. */
+  const broader = (item: number) => {
+    let found = known.get(item);
+    if (!found) {
+      known.set(item, found = new Set([item]));
+      for (const next of found) for (const one of wider.get(next) ?? []) found.add(one);
+    }
+    return found;
   };
-  for (const [record, classes] of candidates) {
-    type[record] = classes.reduce((best, next) => depth(next) > depth(best) ? next : best);
-    filled.add(record);
+  const candidates = new Map<number, { type: number; calculated: boolean }[]>();
+  // Definitions come first, so all of them are known when the first record does.
+  for (let row = 0; row < subject.length; row++) {
+    const [s, p, o] = [subject[row], predicate[row], object[row]];
+    if (p === subclass || p === equivalent) append(wider, s, o);
+    if (p === equivalent) append(wider, o, s);
+    if (p !== isType || names.category[s] !== ENTITY || type[s] >= 0 && broader(type[s]).has(o)) continue;
+    append(candidates, s, { type: o, calculated: parts[source[row]].entry.role === "conclusions" });
   }
-  return filled;
+  const typeCalculated = new Set<number>(), moreTypes = new Map<number, number[]>();
+  // Many records share the same few combinations.
+  const combinations = new Map<string, number[]>();
+  for (const [record, found] of candidates) {
+    const narrower = found.filter(one => type[record] < 0 || broader(one.type).has(type[record]));
+    if (narrower.length) {
+      const best = narrower.reduce((best, next) => broader(next.type).size > broader(best.type).size ? next : best);
+      type[record] = best.type;
+      if (best.calculated) typeCalculated.add(record);
+    }
+    const others = found.map(one => one.type).filter((one, i, all) => !broader(type[record]).has(one) && all.indexOf(one) === i &&
+      !all.some(other => broader(other).has(one) && !broader(one).has(other)));
+    const key = others.join();
+    if (key && !combinations.has(key)) combinations.set(key, others);
+    if (key) moreTypes.set(record, combinations.get(key)!);
+  }
+  return { typeCalculated, moreTypes };
 }
 
 function order({ ids, labels }: Names) {
@@ -250,8 +324,10 @@ function readValues(parts: Released[], places: Int32Array[], names: Names, rank:
   // Values such as a status repeat on most records. Keep one copy of each.
   const copies = new Map<string, string>();
   const single = (text: string) => copies.get(text) ?? (copies.set(text, text), text);
+  const base: number[] = [];
   let row = 0;
   parts.forEach((part, graph) => {
+    base.push(row);
     check(part.file.values.length === part.entry.counts.values, part, "has the wrong number of values");
     check(part.entry.role !== "conclusions" || part.file.values.length === 0, part, "calculates a value");
     for (const [s, p, value, datatype, language] of part.file.values) {
@@ -270,7 +346,11 @@ function readValues(parts: Released[], places: Int32Array[], names: Names, rank:
   const byPredicate = countingSort(rows, names.ids.length, i => rank[predicates[i]]).sorted;
   const { sorted, first } = countingSort(byPredicate, names.ids.length, i => owner[i]);
   const pick = (column: string[]) => Array.from(sorted, i => column[i]);
+  const placed = new Uint32Array(total);
+  sorted.forEach((i, place) => { placed[i] = place; });
   return {
+    /** Where the value with this number in one graph's file has ended up. */
+    placeOf: (graph: number, number: number) => placed[base[graph] + number],
     firstValue: first, valuePredicate: Int32Array.from(sorted, i => predicates[i]),
     valueSource: Uint16Array.from(sorted, i => sources[i]),
     values: pick(texts), datatypes: pick(datatypes), languages: pick(languages),
@@ -283,16 +363,15 @@ function readNotes(parts: Released[], places: Int32Array[], names: Names, guard:
     check(part.file.notes.length === part.entry.counts.notes, part, "has the wrong number of notes");
     for (const [about, reason, text] of part.file.notes) {
       const item = places[graph][about];
-      check(item !== undefined && names.category[item] === ENTITY && REASONS.includes(reason), part,
-        "has a note about nothing");
+      check(item !== undefined && REASONS.includes(reason), part, "has a note about nothing");
       append(notes, item, { graph, reason, text: guard.text(text, part) });
     }
   });
   return notes;
 }
 
-/** Turns each proof's local positions into positions in this scope, and refuses one with a gap. */
-function readProofs(parts: Released[], places: Int32Array[], { base, subject }: Facts, names: Names) {
+/** Turns each proof's local numbers into positions in this scope, and refuses one with a gap or a circle. */
+function readProofs(parts: Released[], places: Int32Array[], { base, subject }: Facts, names: Names, valueAt: (graph: number, number: number) => number) {
   const firstConclusion = parts.findIndex(({ entry }) => entry.role === "conclusions");
   const firstProof = firstConclusion < 0 ? subject.length : base[firstConclusion];
   const rules = new Int32Array(subject.length - firstProof);
@@ -305,20 +384,39 @@ function readProofs(parts: Released[], places: Int32Array[], { base, subject }: 
     check(file.proofs?.length === file.facts.length / 3 && identifierLike(entry.reasoner), part,
       "has a conclusion without a proof");
     const needs = entry.requires.map(({ id }) => parts.findIndex(other => other.entry.id === id));
-    const evidence = (["records", "ontology"] as const).map(role =>
+    const [records, [ontology, ...others]] = (["records", "ontology"] as const).map(role =>
       needs.filter(other => parts[other]?.entry.role === role));
-    check(evidence.every(found => found.length === 1), part, "needs one record graph and one ontology");
-    for (const [rule, ...sides] of file.proofs) {
+    check(records.length > 0 && ontology !== undefined && !others.length && new Set(needs).size === records.length + 1, part, "needs record graphs and one ontology");
+    check(records.every(other => parts[other].entry.audience === entry.audience), part, "rests on another audience");
+    // Statements are numbered through: the facts and then the values of each record graph, and at the end the conclusions.
+    let all = 0;
+    const ranges = records.map(graph => {
+      const { facts, values } = parts[graph].entry.counts, first = all;
+      all += facts + values;
+      return { graph, first, values: first + facts, end: all };
+    });
+    for (const [rule, statements, definitions, steps = 1] of file.proofs) {
       check(names.category[places[graph][rule]] === RULE, part, "has a proof without a rule");
+      // A rule of the ontology's own can hold everything there is to say. A standard one can't.
+      check(statements.length > 0 || definitions.length === 0, part, "has an incomplete proof");
       rules[row] = places[graph][rule];
-      sides.forEach((positions, side) => {
-        const [other] = evidence[side];
-        check(positions.length > 0, part, "has an incomplete proof");
-        for (const position of positions) {
-          check(position >= 0 && position < parts[other].entry.counts.facts, part, "has a proof with a gap");
-          premises.push(base[other] + position);
+      let sum = 1;
+      for (const number of statements) {
+        const from = number >= 0 ? ranges.find(({ end }) => number < end) : undefined;
+        if (from) premises.push(number < from.values ? base[from.graph] + number - from.first : -1 - valueAt(from.graph, number - from.values));
+        else {
+          const conclusion = file.proofs[number - all];
+          check(conclusion, part, "has a proof with a gap");
+          premises.push(base[graph] + number - all);
+          sum += conclusion[3] ?? 1;
         }
-      });
+      }
+      // Every premise then has fewer steps than what follows from it, so no proof runs in a circle.
+      check(steps === sum && steps <= MOST_STEPS, part, "has a proof with the wrong number of steps");
+      for (const position of definitions) {
+        check(position >= 0 && position < parts[ontology].entry.counts.facts, part, "has a proof with a gap");
+        premises.push(base[ontology] + position);
+      }
       firstPremise[++row] = premises.length;
     }
   });

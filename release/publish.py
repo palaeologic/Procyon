@@ -25,6 +25,8 @@ class Report:
     live: Manifest | None
     replaces: str | None
     left_out: dict[str, int]
+    # What the OWL statements among those would have said, by kind.
+    unused: dict[str, dict[str, int]]
 
     @property
     def is_live_already(self) -> bool:
@@ -36,9 +38,10 @@ def check(config: Path, store: Store, at: str | None = None) -> Report:
     return _build(config, store, at, measure)
 
 
-def publish(config: Path, store: Store, at: str | None = None) -> Report:
+def publish(config: Path, store: Store, at: str | None = None, renew: bool = False) -> Report:
+    """With `renew`, changed graphs get new versions by themselves. The others stay as they are."""
     with store.writing():
-        report = _build(config, store, at, store.put)
+        report = _build(config, store, at, store.put, renew)
         if report.live is None:
             store.activate(Active(report.name))
         else:
@@ -105,17 +108,18 @@ def quarantine(store: Store, graph: str, lift: bool = False) -> None:
             active, quarantined=_mark(active.quarantined, graph, lift, manifests)))
 
 
-def _build(config: Path, store: Store, at: str | None, put: Put) -> Report:
+def _build(config: Path, store: Store, at: str | None, put: Put, renew: bool = False) -> Report:
     if at is None:
         at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     elif not is_time(at):
         raise ReleaseError("--at: must look like 2026-12-30T09:00:00Z")
     active = store.active()
     live = store.manifest(active.current) if active else None
-    build = Build(load(config), put, at, live["graphs"] if live else [])
+    build = Build(load(config), put, at, live["graphs"] if live else [], renew)
     manifest = build.run()
     name = put("manifests", [canonical(manifest)])
-    return Report(name, manifest, live, active.current if active else None, build.left_out)
+    return Report(name, manifest, live, active.current if active else None, build.left_out,
+                  build.unused)
 
 
 def _mark(marked: list[str], graph: str, clear: bool, manifests: list[Manifest]) -> list[str]:

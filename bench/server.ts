@@ -13,7 +13,7 @@ import { application, listen } from "../server/app.ts";
 import { Pool } from "../server/pool.ts";
 import { ReleaseDirectory } from "../server/releases.ts";
 import { Sessions } from "../server/sessions.ts";
-import { demoSignIn } from "../server/signin.ts";
+import { codeSignIn } from "../server/signin.ts";
 import { writeRelease } from "./release.ts";
 import { HUB, synthetic } from "./synthetic.ts";
 
@@ -38,7 +38,7 @@ try {
   const pool = new Pool({ file: name => releases.file(name), policy: openPolicy, report, deadline: 30_000 });
   const codes: string[] = [];
   const server = listen(application({
-    origins: [ORIGIN], signIn: demoSignIn("urn:bench", names, (_, code) => codes.push(code)), access: { decide: who => Promise.resolve(resolve(catalog, who)) },
+    origins: [ORIGIN], signIn: codeSignIn("demo", "urn:bench", names, (_, code) => codes.push(code)), access: { decide: who => Promise.resolve(resolve(catalog, who)) },
     releases, pool, report, sessions: new Sessions(60), assets: new Map(), title: "Bench", isolation: "workers",
   }), "127.0.0.1", PORT);
   const post = (path: string, input: unknown, cookie = "") => fetch(ORIGIN + path, {
@@ -61,8 +61,9 @@ try {
     { relationshipCounts: ["Count its links", n => ({ id: pick(n) })] },
     { expand: ["Follow a link, 25", () => hub] },
     { expand: ["Follow a link, 500", n => ({ ...hub, limit: 500 - n % 3 })] },
-    { path: ["Find a path", n => ({ from: pick(n), to: pick(n + 1), hops: 4 })] },
+    { path: ["Find a path", n => ({ from: pick(n), to: pick(n + 1), hops: 20 })] },
     { pattern: ["Ask a question", n => ({ type: "Target", where: [{ predicate: "recorded", direction: "out", count: 2 + n % 7 }, { predicate: "status", test: "is", value: "draft" }] })] },
+    { totals: ["Count by linked class", n => ({ type: "Target", where: [{ predicate: "recorded", direction: "out", count: 2 + n % 7 }], by: [{ by: "class", along: [{ predicate: "recorded", direction: "out" }] }] })] },
   ];
   const times = new Map<string, number[]>();
   const failures = new Map<string, number>();

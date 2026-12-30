@@ -90,7 +90,9 @@ class Prepare(unittest.TestCase):
 
     def repository(self):
         for name in ("dist/web/index.html", "dist/web/app.js", "dist/server/host.js", "dist/server/demo.js",
-                     "dist/server/worker.js", "LICENSE", "THIRD_PARTY_NOTICES.md"):
+                     "dist/server/worker.js", "dist/server/sparql-process.js", "dist/server/oxigraph.wasm",
+                     "dist/server/sqlite.js",
+                     "LICENSE", "THIRD_PARTY_NOTICES.md"):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(name)
@@ -100,12 +102,13 @@ class Prepare(unittest.TestCase):
         with self.repository():
             names = prepare.application()
         self.assertEqual({name for name in names if name.startswith(("demo/", "host/"))},
-                         {"demo/demo.js", "demo/worker.js", "host/host.js", "host/worker.js"})
+                         {"host/sqlite.js", *(f"{target}/{name}" for target in ("demo", "host")
+                          for name in (f"{target}.js", "worker.js", "sparql-process.js", "oxigraph.wasm"))})
         self.assertIn("common/app/web/index.html", names)
         self.assertIn("common/usr/share/licenses/procyon/THIRD_PARTY_NOTICES.md", names)
 
     def test_a_missing_build_or_notice_is_refused(self):
-        for name in ("dist/server/worker.js", "THIRD_PARTY_NOTICES.md"):
+        for name in ("dist/server/worker.js", "dist/server/oxigraph.wasm", "THIRD_PARTY_NOTICES.md"):
             with self.subTest(name), self.repository():
                 (self.root / name).unlink()
                 with self.assertRaisesRegex(prepare.Refused, name):

@@ -12,7 +12,7 @@ interface Props { schema: Schema; where: Condition[]; type?: string; depth: numb
 /** Conditions on one kind of record. A link condition can hold more conditions, on the records it leads to. */
 export function Conditions({ schema, where, type, depth, room, names, change }: Props) {
   const links = options(schema, type);
-  const values = attributes(schema);
+  const values = attributes(schema, type);
   const replace = (place: number, next?: Condition) => change(where.flatMap((one, i) => i !== place ? [one] : next ? [next] : []));
   return <div className="conditions">
     {where.map((condition, i) => <div className="condition" key={i}>
@@ -86,7 +86,7 @@ export function RecordPicker({ type, onPick, label = "Find a record" }: { type?:
   return <div className="picker">
     <label htmlFor={id}>{label}</label>
     <input id={id} type="search" value={text} maxLength={96} autoComplete="off" spellCheck={false} onChange={event => setText(event.target.value)}/>
-    <div className="picker-list">{found.last?.data?.items.map(item => <ItemRow key={item.id} item={item} lookOf={lookOf} onClick={() => onPick(item)}/>)}
+    <div className="picker-list">{found.last?.data?.items.map(item => <ItemRow key={item.id} item={item} lookOf={lookOf} detail={found.last?.data?.also?.[item.id] && ` · also called ${found.last.data.also[item.id]}`} onClick={() => onPick(item)}/>)}
       {found.last?.total === 0 && <p className="hint">Nothing found.</p>}
       {!found.last?.data && <ListState pages={found} what="records"/>}</div>
   </div>;

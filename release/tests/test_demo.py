@@ -13,7 +13,7 @@ import pyoxigraph
 from release.config import load
 from release.publish import publish
 from release.store import Store
-from release.terms import STANDARD
+from release.terms import COMMON, STANDARD
 from release.tests.support import AT, DEMO, GraphView, by_id
 
 NOT_EVIDENCE = "no evidence of safety, potency, specificity or clinical suitability"
@@ -84,9 +84,12 @@ class DemoTests(unittest.TestCase):
                              (entry["sha256"], entry["rdf"]))
 
     def test_definitions(self) -> None:
+        config = json.loads((DEMO / "release-2.json").read_text())
         graph = self.graphs[1]["definitions"]
         kinds = {key: kind for key, kind in zip(graph.raw["terms"], graph.raw["categories"])}
         own = {key for key in kinds if key not in STANDARD}
+        for key in COMMON.keys() | {f"rule_{name}" for name in config["rules"]}:
+            self.assertIn(key, kinds)
         self.assertEqual({key for key in own if kinds[key] == "class"},
                          {"Record", "Target", "Receptor", "Allele", "Peptide", "AntigenOrf",
                           "Collection"})
@@ -99,8 +102,8 @@ class DemoTests(unittest.TestCase):
                            ("recordedAssociation", "Recorded association"),
                            ("containedIn", "Contained in")):
             self.assertEqual(graph.labels[key], label)
-        for key, term in STANDARD.items():
-            self.assertEqual(graph.labels[key], term.label)
+        for key in kinds.keys() - own:
+            self.assertEqual(graph.labels[key], STANDARD[key].label)
         self.assertEqual({s for s, p, o in graph.facts if p == "rdfs_subClassOf"},
                          {"Target", "Receptor", "Allele", "Peptide", "AntigenOrf"})
         for fact in (("recordedReceptor", "rdfs_subPropertyOf", "recordedAssociation"),
@@ -196,10 +199,13 @@ class DemoTests(unittest.TestCase):
             self.assertFalse([name for name in hidden if re.search(rf"/{name}\b", rdf)])
 
     def test_the_approved_list_matches_a_fresh_build(self) -> None:
-        built = {entry["sha256"] for entries in self.entries for entry in entries.values()}
-        self.assertEqual(json.loads((DEMO / "approved.json").read_text()), sorted(built))
-        for name in built:
-            data = self.store.path("graphs", name).read_bytes()
+        entries = [entry for entries in self.entries for entry in entries.values()]
+        built = {(folder, entry[key]) for entry in entries
+                 for folder, key in (("graphs", "sha256"), ("rdf", "rdf"))}
+        self.assertEqual(json.loads((DEMO / "approved.json").read_text()),
+                         sorted(name for _, name in built))
+        for folder, name in built:
+            data = self.store.path(folder, name).read_bytes()
             self.assertEqual(sha256(data).hexdigest(), name)
 
 

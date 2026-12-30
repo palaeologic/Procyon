@@ -7,30 +7,34 @@ import { fold } from "./text.ts";
 type Test = (item: number) => { pass: boolean; count: number };
 
 /** Records of a class that meet every condition, in label order, with the count behind each link condition. */
-export function matchPattern(scope: Scope, type: string, where: Condition[], budget: Budget) {
+export function* matchPattern(scope: Scope, type: string, where: Condition[], budget: Budget): Generator<{ item: number; counts: number[] }> {
   const { at } = scope;
   const accepted = scope.within(type);
   if (!accepted.length) throw new Stopped("not-found");
   const tests = where.map(condition => compile(scope, condition, budget));
   const links = where.map(isLink);
-  const matches: { item: number; counts: number[] }[] = [];
   for (const item of at.byRank) {
     budget.spend();
-    if (at.category[item] !== ENTITY || !accepted[at.type[item]]) continue;
+    if (at.category[item] !== ENTITY || !scope.isIn(accepted, item)) continue;
     const counts: number[] = [];
     const pass = tests.every((test, i) => {
       const result = test(item);
       if (links[i]) counts.push(result.count);
       return result.pass;
     });
-    if (pass) matches.push({ item, counts });
+    if (pass) yield { item, counts };
   }
-  return matches;
+}
+
+/** Whether a record meets all of these conditions. */
+export function meets(scope: Scope, where: Condition[], budget: Budget): (item: number) => boolean {
+  const tests = where.map(condition => compile(scope, condition, budget));
+  return item => tests.every(test => test(item).pass);
 }
 
 const isLink = (condition: Condition): condition is LinkCondition => "direction" in condition;
 
-function known(scope: Scope, id: string, category: number): number {
+export function known(scope: Scope, id: string, category: number): number {
   const item = scope.find(id);
   if (item === undefined || scope.at.category[item] !== category) throw new Stopped("not-found");
   return item;
@@ -50,7 +54,7 @@ function linkTest(scope: Scope, { predicate, direction, type, item, count = 1, w
   // A neighbour shared by many records only needs its own conditions checked once.
   const answers = new Map<number, boolean>();
   const qualifies = (neighbour: number) => {
-    if (only !== undefined && neighbour !== only || accepted && !accepted[at.type[neighbour]]) return false;
+    if (only !== undefined && neighbour !== only || accepted && !scope.isIn(accepted, neighbour)) return false;
     if (!nested.length) return true;
     let answer = answers.get(neighbour);
     if (answer === undefined) answers.set(neighbour, answer = nested.every(test => test(neighbour).pass));
@@ -90,7 +94,7 @@ function valueTest(scope: Scope, { predicate, test, value = "" }: ValueCondition
 }
 
 /** Numbers by size and ISO dates by time. Undefined when the two can't be compared. */
-function compare(a: string, b: string): number | undefined {
+export function compare(a: string, b: string): number | undefined {
   if (a !== "" && b !== "" && Number.isFinite(Number(a)) && Number.isFinite(Number(b))) return Number(a) - Number(b);
   const date = /^\d{4}-\d{2}-\d{2}/;
   if (!date.test(a) || !date.test(b)) return undefined;

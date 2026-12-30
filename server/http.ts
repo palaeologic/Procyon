@@ -16,6 +16,8 @@ const SECURITY = {
   "x-frame-options": "DENY",
 };
 const PRIVATE = { ...SECURITY, "cache-control": "no-store" };
+/** Longest request. */
+export const MOST_BYTES = 64 * 1024;
 
 export const json = (value: unknown, status = 200, extra: HeadersInit = {}) => body(JSON.stringify(value), status, extra);
 export const body = (text: string, status = 200, extra: HeadersInit = {}) =>
@@ -28,6 +30,9 @@ const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8",
 };
+
+/** The built app sits beside the built server. From source, it is in dist. */
+export const webDirectory = join(import.meta.dir, import.meta.url.endsWith(".ts") ? "../dist/web" : "../web");
 
 /** The built app, read once. Only files found here can ever be served. */
 export function readAssets(directory: string): Map<string, Response> {
@@ -44,9 +49,14 @@ export function readAssets(directory: string): Map<string, Response> {
   return assets;
 }
 
-/** Cookies that scripts can't read and other sites can't send. In a deployment they are tied to HTTPS and this host. */
-export function cookies(secure: boolean) {
-  const prefix = secure ? "__Host-procyon-" : "procyon-";
+/**
+ * Cookies that scripts can't read and other sites can't send. In a deployment they are tied to
+ * HTTPS and this host. Browsers don't tell ports apart, so on one's own computer the name does.
+ */
+export function cookies(origin: string) {
+  const { protocol, port } = new URL(origin);
+  const secure = protocol === "https:";
+  const prefix = secure ? "__Host-procyon-" : `procyon-${port}-`;
   return {
     set: (name: string, value: string, seconds: number) =>
       `${prefix}${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secure ? "; Secure" : ""}`,

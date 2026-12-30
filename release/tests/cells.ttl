@@ -1,0 +1,35 @@
+@prefix : <https://example.org/cells#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# A small ontology with instances, for tests of what follows from it. The biology is simplified
+# textbook knowledge, and the samples and stainings are made up. cells.rules has rules for it.
+
+:Cell a owl:Class ; rdfs:label "Cell" .
+:TCell a owl:Class ; rdfs:label "T cell" ; owl:disjointWith :BCell ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( :Cell
+        [ a owl:Restriction ; owl:onProperty :expresses ; owl:hasValue :CD3 ] ) ] .
+:HelperTCell a owl:Class ; rdfs:label "Helper T cell" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( :TCell
+        [ a owl:Restriction ; owl:onProperty :expresses ; owl:hasValue :CD4 ] ) ] .
+:BCell a owl:Class ; rdfs:label "B cell" ; rdfs:subClassOf :Cell .
+:Molecule a owl:Class ; rdfs:label "Molecule" .
+:Staining a owl:Class ; rdfs:label "Staining" .
+:WeakStaining a owl:Class ; rdfs:label "Weak staining" ; rdfs:subClassOf :Staining .
+
+:expresses a owl:ObjectProperty ; rdfs:label "Expresses" .
+:secretes a owl:ObjectProperty ; rdfs:label "Secretes" .
+:secretedBy a owl:ObjectProperty ; rdfs:label "Secreted by" ; owl:inverseOf :secretes .
+:activates a owl:ObjectProperty ; rdfs:label "Activates" .
+:influences a owl:ObjectProperty ; rdfs:label "Influences" .
+:dilution a owl:DatatypeProperty ; rdfs:label "Dilution" ; rdfs:range xsd:integer .
+
+:CD3 a :Molecule ; rdfs:label "CD3" .
+:CD4 a :Molecule ; rdfs:label "CD4" .
+:IFNG a :Molecule ; rdfs:label "Interferon gamma" ; :secretedBy :Th1 ; :activates :Macrophage .
+:Th1 a :Cell ; rdfs:label "Th1 cell" ; :expresses :CD3, :CD4 .
+:Macrophage a :Cell ; rdfs:label "Macrophage" .
+:Sample7 a :BCell ; rdfs:label "Sample 7" ; :expresses :CD3 .
+:Staining1 a :Staining ; rdfs:label "Staining 1" ; :dilution 200 .
+:Staining2 a :Staining ; rdfs:label "Staining 2" ; :dilution 50 .

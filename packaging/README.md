@@ -13,7 +13,7 @@ The image starts empty (`FROM scratch`), so there is no Linux distribution, shel
 | `/bun` | Bun for Linux with musl, the unmodified official file |
 | `/lib` | The three libraries Bun needs: musl, libgcc_s and libstdc++, unmodified from Alpine Linux |
 | `/app/web` | The built interface |
-| `/app/server` | `host.js` and `worker.js`, or in the demo image `demo.js` and `worker.js` |
+| `/app/server` | `host.js`, or `demo.js` in the demo image, with `worker.js`, `sparql-process.js` and `oxigraph.wasm` |
 | `/app/health.js` | The health check |
 | `/usr/share/licenses/procyon` | The licence, the third-party notices and this file |
 
@@ -65,12 +65,10 @@ Some files in the image are under licences that give you the right to change the
 git clone --branch bun-v1.5.0 https://github.com/oven-sh/bun
 cd bun
 git clone https://github.com/oven-sh/WebKit vendor/WebKit
-bun sync-webkit-source   # checks out the version that this Bun uses
-# change what you like in vendor/WebKit
-bun run build:local
+bun sync-webkit-source
 ```
 
-That makes a debug build. `bun run build:release:local` makes a release build. For TinyCC, clone the version in the table and run `bun scripts/build.ts --profile=release --local-deps=tinycc=PATH`. The result has to be a Linux build for musl. We have not tried these steps ourselves.
+The last command checks out the version that this Bun uses. Change what you like in `vendor/WebKit`, and then run `bun run build:local`. That makes a debug build. `bun run build:release:local` makes a release build. For TinyCC, clone the version in the table and run `bun scripts/build.ts --profile=release --local-deps=tinycc=PATH`. The result has to be a Linux build for musl. We have not tried these steps ourselves.
 
 **To change libgcc_s, libstdc++ or musl**, build the Alpine package from the links above with Alpine's `abuild`. Bun loads these libraries when it starts, so a compatible file with the same name is enough.
 

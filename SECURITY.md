@@ -26,13 +26,18 @@ A deployment that ignores [docs/deploy.md](docs/deploy.md), such as a server rea
 
 An organisation publishes several graphs. Each reader may see some of them. The main promise is that **a reader learns nothing about the others**, not even that they exist.
 
+This promise needs [access rules](docs/deploy.md#access). Without them everyone who can sign in sees every graph, and the server says so in its log when it starts.
+
 | Measure | How it works |
 |---|---|
 | One index per exact set of graphs | A separate worker answers for each set. It opens only the files of those graphs, so data hidden from its readers is not in its memory. Counts, search results, paths and suggestions come from that index alone. |
 | Access checked before every answer | The server asks the access catalog or the permission service each time, and again before it sends the answer. If it gets no usable reply, the reader gets no data. The answer of a permission service is kept for at most 5 seconds. |
 | The same answer for hidden and missing | An identifier grants nothing. A hidden item and an invented one give the same answer. |
-| Conclusions stay within one record graph | Every calculated fact rests on one record graph and its ontology, never on two audiences. |
-| No query language | The server accepts a short list of operations with fixed limits on size, depth and time. It never runs SPARQL, SQL or code from a reader. |
+| Conclusions stay within one audience | Every calculated fact rests on record graphs of one audience and their ontology. Only someone who may read all of them sees it. |
+| Query languages only where allowed | The app asks with a short list of typed operations. SPARQL and GraphQL need the capability `query`. They run on the reader's own graphs and only read. Updates, `SERVICE` and `LOAD` are refused. Time, memory and size are limited. No text from a reader ever becomes SQL. |
+| Tokens for programs | A token works for the two query addresses only, for 8 hours. It ends when its owner signs out or the server restarts. Access is looked up for its owner each time. |
+| Sources are only read | The Django export and database connections use read-only transactions or sessions, which PostgreSQL, MySQL and SQLite enforce themselves. The import from a GraphQL API sends queries only, follows no redirect, needs HTTPS for other computers, and never prints a header. Fields with [private names](docs/private-fields.md) stay out until someone asks for them. |
+| Your own files stay on your computer | `bun run open` listens on the loopback address only, needs a link that works once, and deletes its copy when it ends. It refuses to start beside settings for a deployment. |
 | Data is untrusted text | Labels, descriptions and values are shown as text, never as HTML, a script or a link to follow. |
 | Two checks for prohibited content | The release step refuses statements that match the policy file. The server checks again when it loads a release. |
 | Only intact, approved releases | Every file is named by its SHA-256 and checked against it. With a file of approved releases, the server refuses any other release and keeps the last good one. |
@@ -51,6 +56,10 @@ An organisation publishes several graphs. Each reader may see some of them. The 
 - **Large attacks on the network.** Limits inside Procyon keep one reader from using everything. They don't replace a proxy or firewall in front of it.
 - **Later flaws in dependencies.** Versions are pinned, so a flaw stays until someone updates. Nothing updates itself.
 
+- **A stolen token.** Whoever has it can ask as its owner until it ends. It can't change anything, sign in, open saved views or make another token. Removing the owner's access stops it with the next question. Someone who gets into an open session can make a token that outlives it, until the owner signs out or 8 hours have passed.
+- **Addresses of records.** Readers with `query` see the IRIs of the records and graphs they may read. Don't put anything secret into an IRI.
+- **What a live database gives away by itself.** Other people's work can make it slower, and its own administrators see every question that Procyon asks it.
+
 ## How each point is tested
 
 Every change runs these tests on GitHub. [CONTRIBUTING.md](CONTRIBUTING.md#commands) says how to run them yourself.
@@ -59,6 +68,8 @@ Every change runs these tests on GitHub. [CONTRIBUTING.md](CONTRIBUTING.md#comma
 |---|---|
 | Hidden data leaves no trace, separate indexes, same answer for hidden and missing | `engine/isolation.test.ts` and `engine/engine.test.ts`, run by `bun run test` |
 | Access before every answer, sign-in, sessions, permission service | `tests/app.test.ts`, `tests/access.test.ts` and `tests/signin.test.ts`, run by `bun run test` |
+| SPARQL, GraphQL and tokens | `engine/sparql.test.ts`, `engine/graphql.test.ts`, `tests/sparql.test.ts` and `tests/query.test.ts`, run by `bun run test` |
+| Sources can't be written to, live databases follow access rules | `sources/sql/` and `tests/live.test.ts`, run by `bun run test`, and `examples/django-lab/test.sh` |
 | Text stays text, and what a reader really sees | `bun run test:e2e`, in Chrome |
 | Release checks, prohibited content, separate audiences, rollback and quarantine | `python -m unittest discover -s release/tests -t .` |
 | Released RDF gives exactly the files that Procyon reads | `python -m release verify` |

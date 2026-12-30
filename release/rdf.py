@@ -1,18 +1,22 @@
 """Write a graph as sorted N-Quads, and read one back. Conclusions carry PROV-O proofs."""
 
+from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from hashlib import sha256
-from itertools import islice
+from itertools import accumulate, islice
+import json
 from typing import NamedTuple
 
 from pyoxigraph import NamedNode, Quad, RdfFormat
 
 from .content import Content, Note
 from .errors import ReleaseError
-from .reasoner import VERSION, Fact, Proof
+from .reasoner import VERSION, Fact, Proof, Value
 from .read import parse
-from .terms import DCTERMS, PROCYON, PROV, RANGE, RDF, RDFS, RESERVED, RULES, XSD, Names
+from .rules import text_of
+from .terms import (
+    DCTERMS, PROCYON, PROV, RANGE, RDF, RDFS, RESERVED, XSD, Names, literal)
 
 NOTE = RESERVED + "note:"
 PROOF = RESERVED + "proof:"
@@ -25,33 +29,67 @@ CATEGORY_CLASSES = {
     "rule": PROV + "Plan",
 }
 PUBLISHED_NOTES = {"uncertain": PROCYON + "uncertain", "other": PROCYON + "note"}
-ESCAPES = {code: f"\\u{code:04X}" for code in [*range(0x20), 0x7F]}
-ESCAPES |= {ord(char): "\\" + short for char, short in {
-    "\b": "b", "\t": "t", "\n": "n", "\f": "f", "\r": "r", '"': '"', "\\": "\\"}.items()}
 
 
 class References(NamedTuple):
-    """`<id>@<version>` of a graph of conclusions and of its two sources."""
+    """`<id>@<version>` of a graph of conclusions, its record graphs and its ontology."""
 
     graph: str
-    records: str
+    records: tuple[str, ...]
     ontology: str
 
 
-class Evidence(NamedTuple):
-    """What a graph of conclusions needs in order to name its premises."""
+class Evidence:
+    """What a graph of conclusions needs in order to name its premises.
 
-    names: References
-    records: list[Fact]
-    ontology: list[Fact]
-    fingerprints: list[str]
+    Statements about records are numbered through: the facts and then the values of each record
+    graph in turn, and at the end the conclusions.
+    """
 
+    def __init__(self, names: References, records: Sequence[Content],
+                 conclusions: Sequence[Fact], ontology: Sequence[Fact]) -> None:
+        self.names = names
+        self.ontology = ontology
+        # One for each conclusion, to be filled in by whoever calculates them.
+        self.fingerprints = [""] * len(conclusions)
+        self._rows: list[tuple[str, Sequence[Fact | Value]]] = [
+            (name, rows) for name, content in zip(names.records, records)
+            for rows in (content.facts, content.values)]
+        self._rows.append((names.graph, conclusions))
+        # The number of the first statement in each of these.
+        self._firsts = list(accumulate((len(rows) for _, rows in self._rows), initial=0))[:-1]
+        # Most proofs share a few definitions, so their lines are written once.
+        self._definitions = [f"premise {names.ontology} {' '.join(fact)}" for fact in ontology]
 
-def literal(value: str, datatype: str = "", language: str = "") -> str:
-    text = f'"{value.translate(ESCAPES)}"'
-    if language:
-        return f"{text}@{language}"
-    return f"{text}^^<{XSD}{datatype}>" if datatype else text
+    def about_records(self, proof: Proof) -> list[tuple[str, Fact | Value]]:
+        """The premises that aren't definitions, each with its graph, in reading order."""
+        return [self._statement(i) for i in proof.records]
+
+    def told(self, proof: Proof) -> list[str]:
+        """The premises as lines of the text behind a fingerprint."""
+        # Most premises are facts of the first graph, so those take the shortest way.
+        (graph, records), first = self._rows[0], self._firsts[1]
+        start = f"premise {graph} "
+        lines = [start + " ".join(records[i]) if i < first else self._told(i)
+                 for i in proof.records]
+        lines += [self._definitions[i] for i in proof.ontology]
+        return lines
+
+    def _statement(self, i: int) -> tuple[str, Fact | Value]:
+        place = bisect_right(self._firsts, i) - 1
+        graph, rows = self._rows[place]
+        return graph, rows[i - self._firsts[place]]
+
+    def _told(self, i: int) -> str:
+        graph, (subject, predicate, *end) = self._statement(i)
+        if len(end) == 3:
+            value = json.dumps(end, ensure_ascii=False, separators=(",", ":"))
+            return f"premise {graph} {subject} {predicate} {value}"
+        said = f"premise {graph} {subject} {predicate} {end[0]}"
+        if i < self._firsts[-1]:
+            return said
+        # A conclusion brings its own fingerprint, so this one covers everything below it.
+        return f"{said} {self.fingerprints[i - self._firsts[-1]]}"
 
 
 def export(content: Content, names: Names, graph_iri: str,
@@ -123,6 +161,8 @@ def _about_terms(content: Content, names: Names, end: str) -> Iterator[str]:
         first, last = facts.get(key, (0, 0))
         pairs += [(names.iri(predicate), f"<{names.iri(target)}>")
                   for _, predicate, target in content.facts[first:last]]
+        if key in content.rules:
+            pairs.append((PROCYON + "ruleText", literal(text_of(content.rules[key].rule))))
         first, last = values.get(key, (0, 0))
         # The range of an attribute is kept as a value but is an IRI in RDF.
         pairs += [(names.iri(predicate), f"<{XSD}{value}>" if predicate == RANGE
@@ -150,7 +190,7 @@ def _generated(content: Content, names: Names, end: str,
             yield _block(ASSOCIATION + rule, [
                 (RDF + "type", f"<{PROV}Association>"),
                 (PROV + "agent", f"<{REASONER}>"),
-                (PROV + "hadPlan", f"<{RULES[rule].iri}>")], end)
+                (PROV + "hadPlan", f"<{names.iri(rule)}>")], end)
     yield from _notes(content, names, end)
     if evidence:
         yield from _proofs(content.proofs or [], evidence, end)
@@ -174,26 +214,34 @@ def _notes(content: Content, names: Names, end: str) -> Iterator[str]:
 
 def _proofs(proofs: list[Proof], evidence: Evidence, end: str) -> Iterator[str]:
     prints = evidence.fingerprints
+    # Most proofs share a few definitions.
+    definitions = [f"<{_statement(evidence.names.ontology, fact)}>" for fact in evidence.ontology]
     for i in sorted(range(len(prints)), key=prints.__getitem__):
-        rule, records, ontology = proofs[i]
-        premises = [_statement(evidence.names.records, evidence.records[j]) for j in records]
-        premises += [_statement(evidence.names.ontology, evidence.ontology[j]) for j in ontology]
+        premises = [f"<{_statement(graph, said)}>"
+                    for graph, said in evidence.about_records(proofs[i])]
+        premises += [definitions[j] for j in proofs[i].ontology]
         pairs = [(RDF + "type", f"<{PROV}Activity>"),
-                 (PROV + "qualifiedAssociation", f"<{ASSOCIATION}{rule}>")]
-        for n, premise in enumerate(premises, 1):
-            pairs += [(PROV + "used", f"<{premise}>"), (f"{RDF}_{n}", f"<{premise}>")]
+                 (PROV + "qualifiedAssociation", f"<{ASSOCIATION}{proofs[i].rule}>")]
+        pairs += [(f"{RDF}_{n}", premise) for n, premise in enumerate(premises, 1)]
+        # The same statement can meet two conditions of a rule, but it was used only once.
+        pairs += [(PROV + "used", premise) for premise in dict.fromkeys(premises)]
         yield _block(PROOF + prints[i], pairs, end)
 
 
 def _statements(facts: list[Fact], names: Names, evidence: Evidence, end: str) -> Iterator[str]:
-    for i in sorted(range(len(facts)), key=lambda i: _statement(evidence.names.graph, facts[i])):
+    named = [_statement(evidence.names.graph, fact) for fact in facts]
+    for i in sorted(range(len(facts)), key=named.__getitem__):
         subject, predicate, target = facts[i]
-        yield _block(_statement(evidence.names.graph, facts[i]), [
+        yield _block(named[i], [
             (RDF + "subject", f"<{names.iri(subject)}>"),
             (RDF + "predicate", f"<{names.iri(predicate)}>"),
             (RDF + "object", f"<{names.iri(target)}>"),
             (PROV + "wasGeneratedBy", f"<{PROOF}{evidence.fingerprints[i]}>")], end)
 
 
-def _statement(graph: str, fact: Fact) -> str:
-    return f"{STATEMENT}{graph}:{':'.join(fact)}"
+def _statement(graph: str, statement: Fact | Value) -> str:
+    """The name of a statement. A value can be long, so 16 digits of its digest stand for it."""
+    if len(statement) == 5:
+        mark = "~" + sha256("\n".join(statement[2:]).encode()).hexdigest()[:16]
+        statement = (*statement[:2], mark)
+    return f"{STATEMENT}{graph}:{':'.join(statement)}"

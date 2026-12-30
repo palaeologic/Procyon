@@ -14,8 +14,9 @@ import { application, listen } from "../server/app.ts";
 import { Pool } from "../server/pool.ts";
 import { ReleaseDirectory } from "../server/releases.ts";
 import { Sessions } from "../server/sessions.ts";
-import { demoSignIn } from "../server/signin.ts";
+import { codeSignIn } from "../server/signin.ts";
 import { MemoryViews } from "../server/views.ts";
+import { compare, HEAD } from "./ranks.ts";
 import { writeRelease } from "./release.ts";
 import { synthetic } from "./synthetic.ts";
 
@@ -32,7 +33,7 @@ const releases = new ReleaseDirectory(root, report);
 const pool = new Pool({ file: name => releases.file(name), policy: openPolicy, report });
 const codes = new Map<string, string>();
 const server = listen(application({
-  origins: [ORIGIN], signIn: demoSignIn("urn:bench", ["Reader", "Reviewer"], (person, code) => codes.set(person, code)), releases, pool, report,
+  origins: [ORIGIN], signIn: codeSignIn("demo", "urn:bench", ["Reader", "Reviewer"], (person, code) => codes.set(person, code)), releases, pool, report,
   access: { decide: async ({ subject }) => ({ graphs: subject === "Reader" ? ["terms", "a"] : ["terms", "a", "b"], capabilities: ["read", "save", "share"], revision: subject }) },
   sessions: new Sessions(600), views: new MemoryViews(), assets: new Map(), title: "Bench", isolation: "workers",
 }), "127.0.0.1", PORT);
@@ -44,15 +45,6 @@ const signIn = async (person: string) => (await post("/sign-in", { code: codes.g
 const name = (letter: string, n: number) => letter + String(n).padStart(7, "0");
 const some = () => Math.floor(Math.random() * RECORDS);
 const visible = () => name("e", some()), hidden = () => name("h", some()), invented = () => name("h", RECORDS * 10 + some());
-
-/** How far apart two samples are, by the rank-sum test. Beyond 3 is unlikely to be chance. */
-function distance(one: number[], other: number[]): number {
-  const all = [...one.map(value => ({ value, first: true })), ...other.map(value => ({ value, first: false }))].sort((x, y) => x.value - y.value);
-  const sum = all.reduce((total, { first }, i) => first ? total + i + 1 : total, 0);
-  const [n, m] = [one.length, other.length];
-  return (sum - n * (n + m + 1) / 2) / Math.sqrt(n * m * (n + m + 1) / 12);
-}
-const middle = (values: number[]) => [...values].sort((x, y) => x - y)[values.length >> 1];
 
 try {
   const [reader, reviewer] = [await signIn("Reader"), await signIn("Reviewer")];
@@ -72,19 +64,9 @@ try {
     ["Open a shared view", () => ["/views/open", { id: shared[some() % 50] }], () => ["/views/open", { id: removed[some() % 50] }]],
   ];
   console.log(`${cpus()[0].model}. ${ROUNDS.toLocaleString("en")} answers for each side, one at a time\n`);
-  console.log("Question                      hidden    invented   (median, ms)   distance");
-  for (const [title, one, other] of cases) {
-    const times: [number[], number[]] = [[], []];
-    for (let i = -200; i < ROUNDS * 2; i++) {
-      const side = Math.random() < 0.5 ? 0 : 1;
-      const [path, input] = side ? other() : one();
-      const start = performance.now();
-      await (await post(path, input, reader)).arrayBuffer();
-      if (i >= 0) times[side].push(performance.now() - start);
-    }
-    const apart = distance(times[0], times[1]);
-    console.log(`${title.padEnd(27)} ${middle(times[0]).toFixed(3).padStart(8)}  ${middle(times[1]).toFixed(3).padStart(10)}                  ${apart.toFixed(1).padStart(8)}  ${Math.abs(apart) > 3 ? "different" : "no difference found"}`);
-  }
+  console.log(HEAD);
+  const ask = async ([path, input]: readonly [string, unknown]) => (await post(path, input, reader)).arrayBuffer();
+  for (const [title, one, other] of cases) await compare(title, ROUNDS, () => ask(one()), () => ask(other()));
 } finally {
   pool.close();
   await server.stop(true);

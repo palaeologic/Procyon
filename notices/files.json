@@ -1,0 +1,10 @@
+{
+  "web/world.txt": {
+    "name": "World Atlas TopoJSON",
+    "version": "2.0.2",
+    "licence": "ISC",
+    "source": "https://github.com/topojson/world-atlas",
+    "note": "scripts/world.ts made the outline behind the map, `web/world.txt`, from it. The data itself is from Natural Earth, which is in the public domain.",
+    "texts": ["npm/world-atlas-LICENSE.txt"]
+  }
+}

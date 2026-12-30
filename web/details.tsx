@@ -5,28 +5,30 @@ import { useExplorer, type Selection } from "./explorer";
 import { Button, Copy, Icon, KindTag, ListState, Mark, Source, type IconName } from "./parts";
 import { from, moment, NOTES, number, plural } from "./words";
 import { ProposeButton } from "./propose";
-import { contents, isItem, nameOf, opened, planFor, type Plan } from "./workspace";
+import { contents, isItem, nameOf, opened, planFor, stopsOf, type Path, type Plan } from "./workspace";
 
 /** The right-hand panel: whatever is selected, where it comes from, and why it is there. */
 export function Details({ terms = false }: { terms?: boolean }) {
-  const { selection: chosen, canGoBack, back, work } = useExplorer();
+  const { selection: chosen, canGoBack, back, work, show } = useExplorer();
   // Beside the definitions, a record that was selected on the graph would be out of place.
   const selection = terms && (chosen?.kind !== "item" || chosen.item.category === "entity") ? undefined : chosen;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { panel.current?.scrollTo(0, 0); }, [selection]);
+  const path = !terms && selection && selection.kind !== "path" ? work?.path : undefined;
   return <aside className="details" aria-label="Details" ref={panel}>
     {canGoBack && selection && <Button icon="back" label="Back" kind="text" onClick={back}/>}
+    {path && !canGoBack && <Button icon="path" label="Back to the path" kind="text" onClick={() => show({ kind: "path", path })}/>}
     {!selection && <p className="hint">{terms ? "Select a class, link or rule to read what it means." : work ? "Select a record or a link to see where it comes from." : "Details of what you select appear here."}</p>}
     {selection && <Selected key={identity(selection)} selection={selection}/>}
   </aside>;
 }
 const identity = (selection: Selection) => selection.kind + ":" + (selection.kind === "item" ? selection.item.id
-  : selection.kind === "path" ? selection.facts.map(({ id }) => id).join() : selection.fact.id);
+  : selection.kind === "path" ? `${selection.path.input.from} ${selection.path.input.to}` : selection.fact.id);
 
 function Selected({ selection }: { selection: Selection }) {
   if (selection.kind === "why") return <Why fact={selection.fact}/>;
   if (selection.kind === "fact") return <LinkDetails fact={selection.fact}/>;
-  if (selection.kind === "path") return <PathDetails {...selection}/>;
+  if (selection.kind === "path") return <PathDetails path={selection.path}/>;
   return selection.item.category === "entity" ? <RecordDetails item={selection.item}/> : <Definition item={selection.item}/>;
 }
 
@@ -47,7 +49,24 @@ export function Statement({ fact, plain = false }: { fact: Fact; plain?: boolean
   return <span className="statement"><ItemLink item={subject}/> <Icon name="out" size={14}/> <ItemLink item={predicate}/> <Icon name="out" size={14}/> {isItem(object) ? <ItemLink item={object}/> : object.value}</span>;
 }
 
-const NOTE_ICONS: Record<Note["reason"], IconName> = { missing: "info", repeated: "info", uncertain: "warning", limit: "info", other: "info" };
+const NOTE_ICONS: Record<Note["reason"], IconName> = { missing: "info", repeated: "info", uncertain: "warning", limit: "info", contradiction: "warning", other: "info" };
+
+function Notes({ notes }: { notes: Note[] }) {
+  const { graphs } = useData();
+  return notes.map(({ reason, text, graph }) => <p key={graph + reason + text} className={`note ${reason}`}>
+    <Icon name={NOTE_ICONS[reason]} size={16}/><span><b>{NOTES[reason]}.</b> {text} <small>{from(graphs, graph)}</small></span></p>);
+}
+
+/** Values with their source. When all have the same one, it is said once. */
+function Attributes({ facts }: { facts: Fact[] }) {
+  const { graphs } = useData();
+  const [first] = facts, same = facts.every(({ graph }) => graph === first.graph);
+  return <Section title="Attributes">
+    <dl className="attributes">{facts.map(fact => <div key={fact.id}><dt><ItemLink item={fact.predicate}/></dt>
+      <dd>{nameOf(fact.object)}{!same && <Source graphs={graphs} id={fact.graph} kind={fact.kind}/>}</dd></div>)}</dl>
+    {same && <p><Source graphs={graphs} id={first.graph} kind={first.kind}/></p>}
+  </Section>;
+}
 
 function RecordDetails({ item }: { item: Item }) {
   const { graphs, lookOf, can } = useData();
@@ -63,17 +82,15 @@ function RecordDetails({ item }: { item: Item }) {
       <div><h2>{known.label}</h2><p>{known.code && <span className="code">{known.code}</span>}{known.typeLabel}</p></div>
     </header>
     {known.description && <p>{known.description}</p>}
-    {notes.map(({ reason, text, graph }) => <p key={graph + reason + text} className={`note ${reason}`}>
-      <Icon name={NOTE_ICONS[reason]} size={16}/><span><b>{NOTES[reason]}.</b> {text} <small>{from(graphs, graph)}</small></span></p>)}
+    <Notes notes={notes}/>
     <Connections item={known}/>
-    {attributes.length > 0 && <Section title="Attributes"><dl className="attributes">{attributes.map(fact => <div key={fact.id}>
-      <dt><ItemLink item={fact.predicate}/></dt><dd>{nameOf(fact.object)}<Source graphs={graphs} id={fact.graph} kind={fact.kind}/></dd></div>)}</dl></Section>}
+    {attributes.length > 0 && <Attributes facts={attributes}/>}
     {types.length > 0 && <Section title="Classes"><ul className="list">{types.map(fact => <li key={fact.id}>
       {isItem(fact.object) && <ItemLink item={fact.object}/>}<Source graphs={graphs} id={fact.graph} kind={fact.kind}/>
       {fact.kind === "Calculated" && <Button label="Why?" kind="text" onClick={() => follow({ kind: "why", fact })}/>}</li>)}</ul></Section>}
     <ListState pages={about} what="this record"/>
     {!types.length && <p className="source-line">Listed by {from(graphs, known.graph)}</p>}
-    {can("history") && <Changes id={item.id}/>}
+    {can("history") && !graphs.some(graph => graph.live) && <Changes id={item.id}/>}
     {work && <div className="row">
       {work.seed.id !== item.id && <Button icon="explore" label="Start from here" onClick={() => startFrom(known)}/>}
       {present && work.seed.id !== item.id && <Button icon="hide" label="Take off the graph" onClick={() => hide(item.id)}/>}
@@ -110,6 +127,9 @@ function Connections({ item }: { item: Item }) {
   </Section>;
 }
 
+/** Links that arrive here are called by where they start, such as "Target from Antibody". */
+export const From = ({ group: { direction, type } }: { group: Group }) => direction === "in" ? <em> from{type && ` ${type.label}`}</em> : null;
+
 function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters: Filters }) {
   const { work, expand, collapse, busy, startFrom, follow } = useExplorer();
   const plan = planFor(item.id, group, filters);
@@ -121,7 +141,7 @@ function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters
     <button type="button" className="group-main" disabled={!!busy || !!open && !open.next} onClick={() => onGraph ? void expand(plan) : startFrom(item)}
       title={onGraph ? undefined : "Put this record on the graph first"}>
       <Icon name={direction === "out" ? "out" : "back"} size={15}/>
-      <span>{predicate.label}{direction === "in" && <em> from</em>}
+      <span>{predicate.label}<From group={group}/>
         <small>{open ? `${number(open.shown)} of ${number(count)} shown${open.next ? `. Show ${plural(Math.min(left, LIMITS.page), "more", "more")}` : ""}` : kinds.join(" and ")}</small></span>
       <b>{number(count)}</b><Icon name={open && !open.next ? "tick" : "add"} size={16}/>
     </button>
@@ -148,21 +168,28 @@ function LinkDetails({ fact }: { fact: Fact }) {
     <p><Source graphs={graphs} id={fact.graph} kind={fact.kind}/></p>
     {fact.kind === "Calculated"
       ? <Button icon="info" label="Why?" kind="main" onClick={() => follow({ kind: "why", fact })}/>
-      : graph && <p className="hint">Read from its source on {moment(graph.sourceAt)}. Released on {moment(graph.releasedAt)}.</p>}
+      : graph && <p className="hint">{graph.live ? "Read from the database just now. It has not been checked or released." : <>Read from its source on {moment(graph.sourceAt)}. Released on {moment(graph.releasedAt)}.</>}</p>}
     {fact.predicate.description && <Section title={fact.predicate.label}><p>{fact.predicate.description}</p></Section>}
   </>;
 }
 
-/** A path, one link at a time. Each keeps the direction it was recorded in. */
-function PathDetails({ from: start, to: end, facts }: Extract<Selection, { kind: "path" }>) {
-  const { graphs } = useData();
-  const { follow } = useExplorer();
+/** A path, one record after another. Each link keeps the direction it was recorded in. */
+function PathDetails({ path }: { path: Path }) {
+  const { graphs, lookOf } = useData();
+  const { follow, pickPath } = useExplorer();
+  const { choices, facts, more } = path, stops = stopsOf(path), at = choices.indexOf(facts);
+  const turn = (by: number) => pickPath({ ...path, facts: choices[(at + by + choices.length) % choices.length] });
   return <>
     <h2>Path</h2>
-    <p>{plural(facts.length, "link")} from <ItemLink item={start}/> to <ItemLink item={end}/>. This is how the records are linked, not a new fact.</p>
-    <Section title="Step by step"><ol className="premises">{facts.map(fact => <li key={fact.id}>
-      <Statement fact={fact}/><Source graphs={graphs} id={fact.graph} kind={fact.kind}/>
-      {fact.kind === "Calculated" && <Button label="Why?" kind="text" onClick={() => follow({ kind: "why", fact })}/>}</li>)}</ol></Section>
+    <p>{plural(path.facts.length, "link")} from <ItemLink item={stops[0].item}/> to <ItemLink item={stops.at(-1)!.item}/>. This is how the records are linked, not a new fact.{stops.some(stop => stop.onward === false) && " An arrow up marks a link that was recorded the other way round."}</p>
+    {choices.length > 1 && <div className="choices" role="group" aria-label="Paths of the same length">
+      <Button icon="left" label="Previous path" hideLabel kind="quiet" onClick={() => turn(-1)}/>
+      <span role="status">Path {at + 1} of {more ? `the first ${choices.length}. There are more of this length.` : `${choices.length} of this length`}</span>
+      <Button icon="right" label="Next path" hideLabel kind="quiet" onClick={() => turn(1)}/></div>}
+    <ol className="trail">{stops.map(({ item, fact, onward }) => <li key={item.id}>
+      <Mark look={lookOf(item)} size={26}/><div><ItemLink item={item}/>
+        {fact && <p><Icon name={onward ? "down" : "up"} size={15}/><span><button type="button" className="link plain" onClick={() => follow({ kind: "fact", fact })}>{fact.predicate.label}</button>{!onward && <span className="unseen"> (the other way round)</span>} <Source graphs={graphs} id={fact.graph} kind={fact.kind}/></span>
+          {fact.kind === "Calculated" && <Button label="Why?" kind="text" onClick={() => follow({ kind: "why", fact })}/>}</p>}</div></li>)}</ol>
   </>;
 }
 
@@ -175,17 +202,20 @@ function Why({ fact }: { fact: Fact }) {
   const used = proof ? [...new Set(proof.premises.map(premise => premise.graph))].flatMap(id => graphs.find(graph => graph.id === id) ?? []) : [];
   const result = graphs.find(({ id }) => id === fact.graph);
   const role = (premise: Fact): Graph["role"] | undefined => graphs.find(({ id }) => id === premise.graph)?.role;
+  const goesOn = proof?.premises.some(({ kind }) => kind === "Calculated");
   return <>
     <h2>Why is this here?</h2>
     <p className="big"><Statement fact={fact}/></p>
-    <p><KindTag kind={fact.kind}/> Nobody recorded this. It follows from the original facts below.</p>
+    <p><KindTag kind={fact.kind}/> Nobody recorded this. {proof && (goesOn ? "It follows from the facts below. Each one that is calculated too has a “Why?” of its own."
+      : proof.premises.length ? "It follows from the original facts below." : "The rule below says it directly.")}</p>
     {proof && <>
-      <Section title="Because"><ol className="premises">{proof.premises.map(premise => <li key={premise.id}>
+      {proof.premises.length > 0 && <Section title="Because"><ol className="premises">{proof.premises.map((premise, i) => <li key={i + premise.id}>
         <Statement fact={premise}/><Source graphs={graphs} id={premise.graph} kind={premise.kind}/>
-        {role(premise) === "records"
-          ? <Button icon="explore" label="Show on the graph" kind="text" disabled={!work} onClick={() => showEvidence(fact, proof, premise)}/>
-          : <Button icon="book" label="Read the definition" kind="text" onClick={() => follow({ kind: "item", item: premise.subject })}/>}
-      </li>)}</ol></Section>
+        {premise.kind === "Calculated" && <Button icon="info" label="Why?" kind="text" onClick={() => follow({ kind: "why", fact: premise })}/>}
+        {role(premise) === "ontology"
+          ? <Button icon="book" label="Read the definition" kind="text" onClick={() => follow({ kind: "item", item: premise.subject })}/>
+          : <Button icon="explore" label="Show on the graph" kind="text" disabled={!work} onClick={() => showEvidence(fact, proof, premise)}/>}
+      </li>)}</ol></Section>}
       <Section title="By this rule"><p><ItemLink item={proof.rule}/></p>{proof.rule.description && <p>{proof.rule.description}</p>}</Section>
       <Section title="Calculated from"><dl className="versions">
         {used.map(graph => <div key={graph.id}><dt>{graph.origin}</dt><dd>version {graph.version}</dd></div>)}
@@ -206,12 +236,13 @@ export function Definition({ item }: { item: Item }) {
   const answer = useAnswer("definitions", { id: item.id, limit: 100 });
   const known = answer.last?.data?.item ?? item;
   const facts = answer.all.flatMap(page => page.data?.facts ?? []);
-  const count = types.find(type => type.item.id === item.id)?.count;
+  const count = types.find(type => type.item.id === item.id)?.count ?? 0;
   return <>
     <p className="eyebrow">{TITLES[known.category]}</p>
     <h2>{known.label}</h2>
     {known.description && <p>{known.description}</p>}
-    {count !== undefined && <p className="hint">{plural(count, "record")} you can see.</p>}
+    {known.category === "class" && <p className="hint">{plural(count, "record")} you can see.</p>}
+    <Notes notes={answer.last?.data?.notes ?? []}/>
     <p><Source graphs={graphs} id={known.graph} kind="Original"/></p>
     {facts.length > 0 && <Section title="How it fits in"><ul className="list">{facts.map(fact => <li key={fact.id}><Statement fact={fact}/></li>)}</ul></Section>}
     <ListState pages={answer} what="this definition"/>
@@ -230,7 +261,8 @@ export function ChangeList({ id }: { id?: string }) {
   const { graphs } = useData();
   const answer = useAnswer("changes", { id });
   const changes = answer.all.flatMap(page => page.data?.changes ?? []);
-  const before = answer.last?.data?.before ?? [];
+  // The version of conclusions is made from the others.
+  const before = (answer.last?.data?.before ?? []).filter(graph => graph.role !== "conclusions");
   return <>
     {answer.last?.data && !before.length && <p className="hint">There is no earlier version to compare with.</p>}
     {before.length > 0 && <p className="hint">Compared with {before.map(graph => `${graph.origin} version ${graph.version}`).join(", ")}.{!changes.length && " No link, class or attribute changed."}</p>}

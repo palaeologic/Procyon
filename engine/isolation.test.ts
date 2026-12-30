@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import type { Reply } from "../contract/explorer.ts";
 import type { GraphEntry, GraphFile, Policy } from "../contract/release.ts";
 import { Engine } from "./index.ts";
-import { build, EXTENDED, open, openPolicy, STANDARD, twoAudiences, type Draft, type Fixture } from "./fixture.ts";
+import { build, EXTENDED, history, open, openPolicy, publish, severalSources, STANDARD, twoAudiences, type Draft, type Fixture } from "./fixture.ts";
+import { load } from "./load.ts";
 import { readable } from "./readable.ts";
 
 const HIDDEN = ["secret", "Receptor 99", "Hidden status", "Origin of b", "extended"];
 
+const recorded = { by: "record", along: [{ predicate: "recorded", direction: "out" }] };
 /** One request per operation, written with a placeholder where an identifier goes. */
 const requests = (id: string) => [
   { op: "catalog", input: {} }, { op: "schema", input: {} }, { op: "search", input: { text: "" } },
@@ -15,9 +18,13 @@ const requests = (id: string) => [
   { op: "expand", input: { id: "t1", predicate: id, direction: "out" } },
   { op: "expand", input: { id: "t1", predicate: "recorded", direction: "out", type: id } },
   { op: "explain", input: { id: `b-calculated/t1/associated/${id}` } },
-  { op: "path", input: { from: "t1", to: id, hops: 4 } }, { op: "path", input: { from: id, to: "r1", hops: 1 } },
+  { op: "path", input: { from: "t1", to: id, hops: 20 } }, { op: "path", input: { from: id, to: "r1", hops: 1 } },
   { op: "pattern", input: { type: "Target", where: [{ predicate: "recorded", direction: "out", item: id }] } },
   { op: "changes", input: { id } },
+  { op: "totals", input: { type: "Target", where: [], of: "size", by: [recorded] } }, { op: "totals", input: { type: id, where: [], by: [] } },
+  { op: "totals", input: { type: "Target", where: [], of: id, by: [{ by: "class", along: [{ predicate: id, direction: "in" }] }] } },
+  { op: "pattern", input: { type: "Target", where: [], within: { by: [recorded], key: [{ item: id }], of: "status" } } },
+  { op: "places", input: { ids: ["t1", id] } }, { op: "places", input: { type: id, where: [] } }, { op: "pattern", input: { type: "Target", where: [], at: { latitude: 1, longitude: 2 } } },
 ].map(request => ({ v: 1, ...request }));
 
 const reader = (fixture: Fixture, granted = STANDARD) => new Engine(open(fixture, granted), "secret of this process");
@@ -47,6 +54,18 @@ describe("a reader without access", () => {
     expect(full[0]).not.toEqual(full[1]);
   });
 
+  test("gets the way round when the short cut is hidden, and no hint that there is one", () => {
+    const shortcut = twoAudiences(drafts => {
+      Object.assign(drafts[3].items!, { r1: { label: "Receptor 1", type: "Receptor" }, plain: { label: "Émile–Unclassified" } });
+      drafts[3].facts!.push(["r1", "near", "plain"]);
+    });
+    const between = { v: 1, op: "path", input: { from: "r1", to: "plain", hops: 20 } };
+    const links = (engine: Engine) => (engine.answer(between) as Reply<"path">).data!.paths.map(path => path.length);
+    expect(links(reader(shortcut))).toEqual([3]);
+    expect(reader(shortcut).answer(between)).toEqual(reader(twoAudiences()).answer(between));
+    expect(links(reader(shortcut, EXTENDED))).toEqual([1]);
+  });
+
   test("never has hidden content in memory", () => {
     const { scope } = reader(twoAudiences());
     const memory = JSON.stringify([scope.graphs, scope.at, [...scope.at.codes], [...scope.at.descriptions], [...scope.at.notes]]);
@@ -58,6 +77,83 @@ describe("a reader without access", () => {
     const engine = reader(twoAudiences(), []);
     expect(engine.answer(requests("t1")[2])).toMatchObject({ graphs: [], data: { items: [], types: [] }, total: 0, complete: true });
     expect(engine.answer(requests("t1")[6])).toEqual(engine.answer(requests("secret")[6]));
+  });
+});
+
+describe("conclusions that rest on several sources", () => {
+  const ALL = ["cells", "joint", "lab", "terms"];
+  /** Everything that can be asked, about each of these records and in general. */
+  const questions = ["m1", "s1", "c1", "p1", "both", "ghost"].flatMap(id => [
+    { op: "catalog", input: {} }, { op: "schema", input: {} }, { op: "search", input: { text: "" } }, { op: "search", input: { text: "", type: "Cell" } },
+    { op: "search", input: { text: id } }, { op: "search", input: { text: "", origin: "Origin of joint" } }, { op: "search", input: { text: "", origin: "Origin of cells" } },
+    { op: "describe", input: { id } }, { op: "relationshipCounts", input: { id } }, { op: "definitions", input: { id: "expresses" } }, { op: "definitions", input: { id: "rule_gene" } },
+    { op: "expand", input: { id, predicate: "expresses", direction: "in" } }, { op: "expand", input: { id, predicate: "owl_sameAs", direction: "out" } },
+    { op: "explain", input: { id: "joint/m1/owl_sameAs/p1" } }, { op: "explain", input: { id: "joint/c1/expresses/m1" } }, { op: "changes", input: { id } }, { op: "changes", input: {} },
+    { op: "path", input: { from: id, to: "m1", hops: 20 } }, { op: "path", input: { from: "s1", to: id, hops: 20 } },
+    { op: "pattern", input: { type: "Cell", where: [{ predicate: "expresses", direction: "out" }] } },
+    { op: "totals", input: { type: "Cell", where: [], by: [{ by: "record", along: [{ predicate: "expresses", direction: "out" }] }] } },
+  ]).map(request => ({ v: 1, ...request }));
+  const answers = (fixture: Fixture, granted: string[]) => {
+    const engine = new Engine(open(fixture, granted), "secret of this process", history(fixture, granted));
+    return questions.map(question => JSON.stringify(engine.answer(question)));
+  };
+  /** The same release, as if the other source had never been there. */
+  const without = (...hidden: string[]) => severalSources(drafts => { drafts.splice(0, drafts.length, ...drafts.filter(({ id }) => !hidden.includes(id))); });
+
+  test("leave no trace for someone who may read only one of them, whatever else was granted", () => {
+    for (const [mine, other] of [["lab", "cells"], ["cells", "lab"]]) {
+      for (const granted of [["terms", mine], ["terms", mine, "joint"]]) {
+        expect(answers(severalSources(), granted)).toEqual(answers(without(other, "joint"), ["terms", mine]));
+      }
+    }
+    // Everyone who may read all of it sees that there is something to hide.
+    const engine = reader(severalSources(), ALL);
+    expect(engine.answer({ v: 1, op: "describe", input: { id: "m1" } }).data).toMatchObject({ notes: [{ graph: "joint", reason: "contradiction" }] });
+    const { scope } = reader(severalSources(), ["terms", "lab", "joint"]);
+    const memory = JSON.stringify([scope.graphs, scope.at, [...scope.at.notes], [...scope.at.descriptions]]);
+    for (const text of ["CD3", "p1", "From the ontology", "joint", "Only both"]) expect(memory).not.toContain(text);
+  });
+
+  test("leave no trace when the hidden source and everything that rests on it changes", () => {
+    const later = publish(severalSources(), severalSources(drafts => {
+      drafts[1].items!.c1.label = "Another hidden name";
+      drafts[1].facts!.push(["p1", "expresses", "c1"]);
+      drafts[1].entry = { ...drafts[1].entry, version: "3.0", releasedAt: "2031-01-01T00:00:00Z" };
+      drafts[3].facts!.pop();
+      drafts[3].proofs!.pop();
+      drafts[3].entry = { ...drafts[3].entry, version: "3.0+7+1" };
+    }));
+    expect(answers(later, ["terms", "lab", "joint"])).toEqual(answers(severalSources(), ["terms", "lab"]));
+    expect(answers(later, ALL)).not.toEqual(answers(severalSources(), ALL));
+  });
+
+  test("need every one of them, all with one audience and one ontology", () => {
+    const { manifest } = severalSources();
+    const readableWith = (change: (graphs: Record<string, GraphEntry>, all: GraphEntry[]) => void, quarantined: string[] = []) => {
+      const { graphs } = structuredClone(manifest);
+      change(Object.fromEntries(graphs.map(graph => [graph.id, graph])), graphs);
+      return readable({ graphs }, graphs.map(({ id }) => id), quarantined).map(({ id }) => id);
+    };
+    expect(readableWith(() => {})).toEqual(ALL);
+    const [neither, alone] = [["cells", "lab", "terms"], ["cells", "terms"]];
+    expect(readableWith(({ cells }) => { cells.audience = "others"; })).toEqual(neither);
+    expect(readableWith(({ cells, joint }) => { cells.audience = joint.audience = "others"; })).toEqual(neither);
+    expect(readableWith(({ joint }) => { joint.requires.splice(1, 0, joint.requires[0]); })).toEqual(neither);
+    expect(readableWith(({ joint }) => { joint.requires.pop(); })).toEqual(neither);
+    expect(readableWith(({ joint }) => { joint.requires.splice(0, 2); })).toEqual(neither);
+    expect(readableWith(({ lab }) => { lab.sha256 = "changed"; })).toEqual(neither);
+    expect(readableWith(({ lab }) => { lab.state = "staged"; })).toEqual(alone);
+    expect(readableWith(() => {}, ["lab"])).toEqual(alone);
+    // Another ontology, of which the conclusions know nothing.
+    expect(readableWith(({ lab, terms }, all) => {
+      all.push({ ...terms, id: "words", sha256: "1" });
+      lab.requires = [{ id: "words", sha256: "1" }];
+    })).toEqual([...neither, "words"]);
+  });
+
+  test("are refused when they mix audiences, also if someone asks for exactly these graphs", () => {
+    const { manifest, files } = severalSources(drafts => { drafts[1].entry!.audience = "others"; });
+    expect(() => load(manifest.graphs.map(entry => ({ entry, file: files.get(entry.sha256)! })), openPolicy)).toThrow("joint: rests on another audience");
   });
 });
 
@@ -124,7 +220,18 @@ describe("an unusable release is refused as a whole", () => {
     refuse(file => { file.proofs!.pop(); }, "a-calculated");
     refuse(file => { file.proofs![0][1] = []; }, "a-calculated");
     refuse(file => { file.proofs![0][2] = [999]; }, "a-calculated");
+    refuse(file => { file.proofs![0][1] = [999]; }, "a-calculated");
     refuse(file => { file.proofs = []; });
+  });
+
+  test("when a proof runs in a circle or miscounts its steps", () => {
+    const { a } = Object.fromEntries(twoAudiences().manifest.graphs.map(graph => [graph.id, graph.counts]));
+    const [first, second] = [a.facts + a.values, a.facts + a.values + 1];
+    // Each could rest on the other, but only if both had more steps than the other.
+    refuse(file => { file.proofs![0] = [file.proofs![0][0], [second], [], 2]; file.proofs![1] = [file.proofs![1][0], [first], [], 2]; }, "a-calculated");
+    refuse(file => { file.proofs![0] = [file.proofs![0][0], [first], [], 2]; }, "a-calculated");
+    refuse(file => { file.proofs![0] = [file.proofs![0][0], [second], [], 3]; }, "a-calculated");
+    refuse(file => { file.proofs![0][3] = 2; }, "a-calculated");
   });
 
   test("when it names something that only another audience's graph declares", () => {

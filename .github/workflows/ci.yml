@@ -79,6 +79,38 @@ jobs:
       # The PostgreSQL that this runner image already has.
       - run: sh packaging/ci/postgres.sh bun test tests/views.test.ts
 
+  databases:
+    name: Databases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # The PostgreSQL and the MySQL that this runner image already has.
+      - run: sh packaging/ci/postgres.sh bun test tests/live.test.ts sources
+      - run: sh packaging/ci/mysql.sh bun test tests/live.test.ts sources/sql
+
+  django:
+    name: Django example, Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          python: ${{ matrix.python }}
+          example: "true"
+      - run: sh examples/django-lab/test.sh
+      - run: sh packaging/ci/postgres.sh sh examples/django-lab/test.sh
+
   licences:
     name: Licences and notices
     runs-on: ubuntu-24.04
@@ -89,6 +121,8 @@ jobs:
           persist-credentials: false
       # Python 3.10 is the only version that needs every package in requirements.txt.
       - uses: ./.github/actions/setup
+        with:
+          example: "true"
       - run: bun run notices --check
 
   secrets:

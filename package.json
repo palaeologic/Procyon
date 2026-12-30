@@ -12,16 +12,20 @@
     "build": "bun scripts/build.ts",
     "demo": "bun run build && bun server/demo.ts --local",
     "demo:data": "bun scripts/demo-data.ts",
+    "open": "bun run build && bun server/open.ts",
+    "import": "bun sources/index.ts",
     "start": "bun dist/server/host.js",
     "check": "tsc --noEmit",
-    "lint": "bun lint contract engine server web scripts tests bench",
+    "lint": "bun lint contract engine server sources web scripts tests bench",
     "test": "bun test",
     "test:e2e": "playwright test",
     "notices": "bun scripts/notices.ts"
   },
   "dependencies": {
     "cytoscape": "3.33.4",
+    "graphql": "17.1.0",
     "openid-client": "6.9.1",
+    "oxigraph": "0.5.14",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -1,16 +1,18 @@
-import { identifier } from "../contract/check.ts";
+import { identifier, list, text } from "../contract/check.ts";
 import type { Reason, Status } from "../contract/explorer.ts";
-import type { Capability, Session, SignedOut, View } from "../contract/session.ts";
+import type { Capability, ProgramToken, Session, SignedOut, View } from "../contract/session.ts";
 import { readable } from "../engine/readable.ts";
 import { isView } from "../engine/view.ts";
 import { digest } from "../engine/digest.ts";
 import { keyOf, NOTHING, type AccessProvider, type Decision } from "./access.ts";
-import { body, cookies, empty, json, missing } from "./http.ts";
+import { body, cookies, empty, json, missing, MOST_BYTES } from "./http.ts";
 import { whereabouts, type Report } from "./log.ts";
-import { Refused, type Plan, type Pool } from "./pool.ts";
+import { Refused, type Answers, type Plan } from "./pool.ts";
+import { ask, bearer, ended, explain, isLanguage, items, type Language } from "./query.ts";
 import type { Live, ReleaseSource } from "./releases.ts";
-import type { Sessions, SignedIn } from "./sessions.ts";
+import { Sessions, type SignedIn } from "./sessions.ts";
 import type { SignIn } from "./signin.ts";
+import type { SparqlPool } from "./sparql.ts";
 import type { ViewStore } from "./views.ts";
 import type { Job } from "./worker.ts";
 
@@ -19,8 +21,11 @@ export interface Options {
   origins: string[];
   signIn: SignIn;
   access: AccessProvider;
-  releases: ReleaseSource;
-  pool: Pool;
+  /** What there is to read, and who answers. Live databases take the place of both. */
+  releases: Pick<ReleaseSource, "live">;
+  pool: Answers;
+  /** Without it nobody can ask in SPARQL or GraphQL, whatever else they may do. It needs released RDF. */
+  sparql?: SparqlPool;
   sessions: Sessions;
   views?: ViewStore;
   assets: Map<string, Response>;
@@ -35,9 +40,13 @@ export interface Options {
   isolation: "dedicated" | "workers";
 }
 
-export const MOST_BYTES = 64 * 1024;
-/** Answers one person may wait for at the same time. */
+/** Answers one person may wait for at the same time, and how many of those that they wrote in a query language. */
 const AT_ONCE = 4;
+const QUERIES_AT_ONCE = 2;
+/** How long a program may use a token, and how many one person can have. One more ends the oldest. */
+const TOKEN_MINUTES = 8 * 60;
+const TOKENS = 5;
+const areAddresses = list(text(1, 2048), 500);
 
 /** A view that starts from a record nobody has: this is no valid identifier. */
 const NOWHERE: View = { v: 1, seed: "?", steps: [], layout: "radial", table: false };
@@ -47,22 +56,39 @@ const failed = (reason: Reason) => json({
   v: 1, snapshot: "", graphs: [], stale: false, complete: false, truncated: reason === "timeout", returned: 0, reason,
 } satisfies Status);
 
+/** What someone may do now, on what is live now. */
+interface Permission { decision: Decision; plan: Plan; namespaces: Live["namespaces"] }
+
 export function application(options: Options) {
-  const { signIn, access, releases, pool, sessions, views, report, title } = options;
+  const { signIn, access, releases, pool, sparql, sessions, views, report, title } = options;
+  const tokens = new Sessions(TOKEN_MINUTES, undefined, TOKENS);
   const secure = options.origins.every(origin => origin.startsWith("https:"));
   const hosts = new Map(options.origins.map(origin => [new URL(origin).host, origin]));
-  const cookie = cookies(secure);
+  const cookie = cookies(options.origins[0]);
   const strict: HeadersInit = secure ? { "strict-transport-security": "max-age=31536000" } : {};
   const waiting = new Map<string, number>();
   const signedOut = () => json({ mode: signIn.mode, title } satisfies SignedOut, 401);
 
-  /** What this person may do now, on what is live now. Nobody's grant is ever widened to fit. */
-  async function permission(who: SignedIn): Promise<{ decision: Decision; plan: Plan }> {
+  /** Nobody's grant is ever widened to fit. */
+  async function permission(who: SignedIn): Promise<Permission> {
     const [decision, live] = await Promise.all([access.decide(who), releases.live()]);
     const graphs = readable(live, decision.graphs, live.quarantined);
     const allowed = options.isolation === "workers" || same(graphs.map(graph => graph.id), everything(live));
-    if (!graphs.length || !allowed) return { decision: NOTHING, plan: { graphs: [], late: [] } };
-    return { decision, plan: { graphs, late: live.late } };
+    if (!graphs.length || !allowed) return { decision: NOTHING, plan: { graphs: [], late: [] }, namespaces: {} };
+    return { decision, plan: { graphs, late: live.late }, namespaces: live.namespaces };
+  }
+
+  /** Works out an answer for whoever a session or token belongs to. Access can be removed meanwhile. If so, nobody gets it. */
+  async function answered(known: Sessions, id: string | undefined, refused: () => Response,
+                          work: (who: SignedIn, now: Permission) => Promise<Response>): Promise<Response> {
+    const who = known.find(id);
+    if (!who) return refused();
+    const before = await permission(who);
+    const answer = await work(who, before);
+    const after = await permission(who);
+    if (!known.find(id) || after.decision.revision !== before.decision.revision ||
+        !same(after.plan.graphs.map(graph => graph.id), before.plan.graphs.map(graph => graph.id))) return refused();
+    return answer;
   }
 
   function open(who: { issuer: string; subject: string } | undefined, answer: (headers: HeadersInit) => Response, refused: () => Response) {
@@ -94,37 +120,42 @@ export function application(options: Options) {
     const input = await read(request);
     if (input === undefined) return path === "/rpc" ? failed("invalid") : json({ error: "Not a valid request" }, 400);
     const id = cookie.get(request, "session");
-    if (path === "/sign-in" && signIn.mode === "demo") {
+    if (path === "/sign-in" && signIn.mode !== "oidc") {
       return open(signIn.redeem(input.code), headers => empty(204, headers), signedOut);
     }
     if (path === "/sign-out") {
-      sessions.end(id);
+      const who = sessions.end(id);
+      if (who) tokens.endAll(who);
       return empty(204, { "set-cookie": cookie.set("session", "", 0) });
     }
-    const who = sessions.find(id);
-    if (!who) return signedOut();
-    const before = await permission(who);
-    const answer = await perform(request, path, input, who, before);
-    // Access can be removed while an answer is being worked out. If so, nobody gets it.
-    const after = await permission(who);
-    if (!sessions.find(id) || after.decision.revision !== before.decision.revision ||
-        !same(after.plan.graphs.map(graph => graph.id), before.plan.graphs.map(graph => graph.id))) return signedOut();
-    return answer;
+    return answered(sessions, id, signedOut, (who, now) => perform(request, path, input, who, now));
+  }
+
+  /**
+   * A question in SPARQL or GraphQL. The app sends its cookie. A program sends a token instead, which works
+   * for nothing else. It says who is asking and grants nothing: what they may see is looked up each time.
+   */
+  function question(request: Request, language: Language, sparql: SparqlPool): Promise<Response> {
+    const token = bearer(request), refused = () => token === undefined ? signedOut() : ended(language);
+    return answered(token === undefined ? sessions : tokens, token ?? cookie.get(request, "session"), refused, async (who, { decision, plan }) => {
+      if (!decision.capabilities.includes("query")) return token === undefined ? missing() : ended(language);
+      return limited("query " + keyOf(who), QUERIES_AT_ONCE, () => ask(language, request, plan, pool, sparql)).catch((error: unknown) => explain(language, error));
+    });
   }
 
   async function perform(request: Request, path: string, input: Record<string, unknown>, who: SignedIn,
-                         { decision, plan }: { decision: Decision; plan: Plan }): Promise<Response> {
+                         { decision, plan, namespaces }: Permission): Promise<Response> {
     const can = (capability: Capability) => decision.capabilities.includes(capability);
     if (path === "/session") {
       pool.prepare(plan);
       return json({
-        mode: signIn.mode, name: signIn.mode === "demo" ? who.subject : "Signed in", title, notice: options.notice, start: options.start,
-        capabilities: decision.capabilities.filter(one => views || one !== "save" && one !== "share"),
+        mode: signIn.mode, name: signIn.mode === "oidc" ? "Signed in" : who.subject, title, notice: options.notice, start: options.start,
+        capabilities: decision.capabilities.filter(one => (views || one !== "save" && one !== "share") && (sparql || one !== "query")),
         revision: digest([keyOf(who), decision.revision, ...plan.graphs.map(graph => graph.id)].join("\n")).slice(0, 32), until: who.until,
       } satisfies Session);
     }
     const owner = keyOf(who);
-    const run = (job: Job) => limited(owner, () => pool.run(plan, job, request.signal));
+    const run = (job: Job) => limited(owner, AT_ONCE, () => pool.run(plan, job, request.signal));
     if (path === "/rpc") {
       if (input.op === "changes" && !can("history")) return failed("not-found");
       try {
@@ -132,6 +163,15 @@ export function application(options: Options) {
       } catch (error) {
         if (error instanceof Refused) return failed(error.reason);
         throw error;
+      }
+    }
+    if (sparql && can("query")) {
+      if (path === "/examples") return body(await run({ kind: "examples" }));
+      if (path === "/items" && areAddresses(input.iris)) return body(await limited(owner, AT_ONCE, () => items(input.iris as string[], plan, namespaces, pool, sparql, request.signal)));
+      if (path === "/token") {
+        const made = tokens.start(who);
+        if (!made) throw new Refused("busy");
+        return json({ token: made.token, until: Date.now() + made.seconds * 1000 } satisfies ProgramToken);
       }
     }
     if (!views) return missing();
@@ -155,9 +195,9 @@ export function application(options: Options) {
     return missing();
   }
 
-  async function limited<T>(owner: string, work: () => Promise<T>): Promise<T> {
+  async function limited<T>(owner: string, most: number, work: () => Promise<T>): Promise<T> {
     const count = waiting.get(owner) ?? 0;
-    if (count >= AT_ONCE) throw new Refused("busy");
+    if (count >= most) throw new Refused("busy");
     waiting.set(owner, count + 1);
     try {
       return await work();
@@ -175,9 +215,11 @@ export function application(options: Options) {
       if (url.pathname === "/ready") return await releases.live().then(() => json({ ok: true }), () => json({ ok: false }, 503));
       const origin = hosts.get(request.headers.get("host") ?? "");
       if (!origin) return missing();
-      const response = request.method === "GET" ? await page(request, url)
-        : request.method === "POST" && request.headers.get("origin") === origin && !url.search ? await action(request, url.pathname)
-          : missing();
+      // Another site can make a browser send its cookie, but never a token. So only a cookie needs the right origin.
+      const own = request.method === "POST" && request.headers.get("origin") === origin;
+      const response = sparql && isLanguage(url.pathname) && (own || bearer(request) !== undefined) ? await question(request, url.pathname, sparql)
+        : request.method === "GET" ? await page(request, url)
+          : own && !url.search ? await action(request, url.pathname) : missing();
       for (const [name, value] of Object.entries(strict)) response.headers.set(name, value);
       return response;
     } catch (error) {

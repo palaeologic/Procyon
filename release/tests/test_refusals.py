@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from release.errors import ReleaseError
+from release.terms import SWITCHES
 from release.tests.support import AT, ONTOLOGY, RECORDS, SHAPES, ReleaseCase
 
 # Every refused statement below mentions this word, so finding it in a message is a leak.
@@ -94,6 +95,15 @@ class StatementTests(RefusalCase):
         self.refused_records(':a :size "canary"@en--ltr .', "unsupported datatype")
         self.refused_records(':a skos:exactMatch "canary" .',
                              "literal where a record or class belongs")
+        self.refused_records(":a skos:altLabel :b .", "other name that is not plain text")
+
+    def test_texts_that_explorer_would_refuse(self) -> None:
+        # The last one has fewer characters, but JavaScript counts each of them as two.
+        for text in ("canary " * 600, "\U0001f426" * 2049):
+            for predicate in ("rdfs:comment", "skos:altLabel", "procyon:note", ":size"):
+                with self.subTest(predicate):
+                    self.refused_records(f':a {predicate} "{text}" .',
+                                         "text longer than 4,096 characters (1 statement)")
 
     def test_shacl_violation(self) -> None:
         long = "canary " * 10
@@ -137,6 +147,10 @@ class StatementTests(RefusalCase):
         self.write("ontology.ttl", ONTOLOGY + ":Thing a rdf:Property .")
         self.refused("ontology.ttl: both a class and a relationship (1 statement)")
         self.write("ontology.ttl", ONTOLOGY + ":Canary a rdfs:Class .")
+        self.refused("ontology.ttl: definition without a label (1 statement)")
+        self.config["rules"] = list(SWITCHES)
+        self.write("ontology.ttl", ONTOLOGY + """:canary a owl:ObjectProperty .
+            :Thing rdfs:subClassOf [ owl:onProperty :canary ; owl:hasSelf true ] .""")
         self.refused("ontology.ttl: definition without a label (1 statement)")
 
     def test_syntax_errors_name_only_the_line(self) -> None:

@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { LIMITS, type Condition, type Inputs, type Op, type Reply } from "../contract/explorer.ts";
+import type { GraphFile } from "../contract/release.ts";
 import { Engine } from "./index.ts";
-import { build, EXTENDED, history, open, publish, STANDARD, twoAudiences, type Draft, type Fixture } from "./fixture.ts";
-import { Run } from "./run.ts";
+import { build, EXTENDED, history, open, publish, severalSources, STANDARD, twoAudiences, type Draft, type Fixture } from "./fixture.ts";
+import { shortestPaths } from "./path.ts";
+import { Budget, Run } from "./run.ts";
 import { digest } from "./digest.ts";
 
 const engine = new Engine(open(twoAudiences(), EXTENDED), "secret");
@@ -30,6 +32,25 @@ describe("search", () => {
     for (const text of ["emile-unc", "ÉMILE—UNC", "  émile-unc "]) expect(ask("search", { text }).total).toBe(1);
     expect(names(data(ask("search", { text: "t-001" })).items)).toEqual(["Target 1"]);
     expect(names(data(ask("search", { text: "r10" })).items)).toEqual(["Receptor 10"]);
+  });
+
+  test("finds records by their other names too, but only by those a reader may see", () => {
+    const release = twoAudiences(drafts => {
+      drafts[0].items!.skos_altLabel = { label: "Also called", category: "relationship" };
+      drafts[1].values!.push(["r2", "skos_altLabel", "Target binder", "", "en"]);
+      drafts[3].values!.push(["r2", "skos_altLabel", "Internal nickname"]);
+    });
+    const [standard, extended] = [STANDARD, EXTENDED].map(graphs => new Engine(open(release, graphs), "secret"));
+    const found = data(ask("search", { text: "target", category: "entity" }, standard));
+    expect(names(found.items)).toEqual(["Target 1", "Target 2", "Receptor 2"]);
+    expect(found.also).toEqual({ r2: "Target binder" });
+    expect(names(data(ask("search", { text: "nickname" }, extended)).items)).toEqual(["Receptor 2"]);
+    expect(ask("search", { text: "nickname" }, standard).total).toBe(0);
+  });
+
+  test("lists records first when there is nothing to look for", () => {
+    const kinds = data(ask("search", { text: "", limit: 100 })).items.map(item => item.category);
+    expect(kinds.filter((kind, i) => kind !== kinds[i - 1])).toEqual(["entity", "class", "relationship", "rule"]);
   });
 
   test("treats any punctuation as plain text, not as a query", () => {
@@ -62,6 +83,12 @@ describe("exploring", () => {
     expect(edges.map(edge => edge.id)).toEqual([
       "a/t1/recorded/r1", "a/t1/recorded/r2", "b/t1/recorded/r2", "a/t1/recorded/r10", "b/t1/recorded/secret",
     ]);
+  });
+
+  test("counts name the class of the neighbours when all of them share it", () => {
+    const kinds = (id: string) => Object.fromEntries(data(ask("relationshipCounts", { id })).groups.map(({ predicate, direction, type }) => [`${predicate.id} ${direction}`, type?.id]));
+    expect(kinds("r2")).toEqual({ "recorded in": "Target", "associated in": "Target" });
+    expect(kinds("r10")).toMatchObject({ "near out": undefined, "recorded in": "Target" });
   });
 
   test("the same filters give the same answer for counts and expansion", () => {
@@ -97,6 +124,45 @@ describe("exploring", () => {
   });
 });
 
+describe("a record with several classes", () => {
+  const kind = (label: string) => ({ label, category: "class" as const }), link = (label: string) => ({ label, category: "relationship" as const });
+  // x is recorded as a T cell, and two rules find that it is a helper cell and a memory cell. "Aide" means helper cell.
+  const cells = new Engine(open(build([
+    { id: "terms", role: "ontology", items: {
+      Cell: kind("Cell"), TCell: kind("T cell"), Helper: kind("Helper T cell"), Aide: kind("Aide"), Memory: kind("Memory cell"), BCell: kind("B cell"),
+      rdf_type: link("Type"), rdfs_subClassOf: link("Kind of"), owl_equivalentClass: link("Means the same as"), expresses: link("Expresses"),
+      owl_TransitiveProperty: kind("Transitive relationship"), rule_own: { label: "Own", category: "rule" } },
+      facts: [["TCell", "rdfs_subClassOf", "Cell"], ["BCell", "rdfs_subClassOf", "Cell"], ["Memory", "rdfs_subClassOf", "Cell"], ["Helper", "rdfs_subClassOf", "TCell"],
+        ["Helper", "owl_equivalentClass", "Aide"], ["expresses", "rdf_type", "owl_TransitiveProperty"]] },
+    { id: "a", role: "records", requires: ["terms"], entry: { audience: "x" },
+      items: { x: { label: "X", type: "TCell" }, y: { label: "Y", type: "TCell" }, z: { label: "Z", type: "BCell" } },
+      facts: [["x", "rdf_type", "TCell"], ["y", "rdf_type", "TCell"], ["z", "rdf_type", "BCell"], ["z", "expresses", "x"]] },
+    { id: "ac", role: "conclusions", requires: ["a", "terms"], entry: { audience: "x" },
+      facts: [["x", "rdf_type", "Cell"], ["x", "rdf_type", "Helper"], ["x", "rdf_type", "Memory"]],
+      proofs: [["rule_own", [["x", "rdf_type", "TCell"]], []], ["rule_own", [["x", "rdf_type", "TCell"]], []], ["rule_own", [["x", "rdf_type", "TCell"]], []]] },
+  ]), ["terms", "a", "ac"]), "secret");
+
+  test("shows the narrowest one, also when a rule found it", () => {
+    expect(data(ask("describe", { id: "x" }, cells)).item).toMatchObject({ type: "Helper", typeCalculated: true });
+    expect(data(ask("describe", { id: "y" }, cells)).item).toEqual({ id: "y", label: "Y", category: "entity", type: "TCell", typeLabel: "T cell", graph: "a" });
+  });
+
+  test("is found, counted and asked about under each of them", () => {
+    for (const [type, records] of [["Cell", ["x", "y", "z"]], ["TCell", ["x", "y"]], ["Helper", ["x"]], ["Aide", ["x"]], ["Memory", ["x"]], ["BCell", ["z"]]] as const) {
+      expect(data(ask("search", { text: "", type }, cells)).items.map(({ id }) => id)).toEqual([...records]);
+      expect(data(ask("schema", {}, cells)).classes.find(({ item }) => item.id === type)?.records).toBe(records.length);
+      expect(ask("pattern", { type, where: [] }, cells).total).toBe(records.length);
+      expect(ask("expand", { id: "z", predicate: "expresses", direction: "out", type }, cells).total).toBe(records.includes("x" as never) ? 1 : 0);
+    }
+    expect(data(ask("search", { text: "x" }, cells)).types.map(({ item, count }) => [item.id, count])).toEqual([["Helper", 1], ["Memory", 1]]);
+  });
+
+  test("never makes a class of what an ontology says about a relationship", () => {
+    expect(data(ask("schema", {}, cells)).classes.map(({ item }) => item.id)).not.toContain("owl_TransitiveProperty");
+    expect(data(ask("catalog", {}, cells)).types.map(({ item }) => item.id)).not.toContain("owl_TransitiveProperty");
+  });
+});
+
 describe("explanations", () => {
   test("list original facts in order, with a fingerprint anyone can recompute", () => {
     const { conclusion, proof } = data(ask("explain", { id: "a-calculated/t1/associated/r1" }));
@@ -108,6 +174,28 @@ describe("explanations", () => {
       "procyon-proof 1", "reasoner 1.0", "mapping 1.0", "rule rule_subproperty", "conclusion t1 associated r1",
       "premise a@1 t1 recorded r1", "premise terms@1 recorded rdfs_subPropertyOf associated",
     ].join("\n")));
+  });
+
+  test("lead from a conclusion to the ones it rests on, and to attributes", () => {
+    const stepwise = new Engine(open(twoAudiences(drafts => {
+      drafts[0].items!.rule_own = { label: "Own rule", category: "rule" };
+      drafts[2].facts!.push(["r1", "near", "r2"], ["r2", "near", "r1"]);
+      drafts[2].proofs!.push(["rule_own", [["t1", "associated", "r1"], ["t1", "size", "12"], ["t1", "associated", "r2"]], [], 3], ["rule_own", [], []]);
+    }), STANDARD), "secret");
+    const { proof } = data(ask("explain", { id: "a-calculated/r1/near/r2" }, stepwise));
+    expect(proof.premises.map(({ id, kind }) => [id.replace(/~.*/, "~"), kind])).toEqual([
+      ["a-calculated/t1/associated/r1", "Calculated"], ["a/t1/size/~", "Original"], ["a-calculated/t1/associated/r2", "Calculated"],
+    ]);
+    expect(proof.premises[1]).toMatchObject({ subject: { id: "t1" }, object: { value: "12", datatype: "integer" } });
+    const below = (id: string) => data(ask("explain", { id }, stepwise)).proof.fingerprint;
+    expect(proof.fingerprint).toBe(digest([
+      "procyon-proof 1", "reasoner 1.0", "mapping 1.0", "rule rule_own", "conclusion r1 near r2",
+      `premise a-calculated@1 t1 associated r1 ${below("a-calculated/t1/associated/r1")}`,
+      'premise a@1 t1 size ["12","integer",""]',
+      `premise a-calculated@1 t1 associated r2 ${below("a-calculated/t1/associated/r2")}`,
+    ].join("\n")));
+    // A rule can say something directly. Then there is nothing else to show.
+    expect(data(ask("explain", { id: "a-calculated/r2/near/r1" }, stepwise)).proof).toMatchObject({ premises: [], rule: { id: "rule_own" } });
   });
 
   test("an original fact, a hidden one and an invented one all have nothing to explain", () => {
@@ -124,8 +212,28 @@ describe("definitions", () => {
     expect(ask("definitions", { id: "t1" }).reason).toBe("not-found");
   });
 
+  test("come with the notes about them", () => {
+    const noted = new Engine(open(twoAudiences(drafts => { drafts[0].notes = [["Target", "missing", "Nobody has described this class."]]; }), STANDARD), "secret");
+    expect(data(ask("definitions", { id: "Target" }, noted)).notes).toEqual([{ graph: "terms", reason: "missing", text: "Nobody has described this class." }]);
+    expect(data(ask("definitions", { id: "Receptor" }, noted)).notes).toEqual([]);
+  });
+
+  test("that are too many to list don't keep anyone from the records", () => {
+    const many = new Engine(open(twoAudiences(drafts => {
+      for (let i = 0; i < 2000; i++) drafts[0].items!["Class" + i] = { label: "Class " + i, category: "class" };
+    }), STANDARD), "secret");
+    expect(ask("schema", {}, many).reason).toBe("budget");
+    // An ontology can hold as many rules as it likes. They are listed page by page.
+    const ruled = new Engine(open(twoAudiences(drafts => {
+      for (let i = 0; i < 2000; i++) drafts[0].items!["rule" + i] = { label: "Rule " + i, category: "rule" };
+    }), STANDARD), "secret");
+    expect(data(ask("schema", {}, ruled)).classes).toHaveLength(3);
+    expect(ask("search", { text: "", category: "rule" }, ruled)).toMatchObject({ total: 2001, returned: 25, complete: false });
+    expect(data(ask("catalog", {}, many)).types.map(({ item, count }) => [item.id, count])).toEqual([["Receptor", 3], ["Record", 5], ["Target", 2]]);
+  });
+
   test("the schema counts only visible records and links", () => {
-    const { classes, relationships, rules } = data(ask("schema", {}));
+    const { classes, relationships } = data(ask("schema", {}));
     expect(classes.map(({ item, broader, records }) => [item.id, broader, records])).toEqual([
       ["Receptor", ["Record"], 4], ["Record", [], 6], ["Target", ["Record"], 2],
     ]);
@@ -133,7 +241,7 @@ describe("definitions", () => {
       .toMatchObject({ from: ["Target"], to: ["Receptor"], broader: ["associated"], links: 6, literal: false });
     expect(relationships.find(term => term.item.id === "status")?.literal).toBe(true);
     expect(relationships.some(term => term.item.id.startsWith("rdf"))).toBe(false);
-    expect(names(rules)).toEqual(["Broader relationship"]);
+    expect(names(data(ask("search", { text: "", category: "rule" })).items)).toEqual(["Broader relationship"]);
     expect(data(ask("schema", {}, narrow)).classes[0].records).toBe(3);
   });
 });
@@ -158,18 +266,67 @@ describe("paths", () => {
     expect(data(path("x", "y", 4, new Engine(open(reply, ["terms", "a"]), "s"))).paths).toEqual([]);
   });
 
+  type Pair = [string, string];
+  /** Records with nothing but links, from the pairs of names they join. */
+  const linked = (pairs: Pair[]) => open(build([
+    { id: "terms", role: "ontology", items: { link: { label: "Link", category: "relationship" } } },
+    { id: "a", role: "records", requires: ["terms"], items: Object.fromEntries(pairs.flat().map(id => [id, { label: id }])), facts: pairs.map(([a, b]) => [a, "link", b]) },
+  ]), ["terms", "a"]);
+  const several = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => prefix + i);
+  /** Every record of one layer linked to every record of the next. */
+  const joined = (layers: string[][]) => layers.slice(1).flatMap((layer, i) => layers[i].flatMap(a => layer.map((b): Pair => [a, b])));
+
   test("say when there are more equally short ones than are shown", () => {
-    const middles = Array.from({ length: LIMITS.paths + 1 }, (_, i) => "m" + i);
-    const items = Object.fromEntries(["x", "y", ...middles].map(id => [id, { label: id }]));
-    const ladder = build([
-      { id: "terms", role: "ontology", items: { link: { label: "Link", category: "relationship" } } },
-      { id: "a", role: "records", requires: ["terms"], items,
-        facts: middles.flatMap((m): Draft["facts"] & {} => [["x", "link", m], [m, "link", "y"]]) },
-    ]);
-    const reply = path("x", "y", 4, new Engine(open(ladder, ["terms", "a"]), "s"));
+    const middles = several("m", LIMITS.paths + 1);
+    const reply = path("x", "y", 4, new Engine(linked(middles.flatMap((m): Pair[] => [["x", m], [m, "y"]])), "s"));
     expect(data(reply).paths).toHaveLength(LIMITS.paths);
     expect(reply).toMatchObject({ truncated: true, complete: false });
     expect(reply.total).toBeUndefined();
+  });
+
+  test("come in the order of their names from the first record on, wherever the search met", () => {
+    const pairs = joined([["x"], ["a1", "a2"], ["b1", "b2"], ["c1", "c2"], ["y"]]);
+    // Links that lead nowhere make the search grow from the other end.
+    for (const busy of ["x", "y", "a1", "c2"]) {
+      const crowd = new Engine(linked([...pairs, ...several("n", 50).map((n): Pair => [busy, n])]), "s");
+      const between = (from: string, to: string) => data(path(from, to, 4, crowd)).paths.map(steps => {
+        let at = from;
+        return steps.map(({ id }) => {
+          const [, subject, , object] = id.split("/");
+          return at = subject === at ? object : subject;
+        }).join(" ");
+      });
+      expect(between("x", "y")).toEqual(["a1 b1 c1 y", "a1 b1 c2 y", "a1 b2 c1 y", "a1 b2 c2 y", "a2 b1 c1 y"]);
+      expect(between("y", "x")).toEqual(["c1 b1 a1 x", "c1 b1 a2 x", "c1 b2 a1 x", "c1 b2 a2 x", "c2 b1 a1 x"]);
+    }
+  });
+
+  test("reach 20 links and no further, whichever way each link was recorded", () => {
+    const chain = new Engine(linked(several("s", 21).map((_, i): Pair => i % 3 ? [`s${i}`, `s${i + 1}`] : [`s${i + 1}`, `s${i}`])), "s");
+    const [steps] = data(path("s0", "s20", 20, chain)).paths;
+    expect(steps).toHaveLength(20);
+    expect(steps.flatMap(({ id }, i) => id.split("/").includes("s7") ? [i] : [])).toEqual([6, 7]);
+    expect(data(path("s0", "s20", 19, chain)).paths).toEqual([]);
+    expect(data(path("s0", "s21", 20, chain)).paths).toEqual([]);
+    expect(path("s0", "s21", 21, chain).reason).toBe("invalid");
+  });
+
+  test("give the first few of more than a billion billion, without walking through the rest", () => {
+    const layers = [["x"], ...several("l", 19).map(layer => several(layer + "n", 10)), ["y"]];
+    const dense = new Engine(linked(joined(layers)), "s");
+    const reply = path("x", "y", 20, dense);
+    expect(reply).toMatchObject({ returned: LIMITS.paths, truncated: true });
+    for (const steps of data(reply).paths) {
+      expect(steps.map(fact => fact.subject.id)).toEqual(["x", ...steps.slice(0, -1).map(fact => (fact.object as { id: string }).id)]);
+      expect(steps.at(-1)!.object).toMatchObject({ id: "y" });
+    }
+  });
+
+  test("come from the quiet side when the other one starts at a hub, and stop at the limit of work", () => {
+    const scope = linked([["x", "hub"], ...several("n", 3000).map((n): Pair => ["hub", n]), ["x", "a"], ["a", "b"], ["b", "c"], ["c", "y"], ["y", "d"], ["y", "e"]]);
+    const search = (steps: number) => shortestPaths(scope, scope.find("x")!, scope.find("y")!, 20, undefined, new Budget(steps, new Run()));
+    expect(search(100)).toHaveLength(1);
+    expect(() => search(10)).toThrow("budget");
   });
 });
 
@@ -253,7 +410,7 @@ test("malformed, oversized and unknown requests are refused, never repaired", ()
     ...[{ limit: 501 }, { limit: 0 }, { limit: 1.5 }, { limit: "25" }, { graphs: ["b"] }, { id: "https://example.org/" },
       { direction: "both" }, { kind: "Guessed" }].map(extra => ({ ...good, input: { ...recorded, ...extra } })),
     { v: 1, op: "search", input: { text: "x".repeat(97) } }, { v: 1, op: "search", input: { text: "line\nbreak" } },
-    { v: 1, op: "path", input: { from: "t1", to: "r1", hops: 5 } },
+    { v: 1, op: "path", input: { from: "t1", to: "r1", hops: LIMITS.hops + 1 } },
     { v: 1, op: "pattern", input: { type: "Target", where: nest(3) } },
     { v: 1, op: "pattern", input: { type: "Target", where: Array(9).fill(nest(0)[0]) } },
     { v: 1, op: "pattern", input: { type: "Target", where: [{ predicate: "status", test: "is" }] } },
@@ -267,6 +424,94 @@ test("a deadline or a reader who left ends the work, and only a deadline counts 
   const search = { v: 1, op: "search", input: { text: "" } };
   expect(engine.answer(search, new Run(performance.now() - 1))).toMatchObject({ reason: "timeout", truncated: true, complete: false });
   expect(engine.answer(search, new Run(Infinity, () => true))).toMatchObject({ reason: "cancelled", complete: false });
+});
+
+describe("a laboratory and an ontology of cells, each a source of its own", () => {
+  const ALL = ["cells", "joint", "lab", "terms"];
+  const both = new Engine(open(severalSources(), ALL), "secret");
+
+  test("name the right source and version for each reason", () => {
+    const { graphs } = ask("catalog", {}, both);
+    const from = (id: string) => graphs.filter(graph => graph.id === id).map(({ origin, version }) => `${origin}@${version}`)[0];
+    const reasons = (id: string) => data(ask("explain", { id }, both)).proof.premises.map(fact => [`${fact.subject.id} ${fact.predicate.id}`, from(fact.graph), fact.kind]);
+    expect(reasons("joint/m1/owl_sameAs/p1")).toEqual([
+      ["m1 gene", "Origin of lab@7", "Original"], ["p1 gene", "Origin of cells@2.0", "Original"],
+    ]);
+    expect(reasons("joint/c1/expresses/m1")).toEqual([
+      ["m1 owl_sameAs", "Origin of joint@2.0+7+1", "Calculated"], ["c1 expresses", "Origin of cells@2.0", "Original"],
+    ]);
+  });
+
+  test("share one record with the facts of both, and each fact keeps its source", () => {
+    const { item, types, attributes } = data(ask("describe", { id: "both" }, both));
+    expect(item).toMatchObject({ label: "B cell", code: "B-1", graph: "cells" });
+    expect(types.map(({ graph }) => graph)).toEqual(["cells", "lab"]);
+    expect(attributes.map(({ graph }) => graph)).toEqual(["lab"]);
+    expect(names(data(ask("search", { text: "lymphocyte" }, both)).items)).toEqual(["B cell"]);
+    const found = (predicate: string, direction: "in" | "out") => data(ask("expand", { id: "both", predicate, direction }, both)).edges.map(({ graph }) => graph);
+    expect([found("expresses", "out"), found("holds", "in")]).toEqual([["cells"], ["lab"]]);
+  });
+
+  test("don't claim a record that one of them only links to", () => {
+    const of = (origin: string) => data(ask("search", { text: "", origin, category: "entity" }, both)).items.map(({ id }) => id);
+    expect([of("Origin of lab"), of("Origin of cells")]).toEqual([["both", "m1", "s1"], ["both", "p1", "c1"]]);
+    expect(data(ask("catalog", {}, both)).entries.filter(({ graph }) => graph.role === "records").map(({ graph, contents }) => [graph.id, contents.map(({ item, count }) => [item.id, count])])).toEqual([
+      ["cells", [["Cell", 2], ["Molecule", 1]]], ["lab", [["Cell", 1], ["Marker", 1], ["Sample", 1]]],
+    ]);
+    // Alone, the laboratory is all that names it.
+    const lab = new Engine(open(severalSources(), ["lab", "terms"]), "secret");
+    expect(data(ask("describe", { id: "c1" }, lab)).item).toMatchObject({ label: "T cell", graph: "lab" });
+  });
+
+  test("take the name of a record from whoever says something about it", () => {
+    const renamed = new Engine(open(severalSources(drafts => {
+      // The one that only links to it comes first by its identifier.
+      [drafts[1].id, drafts[2].id] = ["z-cells", "a-lab"];
+      drafts[2].items!.c1.label = "The T cell in question";
+      drafts[3].requires = ["a-lab", "z-cells", "terms"];
+    }), ["a-lab", "z-cells", "joint", "terms"]), "secret");
+    expect(data(ask("search", { text: "in question" }, renamed)).items).toMatchObject([{ id: "c1", label: "T cell", graph: "z-cells" }]);
+  });
+
+  test("can be compared when only one of them has a new version", () => {
+    const change = (drafts: Draft[]) => {
+      drafts[2].facts!.push(["both", "holds", "s1"]);
+      drafts[2].entry = { ...drafts[2].entry, version: "8" };
+      drafts[3].facts!.pop();
+      drafts[3].proofs!.pop();
+      drafts[3].entry = { ...drafts[3].entry, version: "2.0+8+1" };
+    };
+    const next = publish(severalSources(), severalSources(change));
+    const compared = (fixture: Fixture, granted: string[]) => {
+      const reply = data(ask("changes", {}, new Engine(open(fixture, granted), "s", history(fixture, granted))));
+      return [reply.before.map(({ id, version }) => `${id}@${version}`), reply.changes.map(({ change, fact }) => `${change} ${fact.id}`)];
+    };
+    expect(compared(next, ALL)).toEqual([["cells@2.0", "lab@7", "joint@2.0+7+1"], ["Added lab/both/holds/s1", "Removed joint/c1/expresses/m1"]]);
+    expect(compared(next, ["terms", "lab"])).toEqual([["lab@7"], ["Added lab/both/holds/s1"]]);
+    expect(compared(next, ["terms", "cells", "joint"])).toEqual([[], []]);
+    // Then the other one changes. What came before belongs together again.
+    const last = publish(next, severalSources(drafts => {
+      change(drafts);
+      drafts[1].facts!.push(["both", "expresses", "c1"]);
+      drafts[1].entry = { ...drafts[1].entry, version: "2.1" };
+      drafts[3].entry = { ...drafts[3].entry, version: "2.1+8+1" };
+    }));
+    expect(compared(last, ALL)).toEqual([["cells@2.0", "lab@8", "joint@2.0+8+1"], ["Added cells/both/expresses/c1"]]);
+  });
+
+  test("are refused with a proof that leads nowhere", () => {
+    const refuse = (change: (proofs: NonNullable<GraphFile["proofs"]>) => void) => {
+      const fixture = severalSources(), entry = fixture.manifest.graphs.find(({ id }) => id === "joint")!;
+      const file = structuredClone(fixture.files.get(entry.sha256)!);
+      change(file.proofs!);
+      fixture.files.set(entry.sha256, file);
+      expect(() => open(fixture, ALL)).toThrow(/^joint: has a proof with/);
+    };
+    // Six statements of one, seven of the other, and two conclusions.
+    refuse(proofs => { proofs[0][1] = [15]; });
+    refuse(proofs => { proofs[0][1] = [-1]; });
+    refuse(proofs => { proofs[1][1] = [13]; });
+  });
 });
 
 describe("comparing versions", () => {
