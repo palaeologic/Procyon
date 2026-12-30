@@ -1,6 +1,6 @@
 import { identifier } from "../contract/check.ts";
 import type { Reason, Status } from "../contract/explorer.ts";
-import type { Capability, Session, SignedOut } from "../contract/session.ts";
+import type { Capability, Session, SignedOut, View } from "../contract/session.ts";
 import { readable } from "../engine/readable.ts";
 import { isView } from "../engine/view.ts";
 import { digest } from "../engine/digest.ts";
@@ -9,7 +9,7 @@ import { body, cookies, empty, json, missing } from "./http.ts";
 import { whereabouts, type Report } from "./log.ts";
 import { Refused, type Plan, type Pool } from "./pool.ts";
 import type { Live, ReleaseSource } from "./releases.ts";
-import { token, type Sessions, type SignedIn } from "./sessions.ts";
+import type { Sessions, SignedIn } from "./sessions.ts";
 import type { SignIn } from "./signin.ts";
 import type { ViewStore } from "./views.ts";
 import type { Job } from "./worker.ts";
@@ -38,6 +38,9 @@ export interface Options {
 export const MOST_BYTES = 64 * 1024;
 /** Answers one person may wait for at the same time. */
 const AT_ONCE = 4;
+
+/** A view that starts from a record nobody has: this is no valid identifier. */
+const NOWHERE: View = { v: 1, seed: "?", steps: [], layout: "radial", table: false };
 
 /** An empty reply that says why, and nothing about what was asked for. */
 const failed = (reason: Reason) => json({
@@ -141,7 +144,7 @@ export function application(options: Options) {
     }
     if (path === "/views/open" && can("read") && identifier(input.id)) {
       // A view that doesn't exist takes the same way through as one that starts somewhere hidden.
-      const view = await views.open(owner, input.id) ?? { v: 1, seed: token(), steps: [], layout: "radial", table: false };
+      const view = await views.open(owner, input.id) ?? NOWHERE;
       const seen = await run({ kind: "view", view });
       return seen === "null" ? missing() : body(seen);
     }

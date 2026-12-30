@@ -18,26 +18,26 @@ const MOST = 100;
 
 /** Keeps views until the process ends. For the demo and for tests. */
 export class MemoryViews implements ViewStore {
-  private readonly rows: (StoredView & { owner: string })[] = [];
+  private readonly rows = new Map<string, StoredView & { owner: string }>();
 
   async save(owner: string, view: View, shared: boolean) {
     if ((await this.list(owner)).length >= MOST) return undefined;
     const id = token();
-    this.rows.unshift({ id, owner, view, shared, savedAt: new Date().toISOString() });
+    this.rows.set(id, { id, owner, view, shared, savedAt: new Date().toISOString() });
     return id;
   }
 
   async open(reader: string, id: string) {
-    return this.rows.find(row => row.id === id && (row.owner === reader || row.shared))?.view;
+    const row = this.rows.get(id);
+    return row && (row.owner === reader || row.shared) ? row.view : undefined;
   }
 
   async list(owner: string) {
-    return this.rows.filter(row => row.owner === owner);
+    return [...this.rows.values()].filter(row => row.owner === owner).reverse();
   }
 
   async remove(owner: string, id: string) {
-    const place = this.rows.findIndex(row => row.id === id && row.owner === owner);
-    if (place >= 0) this.rows.splice(place, 1);
+    if (this.rows.get(id)?.owner === owner) this.rows.delete(id);
   }
 }
 
