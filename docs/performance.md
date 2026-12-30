@@ -33,21 +33,21 @@ The engine alone, without a server and without remembered answers. The records a
 |---|---|---|
 | Count 125,000 records and average an attribute | 67 ms | 73 ms |
 | The same for each of 120 months | 105 ms | 115 ms |
-| The same by class of the linked records and year | 217 ms | 224 ms |
+| The same by class of the linked records and year | 225 ms | 239 ms |
 | The same for 85,928 linked records, sorted by average | 376 ms | 462 ms |
 | List the records behind one month | 46 ms | 50 ms |
 | Map 125,000 records, each with a place of its own | 48 ms | 69 ms |
 | Map 125,000 records at the places they link to | 88 ms | 104 ms |
 | Map the 500 records on a graph | 0.8 ms | 1 ms |
-| Find a path of up to 20 links | 1.3 ms | 2 ms |
+| Find a path of up to 20 links | 1.3 ms | 1.5 ms |
 
-The search for a path starts from both ends and goes along each link at most twice. It stops after ten million such steps, which is enough for every link in a graph of five million. These are the hardest cases we thought of:
+The search for a path starts from both ends, and stops after going along ten million links. These are the hardest cases we thought of. The second one takes six million:
 
 | Path of up to 20 links | Half within | 95% within |
 |---|---|---|
-| None, between two unconnected halves of 250,000 records and 500,000 links each | 98 ms | 115 ms |
-| Five of 300<sup>19</sup> equally short ones, through 19 layers of 300 records that are all joined | 43 ms | 47 ms |
-| One of 11 links, along ten records with 50,000 neighbours each | 30 ms | 34 ms |
+| None, between two unconnected halves of 250,000 records and 500,000 links each | 87 ms | 102 ms |
+| Five of 300<sup>19</sup> equally short ones, through 19 layers of 300 records that are all joined | 98 ms | 106 ms |
+| One of 11 links, along ten records with 50,000 neighbours each | 33 ms | 36 ms |
 
 ```sh
 bun bench/engine.ts

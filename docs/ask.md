@@ -20,7 +20,7 @@ Open **Ask**. Choose a class and add conditions from the menus, or write the que
 | Average dilution per isotype | Compares an attribute |
 | Where are the samples? | Shows them on the map |
 
-Procyon understands the names in **Definitions** and a small set of phrases, in your browser and without a language model. It never guesses. If your words fit several things, it asks which one you mean.
+Procyon understands the names in **Definitions**, one or several of them, and a small set of phrases. It does so in your browser and without a language model. It never guesses. If your words fit several things, it asks which one you mean.
 
 ## Count and compare
 
@@ -30,7 +30,7 @@ Choose **Count and compare** above an answer. You can count the records, or take
 
 How the numbers are made:
 
-- **A record can belong to several groups.** A sample taken at two sites counts at both. Then the groups add up to more than the whole, and the page says how many records that concerns.
+- **A record can belong to several groups.** A sample taken at two sites counts at both, and a record with two classes counts in both. Then the groups add up to more than the whole, and the page says how many records that concerns.
 - **No value is not zero.** Records without a value are counted in a column of their own.
 - **Words among numbers** are left out of sums and averages, and counted. A dilution of "neat" is one.
 - **Decimal numbers are added exactly**, so 0.1 and 0.2 make 0.3. An average is rounded to 12 digits.
@@ -44,7 +44,7 @@ How the numbers are made:
 
 **Find a path**, above the graph, looks for the shortest chain of links between two records. It follows links in both directions. A shared class doesn't count as a connection.
 
-It looks up to 6 links away first. If there is nothing, you can look further, up to 20 links. When several paths are equally short, it says so and shows the first. A path tells you how records are linked. It is not a new fact.
+It looks up to 6 links away first. If there is nothing, you can look further, up to 20 links. When several paths are equally short, it says so and shows the first by the names of its records. A path tells you how records are linked. It is not a new fact.
 
 A long path is drawn in rows. **Details** and **Table** tell it record by record. An arrow up marks a link that was recorded the other way round.
 
@@ -82,6 +82,8 @@ A mark with a number stands for several records. Select it to list them. A mark 
 
 When an answer would take too long or grow too large, Procyon stops and says so. It never shows a part as if it were the whole. [Performance](performance.md) has the times we measured.
 
+**Live databases** can answer questions and find paths. They can't count in groups or show a map yet. A released snapshot of the same data can do both.
+
 ## For programs
 
-**Show the request** gives the exact request behind a question. [contract/explorer.ts](../contract/explorer.ts) describes all of them: `pattern` for questions, `totals`, `path` and `places`.
+**Show the request** gives the exact request behind a question. [contract/explorer.ts](../contract/explorer.ts) describes all of them: `pattern` for questions, `totals`, `path` and `places`. If you know SPARQL or GraphQL, you can [ask in those](query.md) too.
