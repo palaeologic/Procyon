@@ -117,6 +117,12 @@ describe("what a reader may not see", () => {
     expect(reader.known(iris)).toEqual([iris[0], iris[3]]);
   });
 
+  test("takes with it what follows from it together with something visible", () => {
+    const everything = "SELECT * { GRAPH ?g { ?s ?p ?o } } ORDER BY ?g ?s ?p ?o";
+    const alone = severalSources(drafts => { drafts.splice(0, 4, drafts[0], drafts[2]); });
+    expect(rows(ask(open(severalSources(), ["terms", "lab", "joint"]), everything))).toEqual(rows(ask(open(alone, ["terms", "lab"]), everything)));
+  });
+
   test("changes nothing when it changes", () => {
     const changed = open(twoAudiences(drafts => {
       drafts[3].items!.extra = { label: "Another hidden one", type: "Receptor" };

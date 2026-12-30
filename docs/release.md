@@ -56,7 +56,7 @@ With `--to`, the same command also publishes the draft. You can run it every nig
 python -m release draft my-ontology.owl more-data.ttl --into draft-0231 --to releases
 ```
 
-Only what is different reaches your readers. A graph that says the same as the live one keeps its version and its time. A graph that says something else gets the version that its source states, or one made from it if that isn't new, such as `1.0-2`. If nothing is different, the live release stays as it is.
+Only what is different reaches your readers. A graph that says the same as the live one keeps its version and its time. A graph that says something else gets the version that its source states, or one made from it if that isn't new, such as `1.0-2`. If nothing is different, the live release stays as it is. Give your files the same names every time: each graph gets its `id` from the name of its file, and access rules need that.
 
 | In your files | In the draft |
 |---|---|
@@ -194,7 +194,7 @@ The last two belong to the graph of conclusions. All others belong to the graph 
 
 ### Shapes
 
-The `shapes` file is Turtle or N-Triples and uses SHACL Core. SPARQL and JavaScript shapes and `owl:imports` are refused, because they could reach the network. Each ontology is validated alone, and each record graph together with its ontology, before anything is concluded. So a shape that asks for a class fails when that class would only be calculated.
+The `shapes` file is Turtle or N-Triples and uses SHACL Core. SPARQL and JavaScript shapes and `owl:imports` are refused, because they could reach the network. Each ontology is validated alone, and each record graph together with its ontology, before anything is concluded. So a shape that asks for a class fails when that class would only be calculated, or when only another record graph states it.
 
 Only a missing value can be a warning, and its shape needs one `sh:message`. Any other result stops the release, whatever its severity.
 

@@ -551,6 +551,10 @@ class SeveralFilesTests(DraftCase):
         self.assertEqual({key: origin for key, (origin, _) in self.origins().items()}, {
             "Definitions-2": "Definitions", "Definitions-3": "Definitions 2",
             "w-rter-more": "Genes, and everything else that anyone could want to kno…"})
+        # One name that only starts like another is no reason for a number.
+        self.several(**{name: f":{name} a :Thing ." for name in ("lab_data", "lab", "LAB_2")})
+        self.assertEqual(sorted(origin for origin, _ in self.origins().values()),
+                         ["LAB_2", "lab", "lab_data"])
 
     def test_very_many_files_are_brought_together(self) -> None:
         _, records, report = self.several(**{

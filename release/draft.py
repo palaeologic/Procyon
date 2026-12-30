@@ -184,10 +184,7 @@ class Draft:
 
     def _new_id(self, name: str) -> str:
         name = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-")[:48] or "source"
-        # Their names are names of files too, and some disks don't tell capitals apart.
-        taken = {"definitions", "calculated", *(file.id.lower() for file in self._files)}
-        names = chain([name], (f"{name}-{n}" for n in count(2)))
-        return next(one for one in names if one.lower() not in taken)
+        return _unused(name, "-", ["definitions", "calculated", *(file.id for file in self._files)])
 
     def _is_new(self, number: int, subject: str, predicate: str, target: Term) -> bool:
         """Remember that this file says it. False if an earlier one said the same."""
@@ -757,8 +754,7 @@ class Draft:
         for number, file in enumerate(self._files):
             if file.records:
                 title, version = self._called(number)
-                same = sum(source.origin.startswith(title) for source in found)
-                found.append(Source(file.id, f"{title} {same + 1}" if same else title,
+                found.append(Source(file.id, _unused(title, " ", (one.origin for one in found)),
                                     version or "1", file.records))
         if len(found) > MOST_SOURCES:
             rest = found[MOST_SOURCES - 1:]
@@ -854,6 +850,13 @@ def draft(files: Iterable[Path], folder: Path, show: str | None = None,
         raise ReleaseError(f"{own_rules[1].name}: put all your rules into one file")
     result.arrange(show)
     return result.write(folder, policy or SEQUENCES, *own_rules), list(result.report())
+
+
+def _unused(name: str, between: str, taken: Iterable[str]) -> str:
+    """The name, with a number if there is one like it. Some disks don't tell capitals apart."""
+    known = {one.lower() for one in taken}
+    names = chain([name], (f"{name}{between}{n}" for n in count(2)))
+    return next(one for one in names if one.lower() not in known)
 
 
 def _plain(term: object, file: int) -> Term | None:
