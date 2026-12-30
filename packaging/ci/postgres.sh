@@ -68,6 +68,8 @@ SQL
 
 export PROCYON_TEST_DATABASE_URL="postgres://procyon:$password@localhost:$port/procyon_test"
 export PROCYON_TEST_DATABASE_CA_FILE="$work/ca.pem"
+# On a Mac, Django's driver finds PostgreSQL's library through pg_config.
+export PATH="$PATH:$PG_BIN"
 status=0
 "$@" || status=$?
 exit "$status"
