@@ -50,6 +50,14 @@ python -m release publish my-release/release.json
 
 It reads Turtle, TriG, N-Triples, N-Quads, RDF/XML and JSON-LD, and recognises what is really inside an `.owl` file. For OWL/XML, functional or Manchester syntax and OBO, it says how to convert them. The new folder holds the ontology, the records, shapes, a policy and the configuration, all to be read and changed. `bun run open` uses the same step.
 
+With `--to`, the same command also publishes the draft. You can run it every night, or every minute, each time with a new folder:
+
+```sh
+python -m release draft my-ontology.owl more-data.ttl --into draft-0231 --to releases
+```
+
+Only what is different reaches your readers. A graph that says the same as the live one keeps its version and its time. A graph that says something else gets the version that its source states, or one made from it if that isn't new, such as `1.0-2`. If nothing is different, the live release stays as it is.
+
 | In your files | In the draft |
 |---|---|
 | Classes with instances | Definitions, and the instances are the records |

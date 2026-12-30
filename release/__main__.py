@@ -37,7 +37,8 @@ def arguments() -> Namespace:
                      help="what becomes a record (default: instances, unless there are few)")
     new.add_argument("--policy", metavar="FILE", type=Path,
                      help="what must be left out (default: text that could be a sequence)")
-    new.add_argument("--to", metavar="DIR", type=Path, help="also publish it to this directory")
+    new.add_argument("--to", metavar="DIR", type=Path,
+                     help="also publish what has changed to this directory")
     for name, text in (("publish", "Build, validate and activate a release"),
                        ("check", "Do everything except activate, and print a summary")):
         build = command(name, text)
@@ -87,13 +88,15 @@ def write_draft(options: Namespace) -> None:
     (options.into / "open.json").write_text(json.dumps(about, ensure_ascii=False), encoding="utf-8")
     print("\n".join(lines), flush=True)
     if options.to:
-        report = publish(options.into / "release.json", Store(options.to))
+        report = publish(options.into / "release.json", Store(options.to), renew=True)
         records, calculated = (entry["counts"] for entry in report.manifest["graphs"][1:])
         print(f"Ready: {records['items']:,} records with {records['facts']:,} links and classes, "
               f"{records['values']:,} attributes and {calculated['facts']:,} calculated facts.")
         if count := report.left_out["definitions"]:
             print(f"Procyon doesn't use {count:,} further statements about classes and links.")
             print_unused(report, "definitions")
+        if report.is_live_already:
+            print("Nothing changed, so the live release stays as it is.")
 
 
 def summarise(report: Report) -> None:
