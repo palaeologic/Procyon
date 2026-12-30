@@ -118,7 +118,7 @@ Release adds the standard terms to every ontology graph, with fixed labels and d
 
 ### Content that must never appear
 
-The `policy` file lists predicate IRIs and text patterns that Procyon refuses to load. Release checks them against every statement, IRIs included, and Explorer checks them again before showing anything. A prohibited predicate may not be described in an ontology either. Release reads the patterns as Python regular expressions and Explorer as JavaScript ones, so use only syntax that means the same in both. Use the patterns for content that could hide inside a name, not only in a field of its own. This is a second line of defence. The publisher must remove such content before it reaches Procyon.
+The `policy` file lists predicate IRIs and text patterns that Procyon refuses to load. Release checks them against every statement, IRIs included, and Explorer checks them again before showing anything. A prohibited predicate may not be described in an ontology either. Release reads the patterns as Python regular expressions and Explorer as JavaScript ones, so use only syntax that means the same in both. Use the patterns for content that could hide inside a name, not only in a field of its own. The demo's policy, for example, refuses any run of eight or more capital letters that could be an amino-acid sequence. This is a second line of defence. The publisher must remove such content before it reaches Procyon.
 
 ### Review notes
 

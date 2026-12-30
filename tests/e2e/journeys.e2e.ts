@@ -238,6 +238,7 @@ test("saved views can be reopened and deleted", async ({ page, as }) => {
   await row.getByRole("button", { name: "Target 014", exact: true }).click();
   await expect(status(page)).toHaveText("26 records, 25 links");
   await section(page, "Saved views").click();
+  await expect(row).toBeVisible();
   const before = await page.getByRole("row").count();
   await page.getByRole("button", { name: "Delete the view of Target 014" }).first().click();
   await expect(page.getByRole("row")).toHaveCount(before > 2 ? before - 1 : 0);

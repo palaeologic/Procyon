@@ -27,6 +27,8 @@ Everything that these commands create is in folders that Git ignores: `node_modu
 
 ## Commands
 
+The `python` commands need the environment from above: `. .venv/bin/activate`.
+
 | Command | What it does |
 |---|---|
 | `bun run demo:data` | Publishes both releases of the synthetic demo |
@@ -35,7 +37,7 @@ Everything that these commands create is in folders that Git ignores: `node_modu
 | `bun run check` | Checks the types |
 | `bun run lint` | Checks the code style |
 | `bun run test` | Runs the unit and integration tests. Run `demo:data` first |
-| `bun run test:e2e` | Runs the browser tests with the installed Google Chrome |
+| `bun run test:e2e` | Runs the browser tests with the installed Google Chrome. Run `build` and `demo:data` first |
 | `python -m unittest discover -s release/tests -t .` | Tests the release step |
 | `python packaging/test_prepare.py` | Tests the container recipe |
 | `bun run notices` | Writes `THIRD_PARTY_NOTICES.md` |

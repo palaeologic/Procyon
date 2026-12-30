@@ -27,13 +27,12 @@ You need Bun 1.5.0, Python 3.10 or newer, `curl`, and Docker with BuildKit.
 bun install --frozen-lockfile
 bun run build
 bun run notices --check
-python -m release publish demo/release-1.json --to .local/releases
-python -m release publish demo/release-2.json --to .local/releases
+bun run demo:data
 python packaging/prepare.py
 docker compose up --build
 ```
 
-[CONTRIBUTING.md](../CONTRIBUTING.md) explains how to set up Python for `python -m release`. Don't give an image to anyone while `bun run notices --check` fails.
+[CONTRIBUTING.md](../CONTRIBUTING.md#set-up) explains how to set up Python. Don't give an image to anyone while `bun run notices --check` fails.
 
 `prepare.py` downloads the files pinned in [runtime.json](runtime.json), compares each with its SHA-256, checks that every library they ask for is there, and collects the content of the image in `.local/oci`. It keeps the downloads in `.local/downloads`. It builds and runs nothing itself. To make an image for another architecture, pass `--arch arm64` or `--arch amd64` and build for the same platform. The build stops if the two don't match.
 

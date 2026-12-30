@@ -8,6 +8,6 @@
       "https://example.org/procyon/demo/terms#receptorSequence",
       "https://example.org/procyon/demo/terms#orfSequence"
     ],
-    "patterns": ["[ACDEFGHIKLMNPQRSTVWY]{12,}"]
+    "patterns": ["[ACDEFGHIKLMNPQRSTVWY]{8,}"]
   }
 }
