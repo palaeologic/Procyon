@@ -14,7 +14,8 @@ async function read(databases: Database[], change: (mapping: Mapping) => void = 
   const { mapping } = guess([...structures].map(([id, structure]) => ({ id, structure })));
   change(mapping);
   let text = "";
-  const summary = await importSql(databases, bind(mapping, structures), new Export(mapping.base, lines => { text += lines; }));
+  const to = new Export(mapping.base, lines => { text += lines; });
+  const summary = await importSql(databases, bind(mapping, structures), () => to);
   return { summary, text, lines: text.trim().split("\n").map(line => line.replace(/<[^>]*[#/]([^>#/]+)>/g, "$1").replace(/ \.$/, "")) };
 }
 

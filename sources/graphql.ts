@@ -28,11 +28,12 @@ export async function importGraphql(address: URL, to: Export, { headers = {}, on
 }
 
 /** `lab=https://lab.example.org/graphql` gives the API a name. Without one, it is called after its host. */
-export function parseApi(text: string): { address: URL; title: string; base: string } {
+export function parseApi(text: string): { address: URL; name: string; title: string; base: string } {
   const [, given, rest] = /^(?:([\w-]+)=)?(.*)$/s.exec(text)!;
   const address = URL.parse(rest);
   if (!address) throw new Unusable("The address of the API can't be read");
-  return { address, title: given ? words(given) : `API at ${address.hostname}`, base: `https://example.org/${given ?? address.hostname}/` };
+  const name = given ?? address.hostname;
+  return { address, name, title: given ? words(given) : `API at ${name}`, base: `https://example.org/${name}/` };
 }
 
 /** What tells the API who asks. Everyone who uses this computer could read it on the command line, so it comes from a file or a variable. */

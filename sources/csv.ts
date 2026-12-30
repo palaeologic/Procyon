@@ -18,13 +18,15 @@ const TITLES = /^(name|title|label|symbol|full ?name|display ?name)$/i;
 /** Several values in one cell, as people write them. */
 const SEVERAL = /\s*[;|]\s*/;
 
-export async function importCsv(files: string[], to: Export): Promise<Tables> {
+/** `exportOf` is asked once for each file. All it gives have the same base, so that a link can lead from one file to another. */
+export async function importCsv(files: string[], exportOf: (file: string) => Export): Promise<Tables> {
   const tables = await Promise.all(files.map(async file => table(basename(file), new TextDecoder("utf-8").decode(await Bun.file(file).arrayBuffer()))));
+  const exports = new Map(tables.map((one, i) => [one, exportOf(files[i])]));
   const summary: Tables = { classes: tables.length, records: 0, links: 0, leftOut: new Map() };
   const leave = (reason: string) => { summary.leftOut.set(reason, (summary.leftOut.get(reason) ?? 0) + 1); };
-  const classes = new Map(tables.map(one => [one, to.class(one.name, { label: words(one.name) })]));
+  const classes = new Map(tables.map(one => [one, exports.get(one)!.class(one.name, { label: words(one.name) })]));
   for (const one of tables) {
-    const { columns, rows, key, title } = one;
+    const { columns, rows, key, title } = one, to = exports.get(one)!;
     const type = classes.get(one)!;
     const links = new Map(columns.flatMap((_, column) => linkOf(one, column, tables) ?? []).map(link => [link.column, link]));
     const properties = columns.map((column, i) => {

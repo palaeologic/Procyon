@@ -44,7 +44,7 @@ async function released(addresses: string[], mapping: Mapping): Promise<Engine> 
   const folder = mkdtempSync(join(tmpdir(), "procyon-live-"));
   try {
     writeFileSync(join(folder, "mapping.json"), JSON.stringify(mapping));
-    const file = await gather([...addresses, "--mapping", join(folder, "mapping.json")], join(folder, "data.nt"));
+    const file = await gather([...addresses, "--mapping", join(folder, "mapping.json")], join(folder, "data"), { apart: true });
     const python = existsSync(".venv/bin/python") ? ".venv/bin/python" : "python3";
     const { exitCode, stderr } = Bun.spawnSync([python, "-m", "release", "draft", ...file, "--into", join(folder, "sources"), "--to", join(folder, "releases")]);
     if (exitCode) throw new Error(stderr.toString());

@@ -1,18 +1,19 @@
 /**
- * Every way in that isn't RDF already. Databases, saved tables and GraphQL APIs become one N-Triples
- * file, which the release step reads like any other.
+ * Every way in that isn't RDF already. Databases, saved tables and GraphQL APIs become N-Triples,
+ * which the release step reads like any other file.
  *
  *   bun run import ADDRESS… --to FILE.nt [--mapping FILE] [--write-mapping FILE]
  *                                        [--headers FILE] [--only NAME,…] [--also NAME,…]
  *   bun run import ADDRESS… --write-mapping FILE
  */
-import { renameSync, rmSync } from "node:fs";
-import { basename, extname } from "node:path";
+import { mkdirSync, renameSync, rmSync } from "node:fs";
+import { basename, extname, join } from "node:path";
 import { whereabouts } from "../server/log.ts";
 import { Unusable } from "../server/releases.ts";
 import { importCsv, UnreadableTable, type Tables } from "./csv.ts";
 import { Export } from "./export.ts";
 import { importGraphql, parseApi, readHeaders } from "./graphql.ts";
+import { words } from "./sql/guess.ts";
 import { openDatabases } from "./sql/index.ts";
 import { importSql } from "./sql/import.ts";
 import { bind } from "./sql/mapping.ts";
@@ -23,10 +24,11 @@ const TABLE = /\.(csv|tsv)$/i;
 
 /**
  * Writes what the databases, tables and the API among some arguments hold into the file `into`.
- * Returns the arguments with that file in place of them. RDF files and options of others stay as
- * they are. `say` gets the numbers of what was read and left out.
+ * With `apart` that is a folder, where each of them gets a file of its own and stays a source of
+ * its own. Returns the arguments with what was written in place of them. RDF files and options of
+ * others stay as they are. `say` gets the numbers of what was read and left out.
  */
-export async function gather(args: string[], into: string, say: Say = console.log): Promise<string[]> {
+export async function gather(args: string[], into: string, { apart = false, say = console.log }: { apart?: boolean; say?: Say } = {}): Promise<string[]> {
   const { databases, apis, tables, mapping, writeMapping, headers, only, also, rest } = sort(args);
   if (apis.length > 1) throw new Unusable("Read one API at a time, so that what one needs to know about you never reaches the other");
   if (!apis.length && (headers ?? only ?? also)) throw new Unusable("--headers, --only and --also need the address of an API");
@@ -38,32 +40,51 @@ export async function gather(args: string[], into: string, say: Say = console.lo
   const opened = databases.length ? await openDatabases(databases, { mapping, writeMapping }) : undefined;
   // Written under another name first, because the writer would leave the end of a longer file where it was.
   const unfinished = into + ".part";
-  rmSync(unfinished, { force: true });
-  const sink = Bun.file(unfinished).writer();
+  rmSync(unfinished, { recursive: true, force: true });
+  const base = opened?.mapping.base ?? "https://example.org/tables/";
+  // The time of reading by this computer's clock, so that a later copy can replace this one. Swedish dates look like 2026-12-30 21:50.
+  const version = new Date().toLocaleString("sv-SE").slice(0, 16).replace(" ", ".").replace(":", "");
+  const sinks = new Map<string, Bun.FileSink>();
+  const writer = (file: string) => {
+    const sink = Bun.file(join(unfinished, file)).writer();
+    sinks.set(file, sink);
+    return (lines: string) => { sink.write(lines); };
+  };
+  const together = apart ? undefined : writer("");
+  const source = (name: string, title: string, address = base) => {
+    if (together) return new Export(address, together);
+    // Two sources can have the same name, so each file is in a folder of its own.
+    const folder = String(sinks.size);
+    mkdirSync(join(unfinished, folder), { recursive: true });
+    const to = new Export(address, writer(join(folder, name + ".nt")));
+    to.about(title, version);
+    return to;
+  };
+  const nameOf = (file: string) => basename(file, extname(file));
   try {
-    const [first, ...others] = [...opened ? [opened.mapping.title] : [], ...api ? [api.title] : [], ...tables.map(file => basename(file, extname(file)))];
-    const title = others.length < 2 ? [first, ...others].join(" and ") : `${first} and ${others.length} more`;
-    const write = (lines: string) => { sink.write(lines); };
-    const to = new Export(opened?.mapping.base ?? "https://example.org/tables/", write);
-    // The time of reading by this computer's clock, so that a later copy can replace this one. Swedish dates look like 2026-12-30 21:50.
-    to.about(title, new Date().toLocaleString("sv-SE").slice(0, 16).replace(" ", ".").replace(":", ""));
+    if (together) {
+      const [first, ...others] = [...opened ? [opened.mapping.title] : [], ...api ? [api.title] : [], ...tables.map(nameOf)];
+      new Export(base, together).about(others.length < 2 ? [first, ...others].join(" and ") : `${first} and ${others.length} more`, version);
+    }
     if (opened) {
-      const { leftOut, ...counts } = await importSql(opened.databases, bind(opened.mapping, opened.structures), to);
+      const { databases, mapping, structures } = opened;
+      const exports = new Map(databases.map(({ id }) => [id, source(id, databases.length > 1 ? words(id) : mapping.title)]));
+      const { leftOut, ...counts } = await importSql(databases, bind(mapping, structures), id => exports.get(id)!);
       report({ ...counts, leftOut: new Map([...opened.leftOut, ...leftOut]) }, say);
     }
-    if (tables.length) report(await importCsv(tables, to), say);
+    if (tables.length) report(await importCsv(tables, file => source(nameOf(file), nameOf(file))), say);
     // Its classes may have the same names as the others, so it has addresses of its own.
-    if (api) report(await importGraphql(api.address, new Export(api.base, write), asked), say);
-    await sink.end();
+    if (api) report(await importGraphql(api.address, source(api.name, api.title, api.base), asked), say);
+    await Promise.all([...sinks.values()].map(sink => sink.end()));
     renameSync(unfinished, into);
   } catch (error) {
-    await sink.end();
-    rmSync(unfinished, { force: true });
+    await Promise.all([...sinks.values()].map(sink => sink.end()));
+    rmSync(unfinished, { recursive: true, force: true });
     throw error;
   } finally {
     await Promise.all(opened?.databases.map(one => one.close()) ?? []);
   }
-  return [into, ...rest];
+  return [...[...sinks.keys()].map(file => join(into, file)), ...rest];
 }
 
 /** What each argument is. `rest` has everything that isn't for an import. */
