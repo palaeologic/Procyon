@@ -4,8 +4,8 @@
 #   sh examples/django-lab/test.sh
 #   sh packaging/ci/postgres.sh sh examples/django-lab/test.sh
 #
-# Needs the environment in examples/django-lab/.venv, which README.md there sets up, and Bun for
-# the last part.
+# Needs the environment in examples/django-lab/.venv, which README.md there sets up. What also
+# needs Bun or the environment of Procyon itself is skipped without them.
 set -eu
 cd "$(dirname "$0")"
 if [ -n "${PROCYON_TEST_DATABASE_URL:-}" ]; then

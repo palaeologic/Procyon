@@ -93,6 +93,20 @@ python manage.py procyon_export lab --base https://lab.example.org/ --output lab
 
 Without `--base`, the addresses start with `https://example.org/` and the name of your project. That is fine for a look.
 
+## Let Procyon draw conclusions
+
+Procyon can work out what follows from your records, and say why. Write rules for that into a text file, and open it together with the export:
+
+```sh
+bun run open lab.nt lab.rules
+```
+
+In the example, a sample of Th1 cells is also a sample of T cells, because of [this rule](../examples/django-lab/lab.rules). [Your own rules](reasoning.md#your-own-rules) explains how to write them. In a file for a Django project:
+
+- `PREFIX` says where the names come from: your `--base`, followed by `terms#`, such as `PREFIX : <https://lab.example.org/terms#>`.
+- `:Sample` is the model `Sample`, and `:Sample_cell_type` its field `cell_type`. If another app has a model of the same name, they are called `:lab_Sample` and `:lab_Sample_cell_type`.
+- A field that a model inherits from another one with a table goes by the name of that other model.
+
 ## Size and speed
 
 The export reads one record after another and doesn't keep them, so memory stays the same however many there are. The number of queries depends on your models and never on the number of records. If `str()` follows foreign keys, the export joins those tables. A name that needs a query of its own, for example because it counts something, isn't used.
@@ -121,5 +135,6 @@ python -m release publish lab-release/release.json
 | Many records are called "Sample 1", "Sample 2" | The command says why. Often `str()` uses a model that you haven't exported. Name that model too |
 | Procyon shows your models instead of your records | That happens when there are many more models than records. Add `--show instances` to `bun run open` |
 | Links are missing | The other model isn't exported, or the record at the other end is missing or hidden. The command lists both |
+| `lab.rules line 6: a relationship that the ontology doesn't declare` | The rule uses a field that isn't in the export. Check its spelling, and the address after `PREFIX` |
 
 If you can't run commands in the project, but it has a GraphQL API, Procyon can [read that instead](graphql-import.md). It gets less that way.

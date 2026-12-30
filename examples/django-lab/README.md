@@ -80,7 +80,24 @@ Open the link that it prints. Then:
 
 When the data changes, export and open it again. [docs/django.md](../../docs/django.md) explains how to do this with a project of your own.
 
-## 5. Read the API instead
+## 5. Let Procyon draw conclusions
+
+The sample `S-0401` holds Th1 cells. These are a type of helper T cell, and those are a type of T cell, so it is a sample of T cells too. No row in the database says that. [lab.rules](lab.rules) lets Procyon work it out:
+
+```
+IF   { ?sample :Sample_cell_type ?type . ?type :CellType_parent ?broader }
+THEN { ?sample :Sample_cell_type ?broader }
+```
+
+Press Ctrl+C, and open the export together with the rule:
+
+```sh
+bun run open examples/django-lab/lab.nt examples/django-lab/lab.rules
+```
+
+Search for `S-0401` and follow "Cell type". Two of the three links are dashed, because Procyon calculated them. Choose the one to "T cell" and then **Why?** to see which records and which rule it follows from. [Your own rules](../../docs/reasoning.md#your-own-rules) explains how to write one.
+
+## 6. Read the API instead
 
 If you could reach only the API and not the project, Procyon would still get nearly all of it. With `runserver` running in the other terminal:
 
@@ -111,7 +128,8 @@ The PostgreSQL driver, psycopg, needs `libpq`, which comes with PostgreSQL. If i
 | [lab/schema.py](lab/schema.py) | The API: queries with filters and pages, and two mutations that check what they are given |
 | [lab/views.py](lab/views.py) | Why this API is safe without CSRF tokens |
 | [lab/example.py](lab/example.py) | The records |
-| [lab/tests](lab/tests) | Tests for the API, the export and the records |
+| [lab.rules](lab.rules) | The rule |
+| [lab/tests](lab/tests) | Tests for the API, the export, the rule and the records |
 
 The API has no sign-in, so keep it on your own computer, where `runserver` puts it. It also leaves out GraphiQL, Graphene's page for writing queries, because that page loads its code from other servers.
 
