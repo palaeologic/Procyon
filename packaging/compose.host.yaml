@@ -25,9 +25,12 @@ services:
       # PROCYON_ISSUER_ORIGINS: https://keys.example.org
       PROCYON_CLIENT_ID: procyon-explorer
       PROCYON_CLIENT_SECRET_FILE: /run/secrets/client_secret
-      PROCYON_RELEASES: /releases
       PROCYON_POLICY: /config/policy.json
+      PROCYON_RELEASES: /releases
       PROCYON_PINS: /config/pins.txt
+      # Instead of these two, live databases. docs/databases.md describes the file. It names a file
+      # for each password, so add those to the secrets below:
+      # PROCYON_LIVE: /config/live.json
       PROCYON_ACCESS_FILE: /config/access.json
       # Instead of PROCYON_ACCESS_FILE, a permission service of your own:
       # PROCYON_ACCESS_URL: https://permissions.example.org/v1/access
@@ -36,6 +39,8 @@ services:
       # Only if a private authority signed the database certificate:
       # PROCYON_DATABASE_CA_FILE: /config/database-ca.pem
       PROCYON_TITLE: Procyon
+      # A sentence beside every link, about how to read the data:
+      # PROCYON_NOTICE: Ask the lab before you rely on a dilution.
       PROCYON_ISOLATION: dedicated
       PROCYON_SESSION_MINUTES: "60"
     secrets:
