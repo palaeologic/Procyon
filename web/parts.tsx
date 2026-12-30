@@ -1,5 +1,5 @@
 /** Small pieces that every screen uses. */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Graph, Item, Kind, Op } from "../contract/explorer";
 import type { Pages } from "./pages";
 import { explain, from, number } from "./words";
@@ -113,7 +113,8 @@ export function ListState<K extends Op>({ pages, what }: { pages: Pages<K>; what
 
 export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const element = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // A layout effect ends while the dialog is still on the page. Only then does the focus go back to where it was.
+  useLayoutEffect(() => {
     const dialog = element.current!;
     dialog.showModal();
     return () => dialog.close();
