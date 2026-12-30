@@ -57,7 +57,7 @@ The numbers in a proof are positions in the two lists. Pass one record graph at 
 
 ### Your own store
 
-The server asks for released files through `ReleaseSource` in [server/releases.ts](../server/releases.ts), which has two methods: what is live now, and where the file with this digest is. The built-in one follows a directory. If your platform keeps files elsewhere, copying them into a directory is usually simpler than another implementation.
+The server asks for released files through `ReleaseSource` in [server/releases.ts](../server/releases.ts), which has three methods: what is live now, and where the projection and the RDF with a given digest are. The built-in one follows a directory. If your platform keeps files elsewhere, copying them into a directory is usually simpler than another implementation.
 
 You can also write the files without our release step. [contract/release.ts](../contract/release.ts) describes them, and the server refuses a file that breaks a rule. You would have to do the checks and calculate the proofs yourself, so we don't recommend it.
 

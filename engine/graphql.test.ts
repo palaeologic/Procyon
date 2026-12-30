@@ -102,7 +102,7 @@ describe("a question", () => {
     const { record: { recorded: first } } = look(query), { record: { recorded: second } } = look(query, { after: first.next });
     expect<unknown>([...first.records, ...second.records]).toEqual([{ id: "r1" }, { id: "r2" }, { id: "r10" }]);
     expect(second.next).toBeNull();
-    const expired = "`after` doesn't fit this list any more, because the data or the question has changed. Start again without it.";
+    const expired = "`after` doesn't work any more. It fits the same question on the same data, for 10 minutes. Start again without it.";
     for (const list of [`targets(first: 1, after: $after)`, `receptors(after: $after)`, `receptors(search: "r", after: $after)`]) expect(refused(`query ($after: String) { ${list} { total } }`, { after: first.next })).toBe(expired);
     expect(refused(query.replace("t1", "t2"), { after: first.next })).toBe(expired);
     expect(refused(query, { after: "2.99999999.forged" })).toBe(expired);

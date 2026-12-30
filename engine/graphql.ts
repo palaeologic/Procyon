@@ -22,7 +22,7 @@ const SAID: Partial<Record<Reason, string>> = {
   timeout: "This question took too long and was stopped. Ask for less at a time.",
   budget: "There is too much to look through for this question. Ask for less at a time, or narrow it down with `where` or `search`.",
   bytes: `The answer is larger than ${MOST_TEXT / 1024 / 1024} MB. Ask for fewer records or fields at a time.`,
-  expired: "`after` doesn't fit this list any more, because the data or the question has changed. Start again without it.",
+  expired: "`after` doesn't work any more. It fits the same question on the same data, for 10 minutes. Start again without it.",
   invalid: `A question can have up to ${LIMITS.conditions} conditions, up to ${LIMITS.nesting} levels deep, with texts of up to ${LIMITS.text} characters.`,
   "not-found": "A condition names a record that isn't there.",
   cancelled: "This question was cancelled.",

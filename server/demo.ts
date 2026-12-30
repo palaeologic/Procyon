@@ -50,7 +50,7 @@ export function demo({ signIn, releases, assets, report, access }: DemoParts) {
     access: access ?? { decide: who => Promise.resolve(resolve(people as AccessCatalog, who)) },
     title: "Procyon", notice: NOTICE, start: "target014", isolation: "workers",
   });
-  return { respond, pool };
+  return { respond, pool, sparql };
 }
 
 export const demoReleases = (directory: string, report: Report) => new ReleaseDirectory(directory, report, { graphs: approved });
