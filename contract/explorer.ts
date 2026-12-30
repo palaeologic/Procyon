@@ -179,7 +179,8 @@ export interface Inputs {
 export interface Outputs {
   /** `contents` counts records by class, or calculated links by relationship. */
   catalog: { entries: { graph: Graph; contents: Count[] }[]; types: Count[] };
-  schema: { classes: ClassTerm[]; relationships: RelationshipTerm[]; rules: Item[] };
+  /** Rules aren't in it, since there can be thousands. `search` lists them, page by page. */
+  schema: { classes: ClassTerm[]; relationships: RelationshipTerm[] };
   /**
    * `types` counts every match by class, before the class filter is applied. `also` says, by
    * identifier, under which other name an item was found whose own name doesn't match.

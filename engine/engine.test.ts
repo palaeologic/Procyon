@@ -215,11 +215,17 @@ describe("definitions", () => {
       for (let i = 0; i < 2000; i++) drafts[0].items!["Class" + i] = { label: "Class " + i, category: "class" };
     }), STANDARD), "secret");
     expect(ask("schema", {}, many).reason).toBe("budget");
+    // An ontology can hold as many rules as it likes. They are listed page by page.
+    const ruled = new Engine(open(twoAudiences(drafts => {
+      for (let i = 0; i < 2000; i++) drafts[0].items!["rule" + i] = { label: "Rule " + i, category: "rule" };
+    }), STANDARD), "secret");
+    expect(data(ask("schema", {}, ruled)).classes).toHaveLength(3);
+    expect(ask("search", { text: "", category: "rule" }, ruled)).toMatchObject({ total: 2001, returned: 25, complete: false });
     expect(data(ask("catalog", {}, many)).types.map(({ item, count }) => [item.id, count])).toEqual([["Receptor", 3], ["Record", 5], ["Target", 2]]);
   });
 
   test("the schema counts only visible records and links", () => {
-    const { classes, relationships, rules } = data(ask("schema", {}));
+    const { classes, relationships } = data(ask("schema", {}));
     expect(classes.map(({ item, broader, records }) => [item.id, broader, records])).toEqual([
       ["Receptor", ["Record"], 4], ["Record", [], 6], ["Target", ["Record"], 2],
     ]);
@@ -227,7 +233,7 @@ describe("definitions", () => {
       .toMatchObject({ from: ["Target"], to: ["Receptor"], broader: ["associated"], links: 6, literal: false });
     expect(relationships.find(term => term.item.id === "status")?.literal).toBe(true);
     expect(relationships.some(term => term.item.id.startsWith("rdf"))).toBe(false);
-    expect(names(rules)).toEqual(["Broader relationship"]);
+    expect(names(data(ask("search", { text: "", category: "rule" })).items)).toEqual(["Broader relationship"]);
     expect(data(ask("schema", {}, narrow)).classes[0].records).toBe(3);
   });
 });

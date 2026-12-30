@@ -9,7 +9,7 @@ import { shortestPaths } from "./path.ts";
 import { matchPattern } from "./pattern.ts";
 import { canonical, Cursors, valid } from "./request.ts";
 import { Budget, Run, Stopped } from "./run.ts";
-import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, type Scope } from "./scope.ts";
+import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, type Scope } from "./scope.ts";
 import { fold } from "./text.ts";
 
 const PATH_STEPS = 1_000_000;
@@ -422,14 +422,13 @@ function schema(scope: Scope): Outputs["schema"] {
   const leadsToValue = (item: number) =>
     at.valuePredicate.subarray(at.firstValue[item], at.firstValue[item + 1]).some(predicate => predicate === range);
   const records = recordsOf(scope);
-  const [classes, relationships, rules] = [CLASS, RELATIONSHIP, RULE].map(category => terms(scope, category));
-  if (classes.length + relationships.length + rules.length > 2000) throw new Stopped("budget");
+  const [classes, relationships] = [CLASS, RELATIONSHIP].map(category => terms(scope, category));
+  if (classes.length + relationships.length > 2000) throw new Stopped("budget");
   return {
     classes: classes.filter(item => !META.includes(at.ids[item])).map(item => ({ item: scope.item(item), broader: related(item, SUBCLASS), records: records(item) })),
     relationships: relationships.filter(item => !META.includes(at.ids[item])).map(item => ({
       item: scope.item(item), broader: related(item, SUBPROPERTY), from: related(item, DOMAIN), to: related(item, RANGE),
       links: links.get(item) ?? 0, literal: !links.has(item) && (valued.has(item) || leadsToValue(item)),
     })),
-    rules: rules.map(item => scope.item(item)),
   };
 }
