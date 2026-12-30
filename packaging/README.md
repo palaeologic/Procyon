@@ -13,7 +13,7 @@ The image starts empty (`FROM scratch`), so there is no Linux distribution, shel
 | `/bun` | Bun for Linux with musl, the unmodified official file |
 | `/lib` | The three libraries Bun needs: musl, libgcc_s and libstdc++, unmodified from Alpine Linux |
 | `/app/web` | The built interface |
-| `/app/server` | `host.js` and `worker.js`, or in the demo image `demo.js` and `worker.js` |
+| `/app/server` | `host.js`, or `demo.js` in the demo image, with `worker.js`, `sparql-process.js` and `oxigraph.wasm` |
 | `/app/health.js` | The health check |
 | `/usr/share/licenses/procyon` | The licence, the third-party notices and this file |
 

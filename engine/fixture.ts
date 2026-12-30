@@ -22,10 +22,52 @@ export interface Draft {
 export const time = "2030-01-01T00:00:00Z";
 export const openPolicy: Policy = { v: 1, prohibited: { predicates: [], patterns: [] } };
 
-export interface Fixture { manifest: Manifest; files: Map<string, GraphFile> }
+export interface Fixture { manifest: Manifest; files: Map<string, GraphFile>; rdf: Map<string, string> }
+
+export const RECORDS = "https://example.org/id/", TERMS = "https://example.org/terms#";
+const [RDF, RDFS, PROV, DCTERMS] = ["http://www.w3.org/1999/02/22-rdf-syntax-ns#", "http://www.w3.org/2000/01/rdf-schema#", "http://www.w3.org/ns/prov#", "http://purl.org/dc/terms/"];
+const KINDS = { class: RDFS + "Class", relationship: RDF + "Property", rule: PROV + "Plan" };
+/** Terms such as `rdf_type` stand for the real ones. */
+const termIri = (name: string) => name.replace(/^rdf_/, RDF).replace(/^rdfs_/, RDFS).replace(/^(?!http)/, TERMS);
+
+/** A graph as RDF, in the form that docs/release.md describes. `at` names a version of each graph, such as `a@1`. */
+function rdf({ id, role, items = {}, facts = [], values = [], notes = [], proofs = [] }: Draft, iri: string, at: (id: string) => string, sides: string[]): string {
+  const name = (item: string) => role === "ontology" || !/^[a-z]+\d*$/.test(item) ? termIri(item) : RECORDS + item;
+  const lines = new Set<string>();
+  const say = (s: string, p: string, o: string) => lines.add(`<${s}> <${p}> ${o} <${iri}> .\n`);
+  const text = (value: string) => JSON.stringify(value);
+  for (const [item, { label, type, category, code, description }] of Object.entries(items)) {
+    say(name(item), RDFS + "label", text(label));
+    if (type) say(name(item), RDF + "type", `<${termIri(type)}>`);
+    if (code) say(name(item), DCTERMS + "identifier", text(code));
+    if (description) say(name(item), DCTERMS + "description", text(description));
+    if (category) say(name(item), RDF + "type", `<${KINDS[category]}>`);
+  }
+  for (const [s, p, o] of facts) say(name(s), termIri(p), `<${name(o)}>`);
+  for (const [s, p, value, datatype, language] of values) {
+    say(name(s), termIri(p), text(value) + (language ? "@" + language : datatype ? `^^<http://www.w3.org/2001/XMLSchema#${datatype}>` : ""));
+  }
+  for (const [about, reason, words] of notes) {
+    const note = "urn:procyon:note:" + digest([about, reason, words].join("\n"));
+    say(note, DCTERMS + "subject", `<${name(about)}>`);
+    say(note, RDFS + "comment", text(words));
+  }
+  proofs.forEach(([rule, records, ontology], i) => {
+    const [s, p, o] = facts[i], statement = `urn:procyon:statement:${at(id)}:${facts[i].join(":")}`, proof = "urn:procyon:proof:" + digest(statement);
+    say(statement, RDF + "subject", `<${name(s)}>`);
+    say(statement, RDF + "predicate", `<${termIri(p)}>`);
+    say(statement, RDF + "object", `<${name(o)}>`);
+    say(statement, PROV + "wasGeneratedBy", `<${proof}>`);
+    say(proof, PROV + "qualifiedAssociation", `<urn:procyon:association:${rule}>`);
+    say("urn:procyon:association:" + rule, PROV + "hadPlan", `<${termIri(rule)}>`);
+    for (const triple of records) say(proof, PROV + "used", `<urn:procyon:statement:${at(facts.includes(triple) ? id : sides[0])}:${triple.join(":")}>`);
+    for (const triple of ontology) say(proof, PROV + "used", `<urn:procyon:statement:${at(sides[1])}:${triple.join(":")}>`);
+  });
+  return [...lines].sort().join("");
+}
 
 export function build(drafts: Draft[]): Fixture {
-  const files = new Map<string, GraphFile>();
+  const files = new Map<string, GraphFile>(), released = new Map<string, string>();
   const graphs: GraphEntry[] = [];
   const positions = new Map<string, Map<string, number>>();
   for (const draft of drafts) {
@@ -66,17 +108,21 @@ export function build(drafts: Draft[]): Fixture {
     };
     const sha256 = digest(JSON.stringify(file));
     files.set(sha256, file);
+    const version = (other: string) => graphs.find(graph => graph.id === other)?.version ?? draft.entry?.version ?? "1";
+    const iri = `urn:procyon:graph:${id}:${version(id)}`;
+    const quads = rdf(draft, iri, other => `${other}@${version(other)}`, role === "conclusions" ? [side("records"), side("ontology")] : []);
+    released.set(digest(quads), quads);
     graphs.push({
-      id, iri: "urn:procyon:graph:" + id, origin: "Origin of " + id, role, audience: id,
+      id, iri, origin: "Origin of " + id, role, audience: id,
       kind: role === "conclusions" ? "Calculated" : "Original", state: "released", version: "1", mapping: "1.0",
       ...(role === "conclusions" ? { reasoner: "1.0" } : {}),
       requires: requires.map(other => ({ id: other, sha256: graphs.find(graph => graph.id === other)!.sha256 })),
       sourceAt: time, releasedAt: time, staleAt: "2999-01-01T00:00:00Z",
       counts: { items: items.length, facts: facts.length, values: values.length, notes: notes.length },
-      sha256, rdf: "0".repeat(64), ...draft.entry,
+      sha256, rdf: digest(quads), ...draft.entry,
     });
   }
-  return { manifest: { v: 1, release: "test", validation: "passed", shapes: "0".repeat(64), namespaces: {}, graphs }, files };
+  return { manifest: { v: 1, release: "test", validation: "passed", shapes: "0".repeat(64), namespaces: { [RECORDS]: "", [TERMS]: "" }, graphs }, files, rdf: released };
 }
 
 export function open({ manifest, files }: Fixture, granted: string[], policy = openPolicy) {
@@ -93,7 +139,7 @@ export function publish(live: Fixture, next: Fixture): Fixture {
       (entry.role === "records" || JSON.stringify(known.requires) === JSON.stringify(entry.requires));
     return { ...entry, before: same ? before : old };
   });
-  return { manifest: { ...next.manifest, graphs }, files: new Map([...live.files, ...next.files]) };
+  return { manifest: { ...next.manifest, graphs }, files: new Map([...live.files, ...next.files]), rdf: new Map([...live.rdf, ...next.rdf]) };
 }
 
 /** What an engine needs to compare versions. */

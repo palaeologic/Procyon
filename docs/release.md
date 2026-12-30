@@ -228,7 +228,7 @@ The version of the reasoner changes when the same facts and rules would give oth
 
 ## Identifiers
 
-An IRI inside one of the configured `namespaces` becomes the namespace's prefix plus the rest of the IRI, if that gives 1 to 64 letters, digits, hyphens or underscores. Any other IRI becomes `x` and the first 22 characters of its SHA-256 in base64url. If one namespace lies inside another, the longer one counts. Standard terms have fixed identifiers, such as `rdf_type`. Two IRIs that would share an identifier stop the release. IRIs of records never reach Explorer, and must never contain restricted information.
+An IRI inside one of the configured `namespaces` becomes the namespace's prefix plus the rest of the IRI, if that gives 1 to 64 letters, digits, hyphens or underscores. Any other IRI becomes `x` and the first 22 characters of its SHA-256 in base64url. If one namespace lies inside another, the longer one counts. Standard terms have fixed identifiers, such as `rdf_type`. Two IRIs that would share an identifier stop the release. Readers with the capability `query` see the IRIs of the records they may read, so an IRI must never contain restricted information.
 
 ## Released RDF
 

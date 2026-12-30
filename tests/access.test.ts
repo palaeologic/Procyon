@@ -15,7 +15,7 @@ test("without rules, everyone who signs in gets everything that is live, and wit
   const { signIn } = server({ directory, access: new Everyone(releases) });
   const visitor = await signIn("Visitor");
   expect((await visitor.ask("search", { text: "receptor 99" })).total).toBe(1);
-  expect(await (await visitor.call("/session")).json()).toMatchObject({ capabilities: ["read", "save", "share", "export", "history", "propose"] });
+  expect(await (await visitor.call("/session")).json()).toMatchObject({ capabilities: ["read", "save", "share", "export", "history", "propose", "query"] });
   directory.point({ quarantined: ["b", "b-calculated"] });
   expect((await visitor.ask("search", { text: "receptor 99" })).total).toBe(0);
   clean();

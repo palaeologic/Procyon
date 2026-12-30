@@ -3,9 +3,11 @@
  * hidden from its readers is ever in its memory, and it shares no queue with other sets.
  */
 import { readFileSync } from "node:fs";
+import type { Item } from "../contract/explorer.ts";
 import type { GraphEntry, Policy } from "../contract/release.ts";
 import type { SavedView, View } from "../contract/session.ts";
 import { digest } from "../engine/digest.ts";
+import type { GraphqlEngine, GraphqlRequest } from "../engine/graphql.ts";
 import { Engine } from "../engine/index.ts";
 import { load, UnusableRelease } from "../engine/load.ts";
 import type { Earlier } from "../engine/readable.ts";
@@ -28,16 +30,21 @@ export interface Setup {
 export type Job =
   | { kind: "ask"; request: unknown }
   | { kind: "view"; view: View }
-  | { kind: "views"; views: StoredView[] };
+  | { kind: "views"; views: StoredView[] }
+  | { kind: "graphql"; question: GraphqlRequest }
+  | { kind: "examples" }
+  /** Identifiers that each address could have. The reply holds the items that are there. */
+  | { kind: "items"; ids: Record<string, string[]> };
 export type ToWorker = { setup: Setup } | { id: number; job: Job; until: number; late: string[] };
 export type FromWorker = { ready: true } | { failed: string } | { id: number; body: string } | { id: number; error: string };
 
 const channel = self as unknown as {
-  onmessage: (event: { data: ToWorker }) => void;
+  onmessage: (event: { data: ToWorker }) => void | Promise<void>;
   postMessage: (message: FromWorker) => void;
 };
 
 let setup: Setup, engine: Engine;
+let graphql: GraphqlEngine | undefined;
 let history: { until: number; scopes: { scope: Scope; compare: string[] }[] } | undefined;
 
 function open(graphs: GraphEntry[]) {
@@ -62,9 +69,20 @@ function earlier() {
   return history.scopes;
 }
 
-function perform(job: Job, run: Run, late: string[]): unknown {
+async function perform(job: Job, run: Run, late: string[]): Promise<unknown> {
   if (job.kind === "ask") return engine.answer(job.request, run, late);
   if (job.kind === "view") return visible(engine.scope, job.view) ?? null;
+  if (job.kind === "items") {
+    return Object.fromEntries(Object.entries(job.ids).flatMap(([iri, ids]): [string, Item][] => {
+      const item = ids.map(id => engine.scope.find(id)).find(found => found !== undefined);
+      return item === undefined ? [] : [[iri, engine.scope.item(item)]];
+    }));
+  }
+  if (job.kind === "graphql" || job.kind === "examples") {
+    // Loaded when someone asks, because most readers never do and it takes 12 MB.
+    graphql ??= new (await import("../engine/graphql.ts")).GraphqlEngine(engine, setup.secret);
+    return job.kind === "graphql" ? graphql.answer(job.question, run) : graphql.examples();
+  }
   return job.views.flatMap(({ id, view, shared, savedAt }): SavedView[] => {
     const seen = visible(engine.scope, view);
     if (!seen) return [];
@@ -72,7 +90,7 @@ function perform(job: Job, run: Run, late: string[]): unknown {
   });
 }
 
-channel.onmessage = ({ data }) => {
+channel.onmessage = async ({ data }) => {
   if ("setup" in data) {
     setup = data.setup;
     try {
@@ -87,7 +105,7 @@ channel.onmessage = ({ data }) => {
   const { cancelled } = setup;
   const run = new Run(performance.now() + until - Date.now(), () => Atomics.load(cancelled, id % cancelled.length) === id);
   try {
-    channel.postMessage({ id, body: JSON.stringify(perform(job, run, late)) });
+    channel.postMessage({ id, body: JSON.stringify(await perform(job, run, late)) });
   } catch (error) {
     channel.postMessage({ id, error: error instanceof UnusableRelease ? error.message : whereabouts(error) });
   }
