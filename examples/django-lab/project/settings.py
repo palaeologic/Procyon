@@ -2,18 +2,23 @@
 
 import os
 from pathlib import Path
+import sys
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from django.core.management.utils import get_random_secret_key
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# The export command lives elsewhere in this repository. In your own project, copy the folder
+# procyon_django beside manage.py or install it with pip.
+sys.path.append(str(BASE_DIR.parent.parent / "integrations" / "django"))
+
 DEBUG = True
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 # Nobody signs in, so nothing that this key protects has to outlive a restart.
 SECRET_KEY = get_random_secret_key()
 
-INSTALLED_APPS = ["lab"]
+INSTALLED_APPS = ["procyon_django", "lab"]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
