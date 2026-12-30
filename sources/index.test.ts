@@ -51,7 +51,7 @@ test("an API becomes part of the file, and only the API hears who asks", async (
   using server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async request => {
     heard.push(request.headers.get("authorization"));
     const { query } = await request.json() as { query: string };
-    if (query.includes("__schema")) return Response.json({ data: { __schema: { queryType: { name: "Query" }, types: [{ ...type, name: "Query", fields: [field("markers", { kind: "LIST", name: null, ofType: marker })] }, { ...type, fields: [field("id", text), field("name", text)] }] } } });
+    if (query.includes("__schema")) return Response.json({ data: { __schema: { queryType: { name: "Query" }, types: [{ ...type, ...text, fields: null }, { ...type, name: "Query", fields: [field("markers", { kind: "LIST", name: null, ofType: marker })] }, { ...type, fields: [field("id", text), field("name", text)] }] } } });
     return Response.json({ data: { list: [Object.fromEntries([...query.matchAll(/(\w+): (id|name)/g)].map(([, alias, name]) => [alias, name === "id" ? "7" : "CD7"]))] } });
   } });
   const api = `http://127.0.0.1:${server.port}/graphql`, table = file("markers.csv", "id,name\n7,CD4\n"), into = file("api.nt");

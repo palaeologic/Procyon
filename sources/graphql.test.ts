@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Unusable } from "../server/releases.ts";
 import { Export } from "./export.ts";
-import { importGraphql, isOneQuery, type Options } from "./graphql.ts";
+import { isOneQuery } from "./graphql/api.ts";
+import { importGraphql, type Options } from "./graphql.ts";
 
 // A GraphQL API in miniature. It knows just enough of the language to answer the importer.
 
@@ -138,7 +139,9 @@ test("pages, limits of the server and lists inside records are followed to their
   // It found the limit by halving, and kept to it.
   const sizes = asked.flatMap(({ query }) => /list: \w+\(first: (\d+)/.exec(query)?.[1] ?? []);
   expect(sizes.slice(0, 7)).toEqual(["100", "50", "25", "13", "7", "4", "4"]);
-  expect(asked.some(({ query, variables }) => query.includes("one: node(id: $id)") && variables.id === "s0" && variables.after === "c4")).toBe(true);
+  expect(asked.some(({ query, variables }) => query.includes("one: node(id: $key)") && variables.key === "s0" && variables.after === "c4")).toBe(true);
+  // By this name APIs know the question for their types, and spare it their limits.
+  expect(asked[0].query).toStartWith("query IntrospectionQuery { __schema {");
 });
 
 test("interfaces, unions, enums, small objects and types that refer to themselves keep their meaning", async () => {
@@ -190,7 +193,7 @@ test("what can't be read is counted and named, and the rest is there", async () 
   expect(leftOut).toEqual({
     "classes whose names sound private (ApiToken)": 1, "lists that need an argument (search)": 1, "lists of things without an id (sizes, Person.sizes)": 2,
     "fields whose names sound private (Person.email, Person.sessionId)": 2, "fields that need an argument (Person.photo)": 1, "classes that the API doesn't list. Records that nothing links to are missing (Lab)": 1,
-    "values that the API returned an error for": 1, "records that the API returned an error for": 1, "lists that the API refused (secretsOfOthers)": 1, "lists that the API broke off, so that records are missing (logs)": 1,
+    "values that the API returned an error for": 1, "records that the API left empty": 1, "lists that the API refused (secretsOfOthers)": 1, "lists that the API broke off, so that records are missing (logs)": 1,
   });
 });
 
@@ -205,6 +208,36 @@ test("a record that is only mentioned keeps its name, and both ends of a link st
   expect(lines).toContain('Person-9 label "Dora"');
   expect(lines).toContain("Team-t Team_members Person-1");
   expect(leftOut).toEqual({ "records that the API mentions and doesn't list. Only their names are there": 1 });
+});
+
+test("the best name and the best code are taken, whatever comes first", async () => {
+  const { address } = api({ types: { Query: ["genes: [Gene]", "markers: [Marker]"], Gene: ["id: ID!", "symbol: String", "slug: String", "accession: String", "name: String"], Marker: ["id: ID!", "markerName: String", "slug: String"] } },
+    { genes: [{ id: 1, symbol: "CD4", slug: "cd4-gene", accession: "G-4", name: "CD4 molecule" }, { id: 2, symbol: "CD8A", slug: "cd8a" }], markers: [{ id: "TWFya2VyOjM=" }, { id: 4, markerName: "CD4", slug: "cd4" }] });
+  const { lines } = await load(address);
+  for (const line of ['Gene-1 label "CD4 molecule"', 'Gene-1 identifier "G-4"', 'Gene-1 Gene_symbol "CD4"', 'Gene-2 label "CD8A"', 'Marker-4 label "CD4"', 'Marker-4 identifier "cd4"',
+    // Relay hides "Marker:3" in this id.
+    'Marker-TWFya2VyOjM%3D label "Marker 3"']) expect(lines).toContain(line);
+});
+
+test("a type without a field called id is told apart by the one that is declared as its ID", async () => {
+  const cities = Array.from({ length: 3 }, (_, i): Data => ({ name: `City ${i}` }));
+  const { address, asked } = api({ types: { Query: ["countries: [Country!]!", "country(code: ID!): Country", "cities(page: Int): CityPage"], Country: ["name: String!", "code: ID!", `cities(${PAGES}): CityConnection`, "capital: City"], City: ["ref: ID!", "name: String"], CityPage: ["results: [City]", "count: Int"], ...connection("City") } },
+    { countries: [{ code: "NL", name: "Netherlands", capital: { ref: "c0", name: "City 0" }, cities: pages(() => cities.map((city, i) => ({ ...city, ref: `c${i}` })), 2) }], country: ({ code }: Data) => code === "NL" ? { cities: pages(() => cities.map((city, i) => ({ ...city, ref: `c${i}` })), 2) } : null });
+  const { records, links, lines, leftOut } = await load(address);
+  expect({ records, links }).toEqual({ records: 4, links: 4 });
+  for (const line of ['Country-NL label "Netherlands"', 'Country-NL identifier "NL"', "Country-NL Country_cities City-c2"]) expect(lines).toContain(line);
+  expect(asked.at(-1)).toMatchObject({ variables: { key: "NL", after: "c2" } });
+  expect(leftOut).toEqual({ "lists in pages of a kind that Procyon doesn't know (cities)": 1, "classes that the API doesn't list. Records that nothing links to are missing (City)": 1 });
+});
+
+test("a list inside a record that always fails costs a few questions once, and then only that list", async () => {
+  const things = Array.from({ length: 250 }, (_, i): Data => ({ id: i, name: `T${i}`, parts: () => { throw new Error("canary"); } }));
+  const { address, asked } = api({ types: { Query: [`things(${PAGES}): ThingConnection`, "parts: [Part]"], Thing: ["id: Int!", "name: String", `parts(${PAGES}): PartConnection`], Part: ["id: ID!"], ...connection("Thing"), ...connection("Part") } }, { things: pages(() => things), parts: [{ id: 1 }] });
+  const { records, leftOut } = await load(address);
+  expect(records).toBe(251);
+  expect(leftOut).toEqual({ "values that the API returned an error for": 250 });
+  // Its types, eight sizes for the first page, two more pages, and the parts.
+  expect(asked).toHaveLength(1 + 8 + 2 + 1);
 });
 
 test("only the classes and private fields that someone names", async () => {
@@ -275,14 +308,20 @@ describe("the connection", () => {
     expect(await answer(() => Response.json({ errors: [{ message: "canary" }] }, { status: 400 }))).toBe("This API doesn't answer questions about its types");
     const closed = api(...small, ({ query }) => query.includes("__schema") ? Response.json({ errors: [{ message: "Cannot query canary" }] }, { status: 400 }) : undefined);
     expect(await refusal(closed.address)).toContain("introspection is switched off");
-    expect(await refusal(api({ types: { Query: ["me: Thing", "size: Int"], Thing: ["id: ID!"] } }, {}).address)).toContain("no list of records");
+    expect(await refusal(api({ types: { Query: ["me: Thing", "size: Int", "things(page: Int): Things", "find(text: String!): [Thing]"], Things: ["results: [Thing]"], Thing: ["id: ID!"] } }, {}).address))
+      .toBe("This API has no list of records that Procyon can read. It has 1 lists in pages of a kind that Procyon doesn't know (things). It has 1 lists that need an argument (find)");
     expect(await refusal(api(small[0], { things: () => { throw new Error("canary"); } }).address)).toContain("refused every list");
   });
 
-  test("waits for a busy server, and asks for less when an answer takes too long", async () => {
-    const busy = api(...small, (_, count) => count % 3 ? new Response("", { status: 429, headers: { "retry-after": "0" } }) : undefined);
+  test("waits for a busy server, tries again when a connection breaks, and asks for less when an answer takes too long", async () => {
+    const waited = spyOn(Bun, "sleep").mockResolvedValue();
+    const busy = api(...small, (_, count) => count % 3 ? new Response("", { status: 429, headers: count === 1 ? { "retry-after": "7" } : {} }) : undefined);
     expect((await load(busy.address)).records).toBe(1);
-    expect(busy.asked).toHaveLength(6);
+    expect(waited.mock.calls).toEqual([[7000], [2000], [1000], [2000]]);
+    const torn = () => new Response(new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(9)); controller.error(); } }));
+    expect((await load(api(...small, (_, count) => count === 2 ? torn() : undefined).address)).records).toBe(1);
+    expect(await refusal(api(...small, (_, count) => count > 1 ? torn() : undefined).address)).toBe("The connection to the API broke off");
+    waited.mockRestore();
 
     const slow = api({ types: { Query: [`things(${PAGES}): ThingConnection`], Thing: ["id: ID!", "name: String"], ...connection("Thing") } }, { things: pages(() => [{ id: 1, name: "One" }]) }, ({ query }) => {
       if (Number(/first: (\d+)/.exec(query)?.[1] ?? 0) > 50) return new Response(new ReadableStream({ start() {} }));
@@ -290,7 +329,14 @@ describe("the connection", () => {
     const { timeout } = AbortSignal;
     const patience = spyOn(AbortSignal, "timeout").mockImplementation(() => timeout.call(AbortSignal, 100));
     expect((await load(slow.address)).records).toBe(1);
+    expect(slow.asked).toHaveLength(3);
     patience.mockRestore();
+  });
+
+  test("notices when there is more, but no way to get it", async () => {
+    const things = () => ({ pageInfo: { hasNextPage: true, endCursor: null }, edges: [{ node: { id: 1, parts: { pageInfo: { hasNextPage: true, endCursor: "x" }, edges: [{ node: { id: 2 } }] } } }] });
+    const { address } = api({ types: { Query: [`things(${PAGES}): ThingConnection`, "parts: [Part]"], Thing: ["id: ID!", `parts(${PAGES}): PartConnection`], Part: ["id: ID!"], ...connection("Thing"), ...connection("Part") } }, { things, parts: [{ id: 2 }, { id: 3 }] });
+    expect(await load(address)).toMatchObject({ records: 3, links: 1, leftOut: { "lists that the API broke off, so that records are missing (things)": 1, "records with more links than the API gives at once (Thing.parts)": 1 } });
   });
 
   test("gives up an answer without end", async () => {

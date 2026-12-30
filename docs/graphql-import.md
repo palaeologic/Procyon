@@ -48,7 +48,7 @@ Classes without such a list are read where others link to them. Whatever Procyon
 
 | In the API | In Procyon |
 |---|---|
-| Type whose records have an `id` | Class |
+| Type whose records have an `id`, or else a field declared as `ID!` | Class |
 | Text, number, date or enum | Attribute. For an enum it takes the description if that is a short name, and "On leave" for `ON_LEAVE` otherwise |
 | Field that leads to such a type, or to a list of them | Link |
 | Something small without an `id`, such as an amount with its currency | Attributes of the record that has it, such as "Price currency" |
@@ -64,7 +64,7 @@ Many APIs show a link from both ends: an antibody has a target, and a marker has
 
 An API shows one page after another. If the data changes meanwhile, the result can mix old and new, and a record can be missing. The example lab with 20,000 samples took 6 seconds on a laptop, with the API on the same computer. An API that makes a query for every link takes much longer.
 
-Procyon asks for up to 100 records at once, and for fewer if the API refuses that many. It waits up to a minute for each answer. When the API says that it is busy, it tries again three times.
+Procyon asks for up to 100 records at once, and for fewer if the API refuses that many. It waits up to a minute for each answer. When the API is busy or the connection breaks, it tries again three times.
 
 ## If it doesn't work
 
@@ -75,4 +75,5 @@ Procyon asks for up to 100 records at once, and for fewer if the API refuses tha
 | `doesn't answer like a GraphQL API` | Check the address. Many APIs live at `/graphql`, some only with a slash at the end |
 | `lists that the API refused` | You may need more rights for these lists. The rest was read |
 | `lists that need an argument` | Procyon can't guess what to ask for |
+| `lists in pages of a kind that Procyon doesn't know` | It knows pages with `first` and `after`, and with `limit` and `offset`. For anything else, use the project's own data if you can |
 | `lists that the API broke off` | The API returned an error in the middle of a list, even for a single record. Everything before that is there |
