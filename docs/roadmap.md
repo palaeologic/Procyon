@@ -1,52 +1,61 @@
 # Roadmap
 
-What works today, what may come next, and what needs a decision first. Nothing here is a promise.
+What works today, what is missing, and what may come next. Nothing here is a promise.
 
 ## Works today
 
-- Search, explore, table, paths between two records, questions from menus or in plain words
-- "Why?" for every calculated fact, definitions, and what changed since the version before
-- Saved and shared views, export, change proposals as files
-- Release from RDF with SHACL, five rules, proofs, rollback and quarantine
-- Sign-in with OpenID Connect, an access file or your own permission service
+- **Data in**: RDF files of any common kind, tables from a spreadsheet, Django projects, GraphQL APIs, and PostgreSQL, MySQL, MariaDB and SQLite, as a checked snapshot or live
+- **Exploring**: search, graph, table, map, paths of up to 20 links, saved and shared views, export
+- **Questions**: from menus or in plain words, with counts, sums and averages in groups
+- **Query languages**: SPARQL and GraphQL, in the app and for programs
+- **Reasoning**: OWL 2 RL with a few documented differences and some of what lies beyond it, rules of your own, SWRL, contradictions, and "Why?" for every step
+- **Publishing**: SHACL, proofs, rollback, quarantine, what changed since the version before, and change proposals as files
+- **People**: sign-in with OpenID Connect, and access per graph with a file or your own permission service, or none at all
 
-Plain-language questions are understood by a small set of rules in the browser, not by a language model. They cover links, counts and attributes. Whatever Procyon doesn't understand, it says, and the menus take over.
+Questions in plain words are understood by a small set of rules in the browser, not by a language model. Whatever Procyon doesn't understand, it says, and the menus take over.
 
 ## Before anyone relies on it
 
 1. **Build and run the container.** The recipe is checked, but no image has been built yet.
-2. **Watch people use it.** Tests show that explaining a calculated link and finding a definition take at most 8 steps, and answering a question at most 12. How long people need, whether they get it right and how clear they find it can only be measured with people, and compared with the tools they use now.
-3. **Try it with assistive technology.** See [Accessibility](accessibility.md#known-gaps).
-4. **Register the vocabulary's namespace** at [w3id.org](https://w3id.org/). Until then its addresses lead nowhere.
-5. **Ask someone outside the project** to look for ways around the separation of readers.
+2. **Try MySQL and MariaDB with real data.** They are tested far less than PostgreSQL and SQLite. [Databases](databases.md) says what was tried.
+3. **Watch people use it.** Tests show that explaining a calculated link and finding a definition take at most 8 steps, and answering a question at most 12. How long people need, whether they get it right and how clear they find it can only be measured with people, and compared with the tools they use now.
+4. **Try it with assistive technology.** See [Accessibility](accessibility.md#known-gaps).
+5. **Register the vocabulary's namespace** at [w3id.org](https://w3id.org/). Until then its addresses lead nowhere.
+6. **Ask someone outside the project** to look for ways around the separation of readers.
+
+## Missing
+
+What people who know large graph platforms may look for and not find:
+
+- **One question across released and live data.** A server shows either checked releases or live databases, not both. See [below](#live-sources-and-their-limits).
+- **Reasoning, SPARQL, GraphQL and history on live data.** They need a released snapshot of it.
+- **Writing.** Procyon never changes data, neither its own nor that of a source.
+- **Data larger than memory.** Released data has to fit into the memory of one computer. We measured 500,000 records ([performance](performance.md)).
+- **Similarity, clusters and other graph algorithms**, and full-text search inside long documents.
+- **An assistant** that turns free text into queries with a language model.
+- **More databases**, such as Oracle, SQL Server or MongoDB.
+- **All of OWL 2.** Procyon never makes up a record. "Every cell has some nucleus" counts where a definition asks for a nucleus, but it adds no link. [Reasoning](reasoning.md#what-procyon-does-with-owl-2) lists what is left out.
 
 ## Candidates
 
-- **A client library and tools for other programs.** The exploration contract is typed and versioned, so a small library would do. Programs would need sign-in of their own, with the same access checks.
-- **A workbench for experts.** Longer questions, several steps, results as a table. It would extend the typed questions. SPARQL would have to be parsed, limited to reading, and run on the reader's own graphs only.
-- **An editor for mappings.** Today a steward's proposal is a file that someone reviews. An editor could show the effect of a change before it is proposed. Procyon would still not change data.
-- **More rules**, if someone needs them. Each one needs an explanation that a reader can follow.
+- **Keep a snapshot up to date by itself**, with a timer or when the source says that something changed. Today that takes a scheduled command.
+- **An editor for mappings.** Today the mapping of a database is a file, and so is a steward's proposal. An editor could show the effect of a change before it is made.
+- **A client library.** The exploration contract is typed and versioned, so a small one would do. Until then programs use SPARQL or GraphQL.
+- **Saved questions** beside saved views.
 - **Logo and colours** of your own, and other languages.
 
-## Needs a decision: live sources
+## Live sources and their limits
 
-A "virtual graph" answers from a live database instead of a released file, for example with [Ontop](https://ontop-vkg.org/). It is the most asked-for feature of large graph products, and it breaks the promises that Procyon is built on:
+A live source answers from the database itself instead of a released file. It is always current and copies nothing. In return it can't keep the promises that a release keeps:
 
-| Promise | With released files | With a live source |
+| Promise | With a release | With a live source |
 |---|---|---|
 | Checked before anyone sees it | Yes | No, only the mapping is |
 | Rollback | Yes | No |
-| The same explanation tomorrow | Yes | No, the data may have changed |
-| Access per graph | By loading only those graphs | By trusting the source's own rules, or filtering |
-| Hidden data leaves no trace | Not in memory | Counts and times come from a shared database |
-| No credentials to a source | Yes | No, the server needs one |
+| Calculated facts with "Why?" | Yes | No |
+| The same answer tomorrow | Yes | No, the data may have changed |
+| Access per graph | By loading only those graphs | By asking only those databases |
+| Hidden data leaves no trace | Not in memory | A database that others use too can be slower because of them |
+| No credentials to a source | Yes | No, the server needs one that can read |
 
-If it is needed, we suggest these limits:
-
-1. A separate adapter behind the same exploration contract, off by default, in its own process.
-2. Only for sources where a whole graph has one audience.
-3. A label on every fact, "Live, not released", and neither conclusions nor "Why?".
-4. A read-only account, fixed queries, and a time limit.
-5. No joining with released graphs in the first version.
-
-Often a more frequent release does the job. One of 500,000 records takes under four minutes.
+That is why every live fact is marked, and why a server shows one or the other. Often a more frequent release does the job. One of 500,000 records takes under four minutes.

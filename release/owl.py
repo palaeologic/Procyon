@@ -2,18 +2,20 @@
 
 An expression means one thing as a condition and another as a consequence. "Expresses some CD4" is
 easy to check, but when it follows from a class it only says that something exists, and Procyon
-never makes up a record. What can't become a rule is counted by kind.
+never makes up a record. It can still be the reason why the members of a class meet a condition,
+which typical.py finds out. What can't become a rule is counted by kind.
 """
 
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from itertools import combinations, count
 from typing import Any, NamedTuple
 from urllib.parse import unquote
 
 from pyoxigraph import BlankNode, Literal, NamedNode, Triple
 
-from .rules import Pattern, Term, Test, WrittenRule, write
+from .rules import Pattern, Rule, Term, Test, WrittenRule, numbered, write
 from .sentences import Wording, listed, shorten
 from .terms import DISJOINT, DISJOINT_PROPERTY, OWL, RDF, RDFS, RESERVED, SUBCLASS, SUBPROPERTY, XSD
 from .text import DESCRIPTIONS, LABELS
@@ -54,12 +56,43 @@ class _Unused(Exception):
     """Something that can't be part of a rule. The message says what kind of thing it is."""
 
 
+@dataclass(frozen=True)
+class Some:
+    """Stands at the end of a link for something that exists. `node` says what it belongs to."""
+
+    node: Any
+
+
+class Case(NamedTuple):
+    """Something that always has a certain link, such as each member of a class, and why."""
+
+    when: tuple[Pattern, ...]
+    subject: Term
+    reason: str
+
+
+class Certain(NamedTuple):
+    """What follows because something exists, as typical.py finds out."""
+
+    # Who meets each of the conditions in `asked`.
+    meets: Mapping[Any, Sequence[Case]] = {}
+    # Who belongs to the class at the start of a relationship: its IRI, that of the class, a case.
+    starts: Sequence[tuple[str, str, Case]] = ()
+    # Every class that the members of a class belong to as well.
+    belongs: Mapping[str, Collection[str]] = {}
+    # Positions in `exists` of the axioms behind all this.
+    used: Collection[int] = ()
+    transitive: Collection[str] = ()
+
+
 class _Part(NamedTuple):
     """Conditions that hold together, and the nodes of the source that they come from."""
 
     when: tuple[Pattern, ...] = ()
     tests: tuple[Test, ...] = ()
     nodes: tuple[Any, ...] = ()
+    # Why the members of a class meet a condition that asks for a link.
+    reasons: tuple[str, ...] = ()
 
     def __add__(self, other: Any) -> "_Part":
         return _Part(*(mine + its for mine, its in zip(self, other)))
@@ -70,15 +103,18 @@ class Axioms:
 
     `facts` are the axioms that come down to a statement between two terms, written as IRI, key
     and IRI. `rules` are the others. `left_out` counts statements, and `unused` what they said.
+    `exists` holds what only says that something exists, and `asked` the conditions that ask for
+    it. Both are for typical.py, which finds out what is `certain`.
     """
 
     def __init__(self, statements: Iterable[Triple], kinds: Mapping[str, str],
                  labels: Mapping[str, str], attributes: Mapping[str, str],
-                 switches: Collection[str]) -> None:
+                 switches: Collection[str], certain: Certain = Certain()) -> None:
         self._kinds = kinds
         self._labels = labels
         self._attributes = attributes
         self._switches = switches
+        self._certain = certain
         self._wording = Wording(self._name, attributes)
         self._numbers = count()
         self._about: dict[Any, Said] = defaultdict(lambda: defaultdict(list))
@@ -86,6 +122,8 @@ class Axioms:
         self._open: list[Any] = []
         self.facts: dict[tuple[str, str, str], None] = {}
         self.rules: dict[str, WrittenRule] = {}
+        self.exists: list[Rule] = []
+        self.asked: dict[Any, None] = {}
         self.unused: Counter[str] = Counter()
         statements = list(statements)
         for subject, predicate, target in statements:
@@ -99,6 +137,9 @@ class Axioms:
             handle = self._handler(triple)
             if handle and self._attempt(handle, triple.subject, triple.object, triple):
                 self._used.add(triple)
+        for link, kind, case in certain.starts:
+            self._attempt(self._imply, NamedNode(link), [self._put_case(0, case)],
+                          [(_Part(), (0, IS_A, kind))])
         self.left_out = sum(triple not in self._used and triple.subject not in self._used
                             for triple in statements)
 
@@ -220,7 +261,8 @@ class Axioms:
     # Axioms about relationships
 
     def _domain(self, link: Any, kind: Any, _: Triple) -> bool:
-        return self._imply(link, [self._link(0, link, self._fresh())], self._consequences(0, kind))
+        return self._imply(link, [self._link(0, link, self._fresh()), *self._always(0, link)],
+                           self._consequences(0, kind))
 
     def _range(self, link: Any, kind: Any, _: Triple) -> bool:
         if self._is_range(kind):
@@ -306,10 +348,11 @@ class Axioms:
         if members := said.get(OWL + "intersectionOf"):
             ways = [_Part()]
             for member in self._list(members[0]):
-                ways = [a + b for a in ways for b in self._condition(x, member)]
-                if len(ways) > MOST_WAYS:
-                    raise _Unused(WAYS)
-            return [way + _Part(nodes=tuple(members)) for way in ways]
+                ways = self._few([a + b for a in ways for b in self._condition(x, member)])
+            asks = [{*way.when, *way.tests} for way in ways]
+            # A class may meet two conditions at once. Then no way needs it for one of them only.
+            return [way + _Part(nodes=tuple(members)) for way, all_of in zip(ways, asks)
+                    if not way.reasons or not any(fewer < all_of for fewer in asks)]
         if members := said.get(OWL + "unionOf"):
             ways = []
             for member in self._list(members[0]):
@@ -337,9 +380,51 @@ class Axioms:
             if number == 0:
                 return [_Part()]
             filler = self._qualifier(said)
-        if self._is_range(filler):
-            return [self._link(x, link, y) + self._sizes(y, link, filler)]
-        return [self._link(x, link, y) + way for way in self._condition(y, filler)]
+        ends = ([self._sizes(y, link, filler)] if self._is_range(filler)
+                else self._condition(y, filler))
+        ways = [self._link(x, link, y) + end for end in ends]
+        always = self._always(x, self._open[-1])
+        if _named(link) in self._certain.transitive:
+            always += [self._link(x, link, y) + way for way in self._always(y, self._open[-1])]
+        return ways + self._few(always)
+
+    def _always(self, x: Term, node: Any) -> list[_Part]:
+        """The ways to meet a condition that asks for some link without having it on record."""
+        self.asked[node] = None
+        return [self._put_case(x, case) for case in self._certain.meets.get(node, ())]
+
+    def _put_case(self, x: Term, case: Case) -> _Part:
+        if isinstance(case.subject, str):
+            return _Part((), (Test("IN", x, (case.subject,)),), (), (case.reason,))
+        terms: dict[Any, Term] = {case.subject: x}
+
+        def term(one: Any) -> Any:
+            return terms.setdefault(one, self._fresh()) if isinstance(one, int) else one
+
+        return _Part(tuple((term(start), link, term(end)) for start, link, end in case.when),
+                     reasons=(case.reason,))
+
+    def _few(self, ways: list[_Part]) -> list[_Part]:
+        """With too many ways, those that have a reason go first. Others lead to actual links."""
+        if len(ways) > MOST_WAYS and any(way.reasons for way in ways):
+            self.unused[WAYS] += 1
+            ways = [way for way in ways if not way.reasons]
+        if len(ways) > MOST_WAYS:
+            raise _Unused(WAYS)
+        return ways
+
+    def conditions(self, node: Any) -> list[_Part]:
+        """The ways to meet one of the conditions in `asked`."""
+        if isinstance(node, NamedNode):
+            return [self._link(0, node, self._fresh())]
+        return self._condition(0, node)
+
+    def says(self, node: Any) -> list[Pattern]:
+        """What holds for each member of a class or expression, whatever else is true."""
+        found: list[tuple[_Part, Pattern]] = []
+        self._attempt(lambda: bool(found.extend(self._consequences(0, node))))
+        return [then for more, then in found
+                if not more.when and not more.tests and then[0] == 0 and then[2] != NOTHING]
 
     def _consequences(self, x: Term, node: Any) -> list[tuple[_Part, Pattern]]:
         """What follows from x belonging to a class, each with the conditions it still needs."""
@@ -387,8 +472,8 @@ class Axioms:
         if OWL + "hasSelf" in said:
             part = self._link(x, link, x)
             return [(_Part(nodes=part.nodes), part.when[0])]
-        if OWL + "someValuesFrom" in said:
-            raise _Unused(EXISTS)
+        if fillers := said.get(OWL + "someValuesFrom"):
+            return [self._some(x, link, fillers[0])]
         y, z = self._fresh(), self._fresh()
         if fillers := said.get(OWL + "allValuesFrom"):
             if self._is_range(fillers[0]):
@@ -396,21 +481,29 @@ class Axioms:
             return [(self._link(x, link, y) + more, wrong if then[2] == NOTHING else then)
                     for more, then in self._consequences(y, fillers[0])]
         name, number = self._cardinality(said)
-        if name.startswith("min"):
-            raise _Unused(EXISTS)
-        if number > 1:
-            raise _Unused(NUMBERED)
-        if number == 1 and not name.startswith("max"):
-            self.unused[EXISTS] += 1
         filler = self._qualifier(said)
+        # At least two things are also one, and that is all that can be used.
+        found = [self._some(x, link, filler)] if number and not name.startswith("max") else []
+        if name.startswith("min"):
+            return found
+        if number > 1:
+            self.unused[NUMBERED] += 1
+            return found
         if self._is_range(filler):
             ones, others = [self._sizes(y, link, filler)], [self._sizes(z, link, filler)]
         else:
             ones, others = self._condition(y, filler), self._condition(z, filler)
         if number == 0:
             return [(self._link(x, link, y) + one, wrong) for one in ones]
-        return [(self._link(x, link, y) + self._link(x, link, z) + one + other, (y, SAME, z))
-                for one in ones for other in others]
+        return found + [
+            (self._link(x, link, y) + self._link(x, link, z) + one + other, (y, SAME, z))
+            for one in ones for other in others]
+
+    def _some(self, x: Term, link: Any, filler: Any) -> tuple[_Part, Pattern]:
+        part = self._link(x, link, 0)
+        if not isinstance(link, NamedNode):
+            raise _Unused(EXISTS)
+        return _Part(nodes=part.nodes), (x, part.when[0][1], Some(filler))  # type: ignore
 
     def _cardinality(self, said: Said) -> tuple[str, int]:
         for name in ("minCardinality", "minQualifiedCardinality", "maxCardinality",
@@ -467,12 +560,12 @@ class Axioms:
         variables: dict[Any, int] = {}
         ways = [_Part(nodes=(node,))]
         for atom in self._list(self._only(said, SWRL + "body")):
-            ways = [a + b for a in ways for b in self._body(atom, variables)]
-            if len(ways) > MOST_WAYS:
-                raise _Unused(WAYS)
+            ways = self._few([a + b for a in ways for b in self._body(atom, variables)])
         label, sentence = (next((shorten(" ".join(text.value.split()), 200) for name in names
                                  for text in said.get(name, ()) if text.value.strip()), "")
                            for names in (sorted(LABELS), sorted(DESCRIPTIONS)))
+        if sentence and sentence[-1] not in ".!?…":
+            sentence += "."
         head = self._only(said, SWRL + "head")
         for atom in self._list(head):
             self._attempt(lambda one: self._imply(
@@ -550,7 +643,7 @@ class Axioms:
             for way in ways:
                 part = way + more
                 name = label or f"{prefix} {self._name(self._subject(about, then))}"
-                found |= self._add(self._needed(then, needs), name, part, then, sentence)
+                found |= self._add(needs, name, part, then, sentence)
         return found
 
     def _never(self, about: Any, ways: Iterable[_Part], record: Term = 0) -> bool:
@@ -577,7 +670,8 @@ class Axioms:
             raise _Unused(SWITCHED_OFF)
 
     def _add(self, needs: str, label: str, part: _Part, then: Pattern, sentence: str = "") -> bool:
-        self._require(needs)
+        switch = self._needed(then, needs)
+        self._require(switch)
         when = tuple(dict.fromkeys(part.when))
         tests = tuple(dict.fromkeys(test for test in part.tests if not _is_settled(test)))
         if any(_is_settled(test) is False for test in part.tests):
@@ -594,18 +688,48 @@ class Axioms:
         if not bound.issuperset(term for test in (then, *tests) for term in test
                                 if isinstance(term, int)):
             raise _Unused(OTHER)
+        if isinstance(then[2], Some):
+            self.exists.append(numbered(when, then, tests))
+            if len(self.exists) - 1 not in self._certain.used:
+                self.unused[EXISTS] += 1
+                return False
         self._mark(*part.nodes)
-        if then in when:
+        if then in when or isinstance(then[2], Some):
             return True
-        if len(when) == 1 and not tests and self._is_plain(when[0], then):
+        if part.reasons:
+            when = self._shortened(when)
+        elif len(when) == 1 and not tests and self._is_plain(when[0], then):
             return True
-        written = write(label, sentence, when, then, tests, f"the rule {_switch(needs)}")
-        if not sentence:
-            written = written._replace(sentence=self._wording.sentence(written.rule))
+        written = write(label, sentence, when, then, tests, f"the rule {_switch(switch)}")
+        if needs == "swrl" or part.reasons or not sentence:
+            # What someone wrote about a SWRL rule may not say what it does.
+            said = self._wording.sentence(written.rule)
+            if part.reasons:
+                said = f"{said[:-1]}, because {listed(list(dict.fromkeys(part.reasons)))}."
+            written = written._replace(sentence=f"{sentence} {said}".strip())
         known = self.rules.get(written.rule.key)
         # Two axioms can say the same. The words must not depend on which one comes first.
         self.rules[written.rule.key] = min(filter(None, (known, written)), key=lambda one: one[:2])
         return True
+
+    def _shortened(self, when: tuple[Pattern, ...]) -> tuple[Pattern, ...]:
+        """Without a class that another one here is a kind of."""
+        for pattern in when:
+            x, predicate, kind = pattern
+            others = tuple(other for other in when if other != pattern)
+            if predicate == IS_A and any(
+                    other[:2] == (x, IS_A) and kind in self._certain.belongs.get(other[2], ())
+                    for other in others):  # type: ignore[call-overload]
+                when = others
+        return when
+
+    def reason(self, when: tuple[Pattern, ...], subject: Term, link: str, end: str,
+               asked: Any) -> str:
+        """Such as: every Margherita has topping a Mozzarella, which is a Cheese."""
+        said = self._about.get(asked, {})
+        fillers = [node.value for name in ("someValuesFrom", "onClass")
+                   for node in said.get(OWL + name, ()) if isinstance(node, NamedNode)]
+        return self._wording.reason(when, subject, link, end, *fillers)
 
     def _is_plain(self, when: Pattern, then: Pattern) -> bool:
         """Whether a rule only says that one term is a kind of another, which needs no rule."""
@@ -729,7 +853,7 @@ def _put(part: _Part, variable: int, term: Any) -> _Part:
             left, right = right, left
         tests.append(Test(name, left, right))
     return _Part(tuple(_filled(pattern, variable, term) for pattern in part.when),
-                 tuple(tests), part.nodes)
+                 tuple(tests), part.nodes, part.reasons)
 
 
 def _is_settled(test: Test) -> bool | None:

@@ -10,7 +10,7 @@ import { matchPattern } from "./pattern.ts";
 import { membersAt, places, positionsOf, type Positions } from "./places.ts";
 import { canonical, Cursors, valid } from "./request.ts";
 import { Budget, Run, Stopped } from "./run.ts";
-import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, type Scope } from "./scope.ts";
+import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, type Scope } from "./scope.ts";
 import { fold } from "./text.ts";
 import { contentsOf, membersOf, totals, valuesOf } from "./totals.ts";
 
@@ -164,13 +164,16 @@ export class Engine {
       const only = category === undefined ? -1 : CATEGORIES.indexOf(category);
       const buckets: number[][] = [[], [], [], []];
       const counts = new Map<number, number>();
+      const count = (type: number) => { counts.set(type, (counts.get(type) ?? 0) + 1); };
       for (const item of at.byRank) {
         run.tick();
         if (only >= 0 && at.category[item] !== only) continue;
         // With nothing to look for, records come first, then classes, relationships and rules.
         const place = item === exact ? 0 : wanted ? position(at.text[item], wanted) : at.category[item];
         if (place < 0 || origin !== undefined && !scope.declaredIn(item).some(filter.graph)) continue;
-        for (const type of scope.classesOf(item)) counts.set(type, (counts.get(type) ?? 0) + 1);
+        // The same as `classesOf`, without making a list for each of a million records.
+        if (at.type[item] >= 0) count(at.type[item]);
+        at.moreTypes.get(item)?.forEach(count);
         if (filter.item(item)) buckets[place].push(item);
       }
       const byClass = [...counts].sort(([a, m], [b, n]) => n - m || at.rank[a] - at.rank[b]);
@@ -471,8 +474,8 @@ function schema(scope: Scope, contents: ReturnType<typeof contentsOf>): Omit<Out
   const leadsToValue = (item: number) =>
     at.valuePredicate.subarray(at.firstValue[item], at.firstValue[item + 1]).some(predicate => predicate === range);
   const records = recordsOf(scope);
-  const [classes, relationships, rules] = [CLASS, RELATIONSHIP, RULE].map(category => terms(scope, category));
-  if (classes.length + relationships.length + rules.length > 2000) throw new Stopped("budget");
+  const [classes, relationships] = [CLASS, RELATIONSHIP].map(category => terms(scope, category));
+  if (classes.length + relationships.length > 2000) throw new Stopped("budget");
   return {
     classes: classes.filter(item => !META.includes(at.ids[item])).map(item => ({ item: scope.item(item), broader: related(item, SUBCLASS), records: records(item) })),
     relationships: relationships.filter(item => !META.includes(at.ids[item])).map(item => ({
@@ -480,6 +483,5 @@ function schema(scope: Scope, contents: ReturnType<typeof contentsOf>): Omit<Out
       links: links.get(item) ?? 0, literal: !links.has(item) && (valued.has(item) || leadsToValue(item)),
       ...(contents.has(item) ? { holds: contents.get(item) } : {}),
     })),
-    rules: rules.map(item => scope.item(item)),
   };
 }

@@ -92,7 +92,7 @@ export function readCount(input: string, schema: Schema): CountReading | undefin
   // A link called "Of sample" would swallow part of "the number of samples".
   const { text: marked, marks } = markNames(folded, { ...schema, relationships: schema.relationships.filter(({ item }) => !/^(?:of|in|for|by|per|at) /i.test(item.label)) });
   const at = (mark?: string) => mark === undefined ? undefined : marks[Number(mark.slice(2, -1))];
-  const text = marked.replace(/^(how many <c\d+>)(?: records?)? (?:do|does) (?:each|every|an?) (<c\d+>) have$/, "$1 per $2");
+  const text = marked.replace(/^(how many <[cr]\d+>)(?: records?)? (?:do|does) (?:each|every|an?) (<c\d+>) have$/, "$1 per $2");
   const [, counts, word, about, rest = text] = HEAD.exec(text) ?? [];
   const [, before, ...groups] = TAIL.exec(rest) ?? [undefined, rest];
   if (!counts && !word && !groups.length) return undefined;

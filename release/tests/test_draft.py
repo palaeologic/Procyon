@@ -124,6 +124,14 @@ class InstanceTests(DraftCase):
                           "mRNALevel": "mRNA level"})
         self.assertEqual(records.types, {"a": "HelperTCell", "b": None})
 
+    def test_names_from_identifiers_keep_the_names_of_molecules_whole(self) -> None:
+        names = {"hasCountryOfOrigin": "Has country of origin", "IgG1Isotype": "IgG1 isotype",
+                 "CD4PositiveTCell": "CD4 positive T cell", "hasMyD88Level": "Has MyD88 level",
+                 "IFNgammaResponse": "IFNgamma response", "bindsIgG": "Binds IgG",
+                 "TNFalpha": "TNFalpha", "IL2Ralpha": "IL2Ralpha"}
+        definitions, _, _ = self.open(" ".join(f":a a :{name} ." for name in names))
+        self.assertEqual({key: definitions.labels[key] for key in names}, names)
+
     def test_a_source_without_any_names_is_reported_once(self) -> None:
         _, records, report = self.open(":oak_1 a :Tree ; :near :oak_2 . :oak_2 a :Tree .")
         self.assertEqual(sorted(records.labels.values()), ["oak 1", "oak 2"])
@@ -191,6 +199,27 @@ class InstanceTests(DraftCase):
         self.assertEqual([text for *_, text in self.calculated.notes], [
             "“Cell one → Carries → CD3” can't be true. It can't be that Cell one carries CD3."])
 
+    def test_a_rule_with_an_address_is_no_record(self) -> None:
+        """The way older editors write rules."""
+        swrl = "http://www.w3.org/2003/11/swrl"
+        definitions, records, report = self.open(LAB + f"""
+            @prefix swrl: <{swrl}#> .
+            :size-rule a swrl:Imp ; rdfs:label "Large cell" ; swrl:body (
+                [ a swrl:DatavaluedPropertyAtom ; swrl:propertyPredicate :size ;
+                    swrl:argument1 :var-x ; swrl:argument2 :var-s ]
+                [ a swrl:BuiltinAtom ; swrl:builtin <{swrl}b#greaterThan> ;
+                    swrl:arguments ( :var-s 7 ) ] ) ;
+                swrl:head ( [ a swrl:ClassAtom ; swrl:classPredicate :Marker ;
+                    swrl:argument1 :var-x ] ) .
+            :var-x a swrl:Variable . :var-s a swrl:Variable . :mine a swrl:Builtin .
+            :apart a owl:AllDisjointClasses ; owl:members ( :Cell :Marker ) .""")
+        self.assertEqual(set(records.labels), {"t1", "cd3"})
+        self.assertIn("Large cell", definitions.labels.values())
+        self.assertIn(("t1", "rdf_type", "Marker"), self.calculated.facts)
+        self.assertTrue(any(text.endswith("Nothing is both a Cell and a Marker.")
+                            for *_, text in self.calculated.notes))
+        self.assertIn("and 2 instances", report)
+
     def test_own_rules_go_with_the_file(self) -> None:
         rules = self.file("""PREFIX : <https://example.org/lab#>
             RULE "Large cell" "A cell of more than 7 is a T cell."
@@ -245,6 +274,13 @@ class ClassTests(DraftCase):
         self.assertNotIn("unused", definitions.labels.values())
         self.assertIn("1 terms that the source marks as obsolete", report)
         self.assertIn("Showing the classes.", report)
+
+    def test_rules_about_instances_are_counted_where_classes_are_shown(self) -> None:
+        left = "OWL statements that a graph of records can't show"
+        self.assertIn(f" 1 {left}", self.open(self.TERMS)[2])
+        self.assertIn(f" 3 {left}", self.open(self.TERMS + """
+            [] a owl:AllDisjointClasses ; owl:members ( obo:XX_1 obo:YY_1 ) .
+            :rule a <http://www.w3.org/2003/11/swrl#Imp> .""")[2])
 
     def test_a_few_instances_dont_hide_the_classes(self) -> None:
         many = "".join(f':C{i} a owl:Class ; rdfs:label "C{i}" .' for i in range(30))

@@ -1,6 +1,7 @@
 """What rules and contradictions say, in plain words made from the labels of the ontology."""
 
 from collections.abc import Callable, Collection, Iterable, Sequence
+import re
 from typing import Any
 
 from .derive import Fact, Statement
@@ -13,6 +14,14 @@ NOTHING = OWL + "Nothing"
 VERBS = {OWL + "sameAs": "is the same as", OWL + "differentFrom": "is different from"}
 SIZES = {"=": "{}", "!=": "other than {}", "<": "below {}", "<=": "of {} or less",
          ">": "above {}", ">=": "of {} or more"}
+# The sound decides: a unit, a urine sample and a UV lamp, but an uninfected cell, an NK cell and
+# an mRNA. Capitals count as spelled out, unless a vowel makes them a word, as in MAIT.
+AN = re.compile(r"(?!eu|one\b|ubi|uni(?!n|mm|mp|de)|ur[aeio]|us[aeu]|ut[eio]|(?-i:U[A-Z]))[aeiou8]"
+                r"|(?-i:[FHLMNRSX](?![AEIOU])[A-Z\d]|mRNA)", re.IGNORECASE)
+# Labels such as "part of", "located in", "adjacent to" and "in taxon" leave out an "is".
+# A word that ends with an "s" is most likely a verb, as in "regulates activity of".
+NO_VERB = re.compile(r"(in|on|at) .*|(\S*ly )*\S*ed (by|from|in|on|to|with)\b.*"
+                     r"|\S*(al|ar|ent|or|ous) to|(?!.*[^\sous]s\b).* of", re.IGNORECASE)
 MOST_NAMES = 12
 MOST_LETTERS = 2000
 
@@ -29,7 +38,7 @@ def listed(names: Sequence[str], last: str = "and") -> str:
 
 
 def an(name: str) -> str:
-    return f"{'an' if name[:1].lower() in 'aeiou' else 'a'} {name}"
+    return f"{'an' if AN.match(name) else 'a'} {name}"
 
 
 class Wording:
@@ -68,6 +77,18 @@ class Wording:
             return f"Nothing {said}."
         return f"Whatever {said} {self._link(rule.then, rule, {})}."
 
+    def reason(self, when: tuple[Pattern, ...], subject: Any, link: str, end: str,
+               wanted: str = "") -> str:
+        """Why there is always a link that a condition asks for, to something of the class `end`."""
+        says = f"{self._verb(link)} {an(self._name(end)) if end else 'something'}"
+        if len(when) == 1 and when[0][1] == IS_A:
+            says = f"every {self._name(str(when[0][2]))} {says}"
+        else:
+            says = f"{self._term(subject)} {says}"
+            says = f"if {listed([self._told(one) for one in when])}, {says}" if when else says
+        return says if not end or wanted in ("", end, OWL + "Thing") else (
+            f"{says}, which is {an(self._name(wanted))}")
+
     def _link(self, pattern: Pattern, rule: Rule, classes: dict[Any, str]) -> str:
         _, predicate, target = pattern
         if predicate == IS_A:
@@ -82,23 +103,24 @@ class Wording:
 
     def _about_several(self, rule: Rule) -> str:
         """The form that names each thing with a letter, which always works."""
-        def term(one: Any) -> str:
-            return chr(ord("A") + one % 26) if isinstance(one, int) else self._thing(one)
-
-        def told(pattern: Pattern) -> str:
-            subject, predicate, target = pattern
-            if predicate != IS_A:
-                return f"{term(subject)} {self._verb(predicate)} {term(target)}"
-            kind = f"a {term(target)}" if isinstance(target, int) else an(self._thing(target))
-            return f"{term(subject)} is {kind}"
-
-        parts = [told(pattern) for pattern in rule.when]
+        parts = [self._told(pattern) for pattern in rule.when]
         for test in rule.tests:
-            other = term(test.right) if isinstance(test.right, int) else None
-            parts.append(f"{term(test.left)} is {self._size(test, other)}")
+            other = self._term(test.right) if isinstance(test.right, int) else None
+            parts.append(f"{self._term(test.left)} is {self._size(test, other)}")
         if rule.then[2] == NOTHING:
             return f"It can't be that {listed(parts)}."
-        return f"If {listed(parts)}, then {told(rule.then)}." if parts else f"{told(rule.then)}."
+        said = f"{self._told(rule.then)}."
+        return f"If {listed(parts)}, then {said}" if parts else said
+
+    def _told(self, pattern: Pattern) -> str:
+        subject, predicate, target = pattern
+        if predicate != IS_A:
+            return f"{self._term(subject)} {self._verb(predicate)} {self._term(target)}"
+        kind = f"a {self._term(target)}" if isinstance(target, int) else an(self._thing(target))
+        return f"{self._term(subject)} is {kind}"
+
+    def _term(self, one: Any) -> str:
+        return chr(ord("A") + one % 26) if isinstance(one, int) else self._thing(one)
 
     def _size(self, test: Sequence[Any], other: str | None = None) -> str:
         comparison, _, right = test
@@ -112,7 +134,8 @@ class Wording:
         label = self._name(predicate)
         if predicate in self._attributes and not label.lower().startswith("has"):
             return f"has {label}"
-        return label[0].lower() + label[1:] if label[1:2].islower() else label
+        verb = label[0].lower() + label[1:] if label[1:2].islower() else label
+        return f"is {verb}" if NO_VERB.fullmatch(label) else verb
 
     def _thing(self, term: Any) -> str:
         if isinstance(term, str):

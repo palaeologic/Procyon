@@ -259,8 +259,11 @@ export interface Inputs {
 export interface Outputs {
   /** `contents` counts records by class, or calculated links by relationship. */
   catalog: { entries: { graph: Graph; contents: Count[] }[]; types: Count[] };
-  /** `places` counts the records with a position of their own. */
-  schema: { classes: ClassTerm[]; relationships: RelationshipTerm[]; rules: Item[]; places: number };
+  /**
+   * `places` counts the records with a position of their own. Rules aren't in it, since there can
+   * be thousands. `search` lists them, page by page.
+   */
+  schema: { classes: ClassTerm[]; relationships: RelationshipTerm[]; places: number };
   /**
    * `types` counts every match by class, before the class filter is applied. `also` says, by
    * identifier, under which other name an item was found whose own name doesn't match.

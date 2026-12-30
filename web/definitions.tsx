@@ -34,9 +34,18 @@ export function Definitions({ dark, browse }: { dark: boolean; browse: (type: st
       <tbody>{schema.relationships.map(({ item, from, to, broader, links, literal }) => <tr key={item.id} aria-current={current === item.id || undefined}>
         <td><button type="button" className="cell" onClick={() => pick(item)}>{item.label}</button></td><td>{ends(from)}</td><td>{literal ? "a value" : ends(to)}</td>
         <td>{broader.map(name).join(", ")}</td><td>{literal ? "" : links ? number(links) : "None"}</td></tr>)}</tbody></table></section>
-    {schema.rules.length > 0 && <section aria-label="Rules"><h2>Rules</h2><p className="hint">Rules are applied when data is released. Every fact they add is marked Calculated and explains itself.</p>
-      <div className="cards">{schema.rules.map(rule => <ItemRow key={rule.id} item={{ ...rule, typeLabel: rule.description ?? rule.typeLabel }} lookOf={lookOf} current={current === rule.id} onClick={() => pick(rule)}/>)}</div></section>}
+    <Rules current={current} pick={pick}/>
   </main>;
+}
+
+function Rules({ current, pick }: { current?: string; pick: (item: Item) => void }) {
+  const { lookOf } = useData();
+  const found = useAnswer("search", { text: "", category: "rule", limit: 50 });
+  const rules = found.all.flatMap(page => page.data?.items ?? []);
+  if (found.last?.complete && !rules.length) return null;
+  return <section aria-label="Rules"><h2>Rules</h2><p className="hint">Rules are applied when data is released. Every fact they add is marked Calculated and explains itself.</p>
+    <div className="cards">{rules.map(rule => <ItemRow key={rule.id} item={{ ...rule, typeLabel: rule.description ?? rule.typeLabel }} lookOf={lookOf} current={current === rule.id} onClick={() => pick(rule)}/>)}</div>
+    <ListState pages={found} what="rules"/></section>;
 }
 
 /** More than this many classes, each with its links, is a picture nobody can read. */

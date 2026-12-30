@@ -17,7 +17,7 @@ const schema: Schema = {
     term("Volume", ["Sample"], [], "numbers"), term("Taken on", ["Sample"], [], "dates"), term("Status", ["Sample"], [], "text"), term("Isotype", ["Antibody"], [], "text"),
     term("Dilution", ["Staining"], [], "numbers"), term("Name", ["Country"], [], "text", "Country_name"), term("Name", ["Antibody"], [], "text", "Antibody_name"), term("Seen by", [], ["Site"]),
   ],
-  rules: [], places: 0,
+  places: 0,
 };
 const read = (text: string) => {
   const reading = readCount(text, schema);
@@ -36,6 +36,13 @@ describe("a question about numbers, in words", () => {
     expect(read("samples per year of taken on, and by class")).toEqual({ ...wanted, by: [{ ...month, per: "year" }, { by: "class" }] } as never);
     expect(read("How many samples per country?")).toEqual({ ...wanted, by: [{ by: "record", along: out("Taken_at", "Lies_in") }] } as never);
     expect(read("How many sites have a country?")).toEqual({ type: "Site", where: [{ predicate: "Lies_in", direction: "out", type: "Country" }], measure: "records", by: [] } as never);
+  });
+
+  test("counts records whose class has the name of a link", () => {
+    const named: Schema = { ...schema, relationships: [...schema.relationships, term("Antibodies", ["Site"], ["Antibody"])] };
+    for (const text of ["How many antibodies per site?", "How many antibodies does each site have?", "Antibodies by site"]) {
+      expect(readCount(text, named)).toEqual({ question: { type: "Antibody", where: [] }, counting: { measure: "records", by: [{ by: "record", along: [{ predicate: "Antibodies", direction: "in" }] }] } });
+    }
   });
 
   test("adds up and compares an attribute, and finds out whose it is", () => {

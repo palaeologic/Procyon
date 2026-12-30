@@ -2,7 +2,7 @@
 # Runs a command against the MySQL that GitHub's Linux machines come with. Only for those: this
 # neither installs nor downloads anything, because MySQL is under the GPL.
 #
-#   sh packaging/ci/mysql.sh bun test sources/sql
+#   sh packaging/ci/mysql.sh bun test tests/live.test.ts sources/sql
 #
 # The command gets PROCYON_TEST_MYSQL_URL, for an account that may create databases and users.
 set -eu

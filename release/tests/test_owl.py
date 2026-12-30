@@ -314,7 +314,10 @@ class SwrlTests(OwlCase):
             ("Rule for q", "If A is an A and A p B, then A q B.")})
         turtle = self.rule % ('rdfs:label "S1" ; rdfs:comment "As the author says." ;',
                               self.known + self.linked, self.found)
-        self.assertEqual(self.sentences(turtle), {("S1", "As the author says.")})
+        self.assertEqual(self.sentences(turtle), {
+            ("S1", "As the author says. If A is an A and A p B, then B is a B.")})
+        turtle = turtle.replace("says.", "says")
+        self.assertIn("says. If A", self.sentences(turtle).pop()[1])
 
     def test_comparisons(self) -> None:
         size = ("[ a swrl:DatavaluedPropertyAtom ; swrl:propertyPredicate :size ; "
@@ -334,6 +337,10 @@ class SwrlTests(OwlCase):
                      "a is A, b is B", "a same b, b same a")
         self.follows(self.rule % ("", self.known + pair % "SameIndividual", self.found),
                      "a is A, b is D, a same b, b same a, c is A", "a is B, b is B, c is B")
+        turtle = self.rule % ("", self.known + self.known.replace(":A", ":C").replace(":x", ":y")
+                              + pair % "SameIndividual", self.linked)
+        self.assertIn(("Rule for p", "If A is an A and A is a C, then A p A."),
+                      self.sentences(turtle))
         both = self.known + self.known.replace(":x", ":y") + pair % "DifferentIndividuals"
         self.follows(self.rule % ("", both, self.linked), "a is A, b is A, c is A, a not b",
                      "a p b, b p a")
@@ -357,12 +364,13 @@ class CountTests(OwlCase):
         ontology = self.ontology(self.turtle)
         # Two unfit restrictions of four statements each, a hint, and a class from elsewhere.
         self.assertEqual(ontology.left_out, 2 * 4 + 2)
-        self.assertEqual(ontology.unused, {owl.EXISTS: 3})
+        # That each A has a C is no news, since only what has one is an A by definition.
+        self.assertEqual(ontology.unused, {owl.EXISTS: 2})
 
     def test_a_switch_that_is_off_leaves_out_all_of_it(self) -> None:
         ontology = self.ontology(self.turtle, ["rule_subclass"])
         self.assertEqual((ontology.own_rules, ontology.content.rules), ([], {}))
-        self.assertEqual(ontology.unused[owl.SWITCHED_OFF], 2)
+        self.assertEqual(ontology.unused, {owl.SWITCHED_OFF: 4})
         self.assertNotIn(("A", "rdfs_subClassOf", "B"), ontology.content.facts)
 
     def test_terms_that_are_not_declared(self) -> None:

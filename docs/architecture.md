@@ -4,6 +4,8 @@ Procyon turns RDF into released versions that never change, and lets people sear
 
 ```mermaid
 flowchart LR
+  files[Spreadsheets, databases,<br>Django, GraphQL APIs] --> import[Import<br>one RDF file]
+  import --> release
   rdf[RDF files, ontology,<br>shapes and policy] --> release
   subgraph offline [Where your data is prepared]
     release[Release step<br>checks, reasons, writes]
@@ -16,19 +18,23 @@ flowchart LR
   store --> pool
   provider[Sign-in provider] --> access
   permissions[Access catalog or<br>permission service] --> access
-  pool --> browser[Browser<br>graph, table, reasons]
+  pool --> browser[Browser<br>graph, table, map, reasons]
+  databases[(Live databases)] -.-> live[Live answers<br>instead of a release]
+  live -.-> browser
 ```
 
 | Part | Code | What it does |
 |---|---|---|
+| Import | [sources/](../sources), [integrations/django/](../integrations/django) | Turns tables, databases, GraphQL APIs and Django projects into one RDF file. The Django part runs inside the other project and depends on nothing but Django |
 | Release | [release/](../release), Python | Reads RDF and an ontology, refuses what doesn't fit, validates with SHACL, calculates conclusions, writes a version and makes it live |
-| Reasoner | [release/reasoner.py](../release/reasoner.py) | Calculates conclusions and their proofs. It knows nothing about files or releases, so a host can use it alone |
+| Reasoner | [release/reasoner.py](../release/reasoner.py), [release/owl.py](../release/owl.py), [release/typical.py](../release/typical.py), [release/rules.py](../release/rules.py), [release/derive.py](../release/derive.py) | Turns OWL, what follows from "some", and people's own rules into one kind of rule, and calculates conclusions with their proofs |
 | Contracts | [contract/](../contract) | The three agreements between the parts: exploration, release format, and sessions with access |
 | Engine | [engine/](../engine) | Answers questions about one exact set of graphs. It has no idea who is asking |
+| Live engine | [sources/sql/live.ts](../sources/sql/live.ts) | Answers the same questions with SQL, from databases as they are now |
 | Server | [server/](../server) | Signs people in, checks access, picks the worker, and limits what one person can use |
 | Interface | [web/](../web) | The app. It gets all its data through the exploration contract |
 
-Explorer reads released files only. It never connects to a source system.
+Explorer reads released files only, unless a server is started for live databases instead. Every import is a step of its own before the release, so only that step ever needs a password.
 
 ## One question, step by step
 
@@ -58,11 +64,17 @@ Oxigraph and Apache Jena Fuseki were the candidates. Procyon uses neither to ser
 - **Released data never changes**, so there is nothing to update, lock or keep in step.
 - **It is fast enough with room to spare.** With 500,000 records and 2.3 million facts, 95% of the 500-neighbour expansions take less than 30 ms with 50 people asking at once. The index is ready in under 3 seconds and takes about 230 MB.
 
-The limits: everything has to fit in memory, and there is no SPARQL. The engine sits behind the exploration contract, so a store can replace it if data outgrows one computer. Oxigraph still has a job: it parses RDF in the release step.
+The limit: everything has to fit in memory. The engine sits behind the exploration contract, so a store can replace it if data outgrows one computer. Oxigraph still has two jobs: it parses RDF in the release step, and it answers SPARQL for those who may ask in it.
 
-### No query language for readers
+### Query languages for those who know them
 
-The server never accepts SPARQL, so there is nothing to parse, restrict or get wrong. Questions with several conditions use a typed pattern with fixed limits. A workbench for experts would need its own design ([roadmap](roadmap.md)).
+Most people never need one. Questions with several conditions use a typed pattern with fixed limits, and there is nothing in it to parse, restrict or get wrong.
+
+SPARQL and GraphQL need a capability of their own, `query`. They reach exactly the reader's graphs and only read. SPARQL runs in a process for each exact set of graphs, which can be ended when a query takes too long. GraphQL uses the reader's own index, and its cost is counted before it runs. [Ask with SPARQL and GraphQL](query.md) has the details.
+
+### A live database instead of a release, never both
+
+A live source can't be checked, rolled back or explained ([roadmap](roadmap.md#live-sources-and-their-limits)). Mixed with released facts, it would weaken what those promise. So a server shows one or the other, and everything live says so. The same access rules apply: each database is one graph, and nobody hears of one they may not read.
 
 ### Reasoning during release, inside one audience
 
@@ -70,17 +82,17 @@ Conclusions are calculated once, when data is released. Explorer only reads them
 
 **A calculated fact is visible to exactly those who may see all of its evidence.** Each record graph is reasoned over alone, with its ontology, and its conclusions form a graph that requires both. No conclusion ever combines two record graphs. The price: a conclusion that would need two audiences isn't drawn, even for someone who may read both. If it appeared for them, its absence for others would become a hint.
 
-RDFS covers broader classes and relationships, and the classes at both ends of a link. OWL is out of scope.
+Everything that an ontology or a rule file says becomes the same small form: if some facts hold, then one more does. That covers most of OWL 2 RL, SWRL and people's own rules, with one evaluator and one way to explain. A conclusion may rest on earlier ones, and each has a "Why?" of its own. Records are never merged and never made up. [Reasoning](reasoning.md) says what that leaves out.
 
 ### Chains of links: calculated or looked up?
 
-RDFS has no transitive relationships. Procyon offers both ways, for different purposes:
+Links in a row can be summed up in two ways, for different purposes:
 
 | | Calculated during release | Path found when asked |
 |---|---|---|
 | Example | "Contained in", summed up from up to four "part of" links | How are these two records connected? |
 | Declared by | The ontology, for one relationship | Nobody. It follows any links |
-| Limit | Four links, with a note where a chain goes on | Four links and a fixed amount of work |
+| Limit | Four links for `procyon:chainOf`, more for a transitive relationship, with a note where a chain goes on | 20 links and a fixed amount of work |
 | Result | A calculated fact with a proof | A list of recorded links. Never a new fact |
 | Costs | Space: up to three conclusions for each record in a chain | Time, for each question |
 | Good for | A relationship with a settled meaning that people search and count | Discovery |
@@ -123,6 +135,9 @@ One graph holds up to 2,000 records. That is as many as we measured to stay quic
 | Results of a few recent searches | The same worker, so only people with the same graphs share them | 60 seconds |
 | Sessions: issuer, subject and end | Memory of the server | 60 minutes, or as set |
 | Answer of a permission service | Memory of the server | 5 seconds |
+| Tokens for programs: issuer, subject and end | Memory of the server | 8 hours, or until the owner signs out |
+| Released RDF for SPARQL | Memory of its process | Five minutes after the last query |
+| Files opened with `bun run open` | A private temporary folder | Until the command ends |
 | Saved views: steps, positions, a digest of the owner | PostgreSQL | Until deleted |
 | Light or dark | The reader's browser | Until changed |
 
@@ -140,6 +155,6 @@ Removed access works with the next request, or up to 5 seconds later with a perm
 
 ## Names
 
-IRIs of records never reach the browser. Inside Procyon each gets a short identifier, made from its namespace or from a digest ([Release](release.md#identifiers)). Names of graphs, their kind, audience and version come from the manifest, never from the text of an IRI.
+IRIs of records reach only readers with the capability `query`. Inside Procyon each gets a short identifier, made from its namespace or from a digest ([Release](release.md#identifiers)). Names of graphs, their kind, audience and version come from the manifest, never from the text of an IRI.
 
 Procyon prefers standard vocabularies: RDFS, SKOS, Dublin Core, SHACL and PROV-O. It adds a few terms for what they lack, in [vocab/procyon.ttl](../vocab/procyon.ttl). Their namespace, `https://w3id.org/procyon/vocab#`, is **proposed but not registered yet**. That takes a pull request to [w3id.org](https://w3id.org/) by the project owner.

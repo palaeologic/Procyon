@@ -21,9 +21,11 @@ None of the 16,000 requests failed. After the start, both indexes were ready in 
 Procyon remembers an answer for a minute, so most of these questions had been asked before. Counting is the most work of all. When 50 people had 50 different sets of 125,000 records counted at the same moment, by the class of what they link to, half waited up to 1.4 seconds and the last one 2.7. An answer may take 3 seconds. After that, Procyon stops and says so.
 
 ```sh
-bun bench/server.ts     # records, links, people and rounds can be given as numbers
-bun bench/engine.ts     # the engine alone, with the more unusual operations
+bun bench/server.ts
+bun bench/engine.ts
 ```
+
+The first takes records, links, people and rounds as numbers. The second measures the engine alone, with the more unusual operations.
 
 ## Numbers, long paths and the map
 
@@ -64,8 +66,10 @@ bun bench/paths.ts
 There is one index for each exact set of graphs that people use, and a second one for a moment when a new version loads. Give the server room for the peaks: a first guess is 500 MB, plus 100 MB for each index and million facts, plus 500 MB for each million facts in the largest one. "What changed" loads earlier versions as well and drops them two minutes after the last use.
 
 ```sh
-bun bench/memory.ts     # records and links can be given as numbers
+bun bench/memory.ts
 ```
+
+It takes records and links as numbers.
 
 ## SPARQL and GraphQL
 
@@ -86,8 +90,10 @@ One person asks one question after another, over HTTP. The larger release holds 
 
 A stopped query holds up only SPARQL, and only for people with exactly the same access. GraphQL uses the index that the app uses.
 
+Without an address, `bench/query.ts` measures the demo:
+
 ```sh
-bun bench/query.ts     # the demo
+bun bench/query.ts
 python bench/release.py --records 100000 --links 200000 --keep DIR && bun bench/query.ts DIR/releases
 ```
 
@@ -107,8 +113,10 @@ The budget, for 2,000 records on one graph: at least 30 frames a second while mo
 The map with 2,000 places opens in 0.6 seconds. It moves and zooms with 60 frames a second, and a key press shows within 32 ms in 95% of cases. The outline of the world is one file of 240 kB, or 97 kB compressed, that the browser loads when someone opens the first map.
 
 ```sh
-bun run build && bun bench/canvas.ts     # needs Google Chrome
+bun run build && bun bench/canvas.ts
 ```
+
+This needs Google Chrome.
 
 ## Hidden or invented
 
@@ -122,7 +130,7 @@ This says nothing about readers of *different* sets of graphs who share a comput
 
 ```sh
 bun bench/timing.ts
-bun bench/query.ts     # SPARQL and GraphQL
+bun bench/query.ts
 ```
 
 ## Releases

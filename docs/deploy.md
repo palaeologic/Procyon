@@ -44,7 +44,8 @@ All settings are environment variables. The server doesn't start if one is missi
 | `PROCYON_ISSUER_ORIGINS` | | More HTTPS origins, separated by commas, if the provider keeps its token or key addresses elsewhere. Every other address is refused |
 | `PROCYON_CLIENT_ID` | Yes | Name under which the provider knows Procyon |
 | `PROCYON_CLIENT_SECRET` | Yes | Its secret |
-| `PROCYON_RELEASES` | Yes | Release directory |
+| `PROCYON_RELEASES` | Yes, or `PROCYON_LIVE` | Release directory |
+| `PROCYON_LIVE` | Instead of `PROCYON_RELEASES` | File that names [live databases](databases.md#go-live-for-an-organisation) |
 | `PROCYON_POLICY` | Yes | File that says what must never be shown |
 | `PROCYON_PINS` | | File of approved releases. See [Approve releases](#approve-releases) |
 | `PROCYON_ACCESS_FILE` | | Access catalog. See [Access](#access) |
@@ -188,12 +189,12 @@ Both blocks belong inside `http`. We have not tested this example with nginx.
 [docs/release.md](release.md) describes the release configuration and every command. In short:
 
 ```sh
-python -m release check release.json --to /srv/procyon/releases     # writes nothing
+python -m release check release.json --to /srv/procyon/releases
 python -m release publish release.json --to /srv/procyon/releases
 python -m release status --to /srv/procyon/releases
 ```
 
-The server notices the new version by itself, builds the new index beside the old one, and switches when it is ready. If the new version isn't complete, intact and approved, the last good one stays and the log says why. The server's user needs to read the directory and must not be able to write to it.
+`check` writes nothing. The server notices the new version by itself, builds the new index beside the old one, and switches when it is ready. If the new version isn't complete, intact and approved, the last good one stays and the log says why. The server's user needs to read the directory and must not be able to write to it.
 
 **If you publish on another computer**, copy the folders `graphs/`, `rdf/` and `manifests/` first and `active.json` last. Copy it under another name and then rename it. Remove old files only after that.
 
@@ -269,11 +270,12 @@ The server writes one JSON object per line to its error output. No message holds
 | `release-changed` | Another release or mark is live |
 | `release-refused` | The live release can't be used. The last good one stays |
 | `graphs-refused` | One of its graph files can't be used |
+| `database-failed`, `database-back` | A [live database](databases.md#go-live-for-an-organisation) doesn't answer or its tables aren't what the mapping says, and later works again |
 | `query-stopped` | A SPARQL query took too long or needed too much memory. Its process was ended and started again |
 | `sign-in-refused` | Someone came back from the identity provider without a valid sign-in |
 | `worker-stopped`, `answer-failed`, `request-failed` | Something went wrong inside. Please report it if it happens again |
 
-Watch above all for `release-refused` and `graphs-refused`: readers still see data, but not the newest.
+Watch above all for `release-refused` and `graphs-refused`: readers still see data, but not the newest. With live databases, watch for `database-failed`: readers miss that database until it is back.
 
 ## Back up
 
