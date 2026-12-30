@@ -67,4 +67,4 @@ Every change runs these tests on GitHub. [CONTRIBUTING.md](CONTRIBUTING.md#comma
 | Pinned dependencies with known licences | `bun run notices --check` |
 | Container files match their digests | `python packaging/test_prepare.py` and `prepare.py --check` |
 
-Not tested: timing differences between sets of graphs on shared hardware, and the container while it runs. Nobody outside the project has audited the code.
+Measured but not part of every run: whether a hidden record takes the same time as one that doesn't exist ([Performance](docs/performance.md#hidden-or-invented)). Not tested: timing differences between sets of graphs on shared hardware, and the container while it runs. Nobody outside the project has audited the code.

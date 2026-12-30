@@ -46,14 +46,12 @@ try {
   });
   const cookies = await Promise.all(codes.slice(0, people).map(async code => (await post("/sign-in", { code })).headers.get("set-cookie")!.split(";")[0]));
 
-  const before = process.memoryUsage().rss;
   let start = performance.now();
   await Promise.all(cookies.slice(0, 2).map(cookie => post("/rpc", { v: 1, op: "catalog", input: {} }, cookie).then(response => response.text())));
   const ready = performance.now() - start;
-  Bun.gc(true);
   console.log(`${cpus()[0].model}, ${cpus().length} cores, ${(totalmem() / 2 ** 30).toFixed(0)} GB. Bun ${Bun.version}`);
   console.log(`${records.toLocaleString("en")} records, ${facts.toLocaleString("en")} facts, ${people} people at once, two separate indexes`);
-  console.log(`Both indexes ready after ${(ready / 1000).toFixed(1)} s, using about ${((process.memoryUsage().rss - before) / 1e6 / 2).toFixed(0)} MB each\n`);
+  console.log(`Both indexes ready after ${(ready / 1000).toFixed(1)} s\n`);
 
   const pick = (n: number) => "e" + String((n * 7919) % records).padStart(7, "0");
   const hub = { id: HUB, predicate: "recorded", direction: "out" } as const;

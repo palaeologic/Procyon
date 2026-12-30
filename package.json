@@ -17,8 +17,7 @@
     "lint": "bun lint contract engine server web scripts tests bench",
     "test": "bun test",
     "test:e2e": "playwright test",
-    "notices": "bun scripts/notices.ts",
-    "bench": "bun bench/engine.ts"
+    "notices": "bun scripts/notices.ts"
   },
   "dependencies": {
     "cytoscape": "3.33.4",
