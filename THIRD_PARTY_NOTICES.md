@@ -189,6 +189,27 @@ These packages check and test Procyon. Procyon doesn't distribute them, so their
 | [typescript](https://github.com/microsoft/TypeScript) | 5.9.3 | Apache-2.0 |
 | [undici-types](https://github.com/nodejs/undici) | 8.9.0 | MIT |
 
+## Example project only
+
+`examples/django-lab` and its tests need these Python packages. Procyon doesn't: it neither contains nor installs them. Each package carries its own text.
+
+| Name | Version | Licence |
+|---|---|---|
+| [asgiref](https://github.com/django/asgiref/) | 3.12.1 | BSD-3-Clause |
+| [django](https://github.com/django/django) | 5.2.20 | BSD-3-Clause |
+| [graphene](https://github.com/graphql-python/graphene) | 3.4.3 | MIT |
+| [graphene-django](https://github.com/graphql-python/graphene-django) | 3.2.3 | MIT |
+| [graphql-core](https://github.com/graphql-python/graphql-core) | 3.2.9 | MIT |
+| [graphql-relay](https://github.com/graphql-python/graphql-relay-py) | 3.2.0 | MIT |
+| [promise](https://github.com/syrusakbary/promise) | 2.3 | MIT |
+| [psycopg](https://github.com/psycopg/psycopg) | 3.3.11 | LGPL-3.0-only (approved) |
+| [python-dateutil](https://github.com/dateutil/dateutil) | 2.9.0.post0 | BSD-3-Clause |
+| [setuptools](https://github.com/pypa/setuptools) | 70.3.0 | MIT |
+| [six](https://github.com/benjaminp/six) | 1.17.0 | MIT |
+| [sqlparse](https://github.com/andialbrecht/sqlparse) | 0.6.1 | BSD-3-Clause |
+| [text-unidecode](https://github.com/kmike/text-unidecode/) | 1.3 | Artistic-1.0-Perl OR GPL-2.0-or-later (approved) |
+| [typing-extensions](https://github.com/python/typing_extensions) | 4.16.0 | PSF-2.0 |
+
 ## Texts
 
 ### Text 1

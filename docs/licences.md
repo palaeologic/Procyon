@@ -17,8 +17,17 @@ Procyon is under the [MIT License](../LICENSE). This page says which licences th
 | WebKit and TinyCC inside Bun | LGPL 2.0 and 2.1, or later | Bun stays unmodified. Notices and source instructions come with it |
 | cssparser, cssparser-macros, selectors, dtoa-short and Mozilla's root certificates inside Bun | MPL 2.0 | Bun stays unmodified. The notices link to the source of these files |
 | libgcc_s and libstdc++ in the container recipe | GPL 3.0 or later, with the GCC Runtime Library Exception 3.1 | The files stay unmodified. Notices and source instructions come with them |
+| psycopg, for the Django example and its tests only | LGPL 3.0 | It stays unmodified. Whoever tries the example installs it from PyPI. Procyon never contains it |
+| text-unidecode, for the Django example and its tests only | Artistic License 1.0 or GPL 2.0 or later | The same |
 
 Nothing else is approved. MPL 2.0 covers single files, so Procyon's own code stays under MIT. Whoever passes on Bun has to say where the source of those files is. [packaging/README.md](../packaging/README.md#sources-and-how-to-relink) has the source instructions.
+
+## The Django example
+
+[examples/django-lab](../examples/django-lab) has a `requirements.txt` and an environment of its own. The check reads both and lists them under "Example project only". An approval with `group = "example"` counts there and nowhere else.
+
+- **psycopg comes without `psycopg-binary`**, which carries further libraries that nobody has approved. It uses the PostgreSQL library of your computer instead.
+- **setuptools stays at 70.3.0.** It turns `promise`, which only exists as source, into a package. Every later version up to 84.2.1 carries `autocommand`, which is under LGPL 3.0. That is also why `promise` has a file of its own: left alone, pip would download the newest setuptools to build it.
 
 ## What the check doesn't cover
 

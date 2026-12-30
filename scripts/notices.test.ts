@@ -22,10 +22,10 @@ const install = (name: string, licence: string, version = "1.0.0", folder = `nod
   put(`${folder}/package.json`, { name, version, license: licence, repository: `https://example.org/${name}` });
   put(`${folder}/LICENSE`, `${MIT}\nCopyright ${name} ${version}`);
 };
-const pip = (name: string, header: string, licence = `${MIT}\nCopyright ${name}`) => {
-  put(`.venv/lib/python3.10/site-packages/${name}-2.0.dist-info/METADATA`, `Name: ${name}\nVersion: 2.0\n${header}\n\nAbout`);
-  put(`.venv/lib/python3.10/site-packages/${name}-2.0.dist-info/licenses/LICENSE`, licence);
-  put(`.venv/lib/python3.10/site-packages/${name}-2.0.dist-info/RECORD`, `${name}/__init__.py,sha256=x,1\n`);
+const pip = (name: string, header: string, licence = `${MIT}\nCopyright ${name}`, home = "") => {
+  put(`${home}.venv/lib/python3.10/site-packages/${name}-2.0.dist-info/METADATA`, `Name: ${name}\nVersion: 2.0\n${header}\n\nAbout`);
+  put(`${home}.venv/lib/python3.10/site-packages/${name}-2.0.dist-info/licenses/LICENSE`, licence);
+  put(`${home}.venv/lib/python3.10/site-packages/${name}-2.0.dist-info/RECORD`, `${name}/__init__.py,sha256=x,1\n`);
 };
 /** Adds a list of parts to the wheel, the way build tools do. */
 const carry = (...components: object[]) => put(".venv/lib/python3.10/site-packages/graph-2.0.dist-info/sboms/parts.json", { components });
@@ -136,6 +136,23 @@ describe("the check fails when", () => {
     const problems = check(root);
     expect(problems.join("\n")).toContain(message);
   });
+});
+
+test("what is approved for the example stays in the example", () => {
+  const line = `driver==2.0 --hash=sha256:${HASH}\n`;
+  put("examples/django-lab/requirements.txt", line);
+  expect(write(root)[0]).toBe("examples/django-lab/.venv: expected one Python environment there. examples/django-lab/README.md says how to make it");
+  pip("driver", "License-Expression: LGPL-3.0-only", "LGPL", "examples/django-lab/");
+  expect(write(root).join()).toContain("pypi:driver: LGPL-3.0-only is copyleft");
+  const policy = readFileSync(join(root, "notices/approvals.toml"), "utf8");
+  put("notices/approvals.toml", `${policy}\n[[approved]]\ncomponent = "pypi:driver"\ngroup = "example"\nlicences = ["LGPL-3.0-only"]\ncondition = "Unmodified"\n`);
+  expect(write(root)).toEqual([]);
+  const file = readFileSync(join(root, "THIRD_PARTY_NOTICES.md"), "utf8");
+  expect(file.split("## Example project only")[1]).toContain("| 2.0 | LGPL-3.0-only (approved) |");
+  // In the release step the same package is as forbidden as before.
+  put("requirements.txt", `${readFileSync(join(root, "requirements.txt"), "utf8")}${line}`);
+  pip("driver", "License-Expression: LGPL-3.0-only");
+  expect(check(root).join()).toContain("pypi:driver: LGPL-3.0-only is copyleft");
 });
 
 test("a licence read by a person counts only for the text that person read", () => {
