@@ -25,7 +25,10 @@ const install = (name: string, licence: string, version = "1.0.0", folder = `nod
 const pip = (name: string, header: string, licence = `${MIT}\nCopyright ${name}`) => {
   put(`.venv/lib/python3.10/site-packages/${name}-2.0.dist-info/METADATA`, `Name: ${name}\nVersion: 2.0\n${header}\n\nAbout`);
   put(`.venv/lib/python3.10/site-packages/${name}-2.0.dist-info/licenses/LICENSE`, licence);
+  put(`.venv/lib/python3.10/site-packages/${name}-2.0.dist-info/RECORD`, `${name}/__init__.py,sha256=x,1\n`);
 };
+/** Adds a list of parts to the wheel, the way build tools do. */
+const carry = (...components: object[]) => put(".venv/lib/python3.10/site-packages/graph-2.0.dist-info/sboms/parts.json", { components });
 
 // A small project in which everything is in order. Each test breaks one thing.
 beforeEach(() => {
@@ -80,6 +83,12 @@ test("a project in order passes, and lists what it ships apart from what it only
   expect(file).toContain("GNU LESSER GENERAL PUBLIC LICENSE");
 });
 
+test("parts of a Python wheel pass when their licences do, and tools that only built it don't count", () => {
+  carry({ name: "graph", licenses: null }, { name: "both", licenses: [{ expression: "GPL-2.0-only OR MIT" }] },
+    { name: "named", licenses: [{ license: { id: "ISC" } }] }, { name: "compiler", scope: "excluded", licenses: [{ expression: "GPL-3.0-only" }] });
+  expect(check(root)).toEqual([]);
+});
+
 test("one text used twice is printed once", () => {
   put("node_modules/app/LICENSE", "Shared terms\r\nof both  \r\n");
   put("node_modules/deep/LICENSE", "Shared terms\nof both");
@@ -102,6 +111,9 @@ describe("the check fails when", () => {
     ["a shipped package is copyleft", () => install("deep", "GPL-3.0-only"), "npm:deep: GPL-3.0-only is copyleft"],
     ["a development package is copyleft", () => install("@tools/lint", "MPL-2.0"), "npm:@tools/lint: MPL-2.0 is copyleft"],
     ["a Python package is copyleft", () => pip("graph", "License-Expression: LGPL-3.0-or-later"), "pypi:graph: LGPL-3.0-or-later is copyleft"],
+    ["a Python wheel lists a copyleft part", () => carry({ name: "deep", licenses: [{ expression: "GPL-3.0-only" }] }), "pypi:graph/deep: GPL-3.0-only is not approved"],
+    ["a Python wheel lists a part without a licence", () => carry({ name: "libgcc", licenses: null }), "pypi:graph/libgcc: not stated is not approved"],
+    ["a Python wheel carries libraries without a list", () => put(".venv/lib/python3.10/site-packages/graph-2.0.dist-info/RECORD", "graph.libs/libc.so,sha256=x,1\n"), "pypi:graph: the wheel carries libraries of others"],
     ["Python metadata is vague", () => pip("graph", "License: BSD\nClassifier: License :: OSI Approved :: BSD License"), "pypi:graph: licence not stated"],
     ["an approval names another part", () => swap("notices/approvals.toml", '"Engine"', '"Other"'), "bun/Engine: LGPL-2.1-or-later is copyleft"],
     ["an approval names another licence", () => swap("notices/approvals.toml", "LGPL-2.1", "LGPL-2.0"), "bun/Engine: LGPL-2.1-or-later is copyleft"],

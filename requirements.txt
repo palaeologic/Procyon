@@ -1,6 +1,8 @@
-# Everything Release needs, for CPython 3.10 to 3.14 on macOS and Linux (glibc and musl),
-# on x86-64 and ARM64. Install with:
-#   pip install --require-hashes --only-binary=:all: -r requirements.txt
+# Everything Release needs, for CPython 3.10 to 3.14 on macOS and Linux with glibc, on x86-64
+# and ARM64. Install with:
+#   pip install --require-hashes --only-binary=:all: --no-deps -r requirements.txt
+# Alpine and other systems with musl are left out: the pyoxigraph wheels for them carry GCC's
+# libraries, whose licence nobody has approved for this step.
 # rdflib, pyshacl and pyoxigraph are used directly. The rest are what they need. All licences
 # are MIT, BSD, Apache-2.0 or, for owlrl, the W3C Software licence.
 html5rdf==1.2.1 \
@@ -27,9 +29,7 @@ pyoxigraph==0.5.14 \
     --hash=sha256:2d1b05161eaf583246ef2bc59584b2c56ef1961528a6d14995d1bc1b70549160 \
     --hash=sha256:e266376d7423261cf486f4553d582bcfcbc10389bae75fb336b7b0a727289fa3 \
     --hash=sha256:01d43d740a0513d949420afba7b0834239ef19a391727dc42fca2e3e7a955d2d \
-    --hash=sha256:c10563d6d6ce373ba28ef44c7449eef3f64ddb7a8cfb8fba4186002ff8e6bf24 \
-    --hash=sha256:8348240ecc55545fecfb7002ad3b0b00ba72c60133090c045e3695c340132e55 \
-    --hash=sha256:c03c2436183464a6159ad589d6e95a282c362120fe8579fc09dfcf755e485ba4
+    --hash=sha256:c10563d6d6ce373ba28ef44c7449eef3f64ddb7a8cfb8fba4186002ff8e6bf24
 pyparsing==3.3.4 \
     --hash=sha256:908d480b884e4c8418067f47abf4c4a90ac920b2b4e9436d6ca18080337b2dac
 pyshacl==0.40.2 \
@@ -41,8 +41,6 @@ wcwidth==0.9.6 \
     --hash=sha256:588d1eca0332b5032ac36d659a429f6a0ed37e30a9160101d08352568d9f7349 \
     --hash=sha256:8250f11f3f4bf48fe4bacb076ebea90ccf68bd01e95fc93bf2899e28536f9d56 \
     --hash=sha256:d71521ccee1bf117a6cc7d1fed8c8d926e908e5b8cda9bc6f84fef386be7233b \
-    --hash=sha256:e9dd836195f96d88671ca00e6ae1df2023c86017210bf6357daebd3ce7f2ebdc \
-    --hash=sha256:eab8b5b9a702918a4ecfc9461005020a6fc358df583c4be25fb198455624bd65 \
     --hash=sha256:a1e564ff7fc57c735e8d798048c2be7ccad6f6e8caa5e2e44979ec56b98aa85c
 zipp==4.1.2 ; python_version < "3.12" \
     --hash=sha256:b30cb6cd253122169c47de245ca24a86bac2a5d3802ba15bf7ba6414eb9e144d

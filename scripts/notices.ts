@@ -178,6 +178,23 @@ const CLASSIFIERS: Record<string, string> = {
   "OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
 };
 
+/**
+ * Problems with code that a wheel carries besides its own. Wheels name what was compiled or
+ * copied into them in lists of parts (PEP 770), and keep copied libraries in a folder of their own.
+ */
+function wheelProblems(folder: string, component: Component, policy: Policy): string[] {
+  interface Listed { name: string; scope?: string; licenses?: { expression?: string; license?: { id?: string; name?: string } }[] | null }
+  const lists = join(folder, "sboms");
+  const listed: Listed[] = existsSync(lists) ? readdirSync(lists).flatMap(file => json(join(lists, file)).components ?? []) : [];
+  const problems = listed.filter(({ name, scope }) => scope !== "excluded" && name !== component.name).flatMap(({ name, licenses }) => {
+    const licence = licenses?.map(one => one.expression ?? one.license?.id ?? one.license?.name ?? "").join(" AND ");
+    const verdict = assess({ ...component, name, licence, inside: component.id }, policy);
+    return "licences" in verdict ? [`${component.id}/${name}: ${verdict.licences.join(", ")} is not approved. The wheel lists it as one of its parts`] : [];
+  });
+  const copied = /^[^,\n]+\.(libs|dylibs)\//m.test(readFileSync(join(folder, "RECORD"), "utf8"));
+  return copied && !listed.length ? [...problems, `${component.id}: the wheel carries libraries of others and doesn't list them`] : problems;
+}
+
 function python(root: string, file: string, group: Group, policy: Policy, problems: string[]): Component[] {
   if (!existsSync(join(root, file))) {
     if (group === "release") problems.push(`${file}: missing`);
@@ -204,12 +221,13 @@ function python(root: string, file: string, group: Group, policy: Policy, proble
     if (!version) problems.push(`${id}: no pinned version in ${file}`);
     if (!/--hash=sha256:[0-9a-f]{64}(\s|$)/.test(line)) problems.push(`${id}: no integrity hash in ${file}`);
     const component: Component = { id, group, name, version: version ?? "", source: `https://pypi.org/project/${name}/`, texts: [] };
-    if (policy.supplied?.some(entry => entry.package === id)) return [component];
     const folder = installed.get(name);
     if (!folder) {
       if (site) problems.push(`${id}: not installed in .venv. Use Python 3.10, the only version that needs every package`);
       return [component];
     }
+    problems.push(...wheelProblems(folder, component, policy));
+    if (policy.supplied?.some(entry => entry.package === id)) return [component];
     const header = readFileSync(join(folder, "METADATA"), "utf8").replace(/\r\n/g, "\n").split("\n\n")[0]!;
     const all = (key: string) => [...header.matchAll(new RegExp(`^${key}: (.+)$`, "gim"))].map(match => match[1]!.trim());
     const actual = all("Version")[0];

@@ -8,10 +8,10 @@ python -m release publish demo/release-2.json --to .local/releases
 
 One run reads the files, refuses anything outside the profile, validates with SHACL, calculates conclusions with their proofs, writes the files described in [contract/release.ts](../contract/release.ts), and only then switches one pointer. If any step fails, the live version stays exactly as it was.
 
-It needs Python 3.10 to 3.14 on macOS or Linux, and a local disk for the release directory.
+It needs Python 3.10 to 3.14 on macOS or Linux, and a local disk for the release directory. Alpine and other systems built on musl don't work.
 
 ```sh
-pip install --require-hashes --only-binary=:all: -r requirements.txt
+pip install --require-hashes --only-binary=:all: --no-deps -r requirements.txt
 ```
 
 ## Commands

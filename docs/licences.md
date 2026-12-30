@@ -15,18 +15,10 @@ Procyon is under the [MIT License](../LICENSE). This page says which licences th
 | Component | Licence | Condition |
 |---|---|---|
 | WebKit and TinyCC inside Bun | LGPL 2.0 and 2.1, or later | Bun stays unmodified. Notices and source instructions come with it |
+| cssparser, cssparser-macros, selectors, dtoa-short and Mozilla's root certificates inside Bun | MPL 2.0 | Bun stays unmodified. The notices link to the source of these files |
 | libgcc_s and libstdc++ in the container recipe | GPL 3.0 or later, with the GCC Runtime Library Exception 3.1 | The files stay unmodified. Notices and source instructions come with them |
 
-Nothing else is approved. [packaging/README.md](../packaging/README.md#sources-and-how-to-relink) has the source instructions.
-
-## Not decided yet
-
-**MPL-2.0 code inside Bun.** Bun 1.5.0 contains code under the Mozilla Public License 2.0, which Bun's own licence list doesn't mention:
-
-- the Rust crates `cssparser`, `cssparser-macros`, `selectors` and `dtoa-short`, which come with its HTML rewriter
-- root certificates converted from a Mozilla file
-
-MPL-2.0 covers single files. Procyon's own code stays under MIT, and whoever passes on an unmodified Bun has to say where the source of those files is. Until the owner decides, `bun run notices --check` fails and names these five parts.
+Nothing else is approved. MPL 2.0 covers single files, so Procyon's own code stays under MIT. Whoever passes on Bun has to say where the source of those files is. [packaging/README.md](../packaging/README.md#sources-and-how-to-relink) has the source instructions.
 
 ## What the check doesn't cover
 

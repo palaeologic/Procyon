@@ -18,6 +18,12 @@ licences = ["LGPL-2.0-or-later", "LGPL-2.1-or-later"]
 condition = "Inside an unmodified Bun binary, with notices and source instructions."
 
 [[approved]]
+component = "bun"
+parts = ["cssparser", "cssparser-macros", "selectors", "dtoa-short", "Mozilla root certificates"]
+licences = ["MPL-2.0"]
+condition = "Inside an unmodified Bun binary, with notices and links to the source of these files."
+
+[[approved]]
 component = "libgcc"
 licences = ["GPL-3.0-or-later WITH GCC-exception-3.1"]
 condition = "Unmodified, in the container recipe, with notices and source instructions."
@@ -56,6 +62,13 @@ licence = "MIT"
 source = "https://github.com/oven-sh/bun/tree/bun-v1.5.0/packages/bun-types"
 texts = ["bun/LICENSE.md", "bun/MIT.txt"]
 why = "The package has no licence file. These are the terms of Bun's repository, which it is part of."
+
+[[supplied]]
+package = "pypi:pyoxigraph"
+licence = "MIT OR Apache-2.0"
+source = "https://github.com/oxigraph/oxigraph/tree/v0.5.14/python"
+texts = ["pypi/pyoxigraph-LICENSE-MIT.txt"]
+why = "The wheel names both licences but holds neither text. This is the MIT one from its repository."
 
 [[supplied]]
 package = "npm:accessibility-checker-engine"

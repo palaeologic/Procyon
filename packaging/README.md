@@ -55,6 +55,7 @@ Some files in the image are under licences that give you the right to change the
 |---|---|---|
 | WebKit (JavaScriptCore), inside Bun | LGPL 2.0 and 2.1 or later, and BSD | [oven-sh/WebKit at 98ba5155](https://github.com/oven-sh/WebKit/tree/98ba5155977261a0fdb17431816ab17b7fff031b) |
 | TinyCC, inside Bun | LGPL 2.0 or later | [oven-sh/tinycc at 05f0fafa](https://github.com/oven-sh/tinycc/tree/05f0fafaa3be31e31d7b4b5c17dc60f62c991171) |
+| The MPL parts of Bun | MPL 2.0 | Linked one by one in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) |
 | Everything else in Bun | See the notices | [oven-sh/bun at bun-v1.5.0](https://github.com/oven-sh/bun/tree/bun-v1.5.0) |
 | libgcc_s and libstdc++ | GPL 3.0 or later, with the GCC Runtime Library Exception 3.1 | [GCC 15.2.0](https://gcc.gnu.org/pub/gcc/releases/gcc-15.2.0/gcc-15.2.0.tar.xz), with [Alpine's patches and build script](https://github.com/alpinelinux/aports/tree/7fa6e7fd3465c5ff89cc33a56d20bf4d59105aaf/main/gcc) |
 | musl | MIT | [musl 1.2.5](https://musl.libc.org/releases/musl-1.2.5.tar.gz), with [Alpine's patches and build script](https://github.com/alpinelinux/aports/tree/0792e2389e1ab4afe2d114bcc3daabcafe0931c3/main/musl) |
