@@ -15,6 +15,8 @@ export interface Source { id: string; origin: string; database: Database; unicod
 
 /** Milliseconds for a count, and for one of several databases. */
 const COUNTING = 1500, WAITING = 2000;
+/** Records that are read in one statement. */
+const PART = 2000;
 
 /** One question: when it has to end, and which databases haven't answered it. */
 export class Asking {
@@ -206,6 +208,12 @@ export class Records {
   /** The number that a statement gives beside the key of each record. */
   async numbers(ask: Asking, root: Class, statement: Sql): Promise<Map<string, number>> {
     return new Map((await ask.rows(root.source, statement)).map(row => [identify(root, row.slice(0, -1) as string[]), Number(row.at(-1))]));
+  }
+
+  /** The same as `read` for any number of records, in statements of a size that every database takes. */
+  async readMany(ask: Asking, refs: readonly Ref[]): Promise<Map<string, Full>> {
+    const parts = Array.from({ length: Math.ceil(refs.length / PART) }, (_, i) => refs.slice(i * PART, (i + 1) * PART));
+    return new Map((await Promise.all(parts.map(part => this.read(ask, part)))).flatMap(found => [...found]));
   }
 
   /** Everything about some records. One that is gone isn't in the answer. */
