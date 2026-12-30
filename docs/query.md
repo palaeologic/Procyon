@@ -1,10 +1,10 @@
 # Ask with SPARQL and GraphQL
 
-For people who know one of these languages, and for programs such as a notebook or another web application. Both languages ask the same released data that the app shows, and nobody sees more with them than in the app.
+For people who know one of these languages, and for programs such as a notebook or another web application. Both ask the released data that the app shows, and only the part that you can see there. SPARQL also shows the addresses of records and graphs, which the app leaves out.
 
-You need the capability `query` ([access](deploy.md#access)). For anyone else neither language is there.
+You need the capability `query` ([access](deploy.md#access)). For anyone else neither language is there. The same goes for a server that shows live databases, because both languages need released data.
 
-- **In the app**, open **Query**. It has examples made from your own data, and the records in an answer open in Explore.
+- **In the app**, open **Query**. It has examples made from your own data, and the records in an answer open in Explore. It is also there when you open files of your own with `bun run open`.
 - **From a program**, send a request with a token. See [From a program](#from-a-program).
 
 | | SPARQL | GraphQL |
@@ -47,7 +47,8 @@ Target 022,14
 | Its class, and all broader ones | `a` |
 | Classes | `?x a rdfs:Class` |
 | Attributes and links | `?x a rdf:Property` |
-| Notes on a record | `?note a procyon:Note ; dcterms:subject ?record ; rdfs:comment ?text` |
+| Notes that the release step made | `?note a procyon:Note ; dcterms:subject ?record ; rdfs:comment ?text` |
+| Notes from the publisher | `?record procyon:uncertain ?text` |
 
 `dcterms:` stands for `http://purl.org/dc/terms/` and `procyon:` for `https://w3id.org/procyon/vocab#`. [Released RDF](release.md#released-rdf) describes the rest.
 
