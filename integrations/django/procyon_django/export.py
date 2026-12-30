@@ -90,10 +90,13 @@ class Kind:
                  and _is_unique(field) and (CODES.search(field.name)
                                             or isinstance(field, models.SlugField))]
         self.code = min(codes, key=lambda field: not CODES.search(field.name), default=None)
+        # What to call a record without `str()`. A phone number is a short text too, so any other
+        # field than a name only counts if the model says nothing about names.
+        self.has_str = model.__str__ is not models.Model.__str__
         self.names = sorted(
-            (field for field in self.attributes if not field.choices and (
-                isinstance(field, models.CharField)
-                or isinstance(field, models.TextField) and field.name in NAMES)),
+            (field for field in self.attributes if isinstance(field, TEXT) and not field.choices
+             and (field.name in NAMES
+                  or isinstance(field, models.CharField) and not self.has_str)),
             key=lambda field: field.name not in NAMES)
         self.unread = [field for field in options.concrete_fields
                        if field in choice.hidden and not field.primary_key]
@@ -273,14 +276,14 @@ class Export:
                 for record in records:
                     name = shows = ""
                     try:
-                        name = self._name_of(record)
+                        name = self._name_of(record) if kind.has_str else ""
                     except Used as used:
                         if used.path and len(joins) < MOST_JOINS:
                             joins.append(used.path)
                             rows = rows.filter(pk__gte=record.pk)
                             break
                         shows = used.what
-                    if not name and type(record).__str__ is not models.Model.__str__:
+                    if kind.has_str and not name:
                         self.renamed[kind.model._meta.label, shows] += 1
                     yield record, name or self._plain_name(kind, record)
                 else:
@@ -288,8 +291,6 @@ class Export:
 
     def _name_of(self, record: models.Model) -> str:
         """`str(record)`, or nothing if that fails. Says what is missing if it takes a query."""
-        if type(record).__str__ is models.Model.__str__:
-            return ""
         try:
             with connections[record._state.db].execute_wrapper(_refuse):
                 try:

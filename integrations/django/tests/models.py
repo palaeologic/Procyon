@@ -113,7 +113,7 @@ class Everything(models.Model):
     moment = models.DateTimeField(null=True)
     clock = models.TimeField(null=True)
     lasted = models.DurationField(null=True)
-    level = models.IntegerField(choices=Level, null=True)
+    level = models.IntegerField(choices=Level.choices, null=True)
     details = models.JSONField(null=True)
     picture = models.FileField(null=True)
     raw = models.BinaryField(null=True)

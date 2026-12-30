@@ -18,3 +18,4 @@ INSTALLED_APPS = [
 MIGRATION_MODULES = {"contenttypes": None, "auth": None, "tests": None}
 MIDDLEWARE = []
 ROOT_URLCONF = None
+USE_TZ = True  # The default since Django 5.0. The export works with 4.2 too.

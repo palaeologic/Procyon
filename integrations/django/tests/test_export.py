@@ -39,7 +39,7 @@ def short(address: str) -> str:
 
 def at(record: Model) -> str:
     """The short address of a record. A narrower kind keeps the address of the broadest one."""
-    broadest = [type(record), *record._meta.all_parents][-1]
+    broadest = [type(record), *record._meta.get_parent_list()][-1]
     return f"id/{broadest.__name__}-{record.pk}"
 
 
@@ -285,9 +285,9 @@ class Names(TestCase):
         # An empty key needs no join and hides nothing.
         visits.append(Visit.objects.create(kind="both", donor=donor))
         found = Exported("tests.Visit", "tests.Donor")
+        plain = [f"Visit {visit.pk}" for visit in visits]
         self.assertEqual([found.name(visit) for visit in visits],
-                         ["plain", "Visit of D1", "nurse", "count", "broken", "empty", "donor",
-                          "Visit of D1", "Nobody saw D1"])
+                         ["plain", "Visit of D1", *plain[2:7], "Visit of D1", "Nobody saw D1"])
         self.assertIn("2 of tests.Visit (auth.User)\n  1 of tests.Visit (tests.Donor.contact)\n",
                       found.said)
         self.assertIn("str() fails or asks the database:\n  2 of tests.Visit\n", found.said)
@@ -310,7 +310,7 @@ class Private(TestCase):
         for name in ("Donor.contact", "Donor.password_hash", "ApiToken", "Login"):
             self.assertRegex(found.said, rf"tests\.{name}\b")
             self.assertEqual(found.of(name.replace(".", "_")), {})
-        self.assertEqual(found.name(self.donor), "D1")
+        self.assertEqual(found.name(self.donor), f"Donor {self.donor.pk}")
         self.assertEqual(found.of(self.donor)["Donor_secretion"], "normal")
         # They aren't even read.
         self.assertNotRegex(" ".join(found.queries), "password_hash|contact")
@@ -326,11 +326,11 @@ class Private(TestCase):
     def test_what_is_excluded_leaves_no_trace_not_even_in_a_name(self):
         found = Exported("tests", exclude=["tests.Donor"])
         self.assertNotRegex(found.text, "Donor|D1")
-        self.assertEqual(found.name(self.visit), "donor")
+        self.assertEqual(found.name(self.visit), f"Visit {self.visit.pk}")
         found = Exported("tests", exclude=["tests.Donor.code", "tests.Visit.kind"])
         self.assertNotIn("D1", found.text)
         self.assertEqual((found.name(self.donor), found.name(self.visit)),
-                         ("normal", f"Visit {self.visit.pk}"))
+                         (f"Donor {self.donor.pk}", f"Visit {self.visit.pk}"))
         found = Exported("tests", exclude=["tests.OrderLine"])
         self.assertEqual(found.of("Order_bottles"), {})
         found = Exported("tests", exclude=["tests.OrderLine.bottle"])
