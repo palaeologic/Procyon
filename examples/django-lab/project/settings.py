@@ -18,13 +18,14 @@ ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 # Nobody signs in, so nothing that this key protects has to outlive a restart.
 SECRET_KEY = get_random_secret_key()
 
-INSTALLED_APPS = ["procyon_django", "lab"]
+INSTALLED_APPS = ["graphene_django", "procyon_django", "lab"]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
 ]
 ROOT_URLCONF = "project.urls"
+GRAPHENE = {"SCHEMA": "lab.schema.schema", "MIDDLEWARE": []}
 
 
 def postgresql(address: str) -> dict[str, object]:
