@@ -330,6 +330,17 @@ describe("several databases", () => {
   };
 });
 
+test("numbers from before a database went away don't hide that it is away", async () => {
+  const { connection } = await make("sqlite", "flaky", lab("sqlite"));
+  let isAway = false;
+  const flaky: Database = { id: "flaky", kind: "sqlite", moment: work => connection.moment(work), close: () => connection.close(), rows: (statement, signal) => isAway ? Promise.reject(new Unusable("flaky: away")) : connection.rows(statement, signal) };
+  const { engine } = await engineOf([flaky]);
+  expect(await ask(engine, "catalog", {})).toMatchObject({ complete: true, graphs: [{ id: "flaky" }] });
+  isAway = true;
+  expect((await ask(engine, "search", { text: "cd4" })).reason).toBe("unavailable");
+  for (const op of ["catalog", "schema"] as const) expect(await ask(engine, op, {})).toMatchObject({ complete: false, reason: "unavailable", graphs: [{ missing: true }] });
+});
+
 describe("a live source", () => {
   test("gives a reason of its own for what it can't answer, and no wrong or empty answer", async () => {
     const { engine } = await engineOf([(await make("sqlite", "unsupported", lab("sqlite"))).connection]);

@@ -31,8 +31,8 @@ import { literal } from "./values.ts";
 interface Row { id: string; label: string; rank: number; found?: Found }
 interface Slice { rows: Row[]; hasMore: boolean; total?: number }
 
-/** Counting everything takes the longest, so the numbers in the overview may be a minute old. */
-const KEEP = 60_000, COUNT_ALL = 2500;
+/** Counting everything takes the longest, so the numbers in the overview may be a minute old. While a database is away, they are counted again sooner. */
+const KEEP = 60_000, KEEP_PART = 5000, COUNT_ALL = 2500;
 
 export class LiveEngine {
   /** Changes with the mapping and the databases, and not with their content. */
@@ -44,7 +44,7 @@ export class LiveEngine {
   private readonly attributes: ReadonlyMap<string, { one: Class; attribute: Attribute }>;
   private readonly guard: Guard;
   private readonly cursors: Cursors;
-  private readonly recent = new Map<string, { until: number; value: Promise<{ value: unknown; missing: ReadonlySet<string> }> }>();
+  private readonly recent = new Map<string, { until: number; value: Promise<unknown>; missing: ReadonlySet<string> }>();
 
   /** Up to `most` records are read as a whole, and then ranked, counted and ordered exactly like released data. */
   constructor(sources: Source[], { classes, links, ...about }: Model, policy: Policy, secret: string, private readonly most = 5000) {
@@ -79,6 +79,8 @@ export class LiveEngine {
       if (!reason) throw error;
       part = { reason, truncated: ["budget", "bytes", "timeout"].includes(reason) };
     }
+    // Numbers from before a database went away would say that it is still there.
+    for (const [key, { missing }] of this.recent) if (![...ask.missing].every(source => missing.has(source))) this.recent.delete(key);
     return { v: 1, snapshot: this.snapshot, graphs: this.graphs(ask), stale: false, complete: false, truncated: false, returned: 0, ...part };
   }
 
@@ -170,18 +172,18 @@ export class LiveEngine {
 
   /** Counts once for everyone who asks within a minute, whether or not the first of them waits for it. */
   private async remember<T>(key: string, ask: Asking, count: (ask: Asking) => Promise<T>): Promise<T> {
-    const now = Date.now();
     let known = this.recent.get(key);
-    if (!known || known.until <= now) {
+    if (!known || known.until <= Date.now()) {
       const own = new Asking(this.sources, AbortSignal.timeout(COUNT_ALL));
-      const fresh = known = { until: now + KEEP, value: count(own).then(value => ({ value, missing: own.missing })) };
+      const fresh = known = { until: Date.now() + KEEP, value: count(own), missing: own.missing };
       this.recent.set(key, fresh);
-      // What is missing now may be back soon.
-      fresh.value.then(({ missing }) => { if (missing.size) fresh.until = 0; }, () => { fresh.until = 0; });
+      fresh.value.then(() => { if (fresh.missing.size) fresh.until = Date.now() + KEEP_PART; }, () => { fresh.until = 0; });
     }
-    const { value, missing } = await known.value;
-    for (const source of missing) ask.missing.add(source);
-    return value as T;
+    try {
+      return await known.value as T;
+    } finally {
+      for (const source of known.missing) ask.missing.add(source);
+    }
   }
 
   // Lists of records
