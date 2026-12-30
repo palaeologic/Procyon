@@ -162,6 +162,7 @@ class Draft:
         # An ontology often names its authors as instances. They aren't what it is about.
         few = len(instances) * 10 < len(self._classes)
         self._shows_classes = show == "classes" or show is None and few
+        self._chose = show is None
         self._records = self._current(self._classes if self._shows_classes else
                                       instances | self._concepts(instances))
         if not self._shows_classes:
@@ -658,7 +659,7 @@ class Draft:
                f"{_many(len(self._files), 'file')}: {_many(classes, 'class', 'classes')}, "
                f"{_many(properties, 'relationship or attribute', 'relationships and attributes')} "
                f"and {_many(instances, 'instance')}.")
-        if classes and instances:
+        if classes and instances and self._chose:
             shown, other = (("classes", "instances") if self._shows_classes
                             else ("instances", "classes"))
             yield f"Showing the {shown}. To see the {other} instead, add: --show {other}"

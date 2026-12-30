@@ -1,4 +1,4 @@
-/** Opens someone's own files on their own computer, for them alone, and keeps nothing afterwards. */
+/** Opens someone's own files or databases on their own computer, for them alone, and keeps nothing afterwards. */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,7 @@ import { release } from "./release.ts";
 import { readPolicy, ReleaseDirectory, Unusable } from "./releases.ts";
 import { Sessions } from "./sessions.ts";
 import { codeSignIn } from "./signin.ts";
+import { gather, isSafe } from "../sources/index.ts";
 
 const HOURS = 12;
 /** One for each of several ontologies that are open at the same time. */
@@ -21,13 +22,17 @@ const PERSON = "On this computer";
 
 async function start(args: string[]) {
   onlyHere(process.env);
-  if (!args.some(arg => !arg.startsWith("-"))) throw new Unusable("Name at least one file, for example: bun run open examples/immunology.ttl");
+  if (!args.some(arg => !arg.startsWith("-"))) throw new Unusable("Name at least one file or database, for example: bun run open examples/immunology.ttl");
   const folder = mkdtempSync(join(tmpdir(), "procyon-open-"));
   process.on("exit", () => rmSync(folder, { recursive: true, force: true }));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(0));
 
   const sources = join(folder, "sources"), directory = join(folder, "releases");
-  if (!await release("draft", ...args, "--into", sources, "--to", directory)) throw new Unusable("Nothing was opened.");
+  const imported = join(folder, "sources.nt");
+  const files = await gather(args, imported);
+  // The rows of a table are what someone wants to see, however few there are.
+  if (files.includes(imported) && !args.includes("--show")) files.push("--show", "instances");
+  if (!await release("draft", ...files, "--into", sources, "--to", directory)) throw new Unusable("Nothing was opened.");
   const { title, start } = JSON.parse(readFileSync(join(sources, "open.json"), "utf8")) as { title: string; start: string };
   const report: Report = (event, detail) => console.error(detail ?? event);
   const releases = new ReleaseDirectory(directory, report);
@@ -73,7 +78,7 @@ async function ready(ask: () => Promise<unknown>) {
 
 if (import.meta.main) {
   start(process.argv.slice(2)).catch((error: unknown) => {
-    console.error(error instanceof Unusable ? error.message : whereabouts(error));
+    console.error(isSafe(error) ? error.message : whereabouts(error));
     process.exit(1);
   });
 }
