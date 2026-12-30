@@ -1,6 +1,6 @@
 # Performance
 
-Measured on 30 December 2026 on a laptop with an Apple M1 Pro (8 cores, 32 GB), with macOS, Bun 1.5.0 and Chrome. The data is synthetic and twice the size that Procyon was planned for: 500,000 records and 2,287,707 facts, with some records that have about 5,000 neighbours. Run the commands to measure your own computer.
+Measured on 30 December 2026 on a laptop with an Apple M1 Pro (8 cores, 32 GB), with macOS, Bun 1.5.0 and Chrome. The data is synthetic and twice the size that Procyon was planned for: 500,000 records and 2,287,707 facts, with some records that have about 5,000 neighbours. Run the commands to measure your own computer. [Databases](databases.md#how-long-an-answer-takes) has the same for live databases.
 
 ## Answers
 

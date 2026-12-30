@@ -28,7 +28,7 @@ bun dist/server/host.js
 
 Run it as a user of its own that can read its files and change none of them. [packaging/README.md](../packaging/README.md) describes a container instead, and [packaging/compose.host.yaml](../packaging/compose.host.yaml) is an example with every setting in place. That image has not been built or run yet.
 
-**Memory.** An index of two million facts takes about 230 MB, and up to 1.1 GB for a moment while it loads. [Performance](performance.md#memory) has a rule of thumb. People with the capability `query` need more: SPARQL loads the released RDF into a process of its own for each exact set of graphs. For 100,000 records with their proofs that takes about 1.1 GB, and one query can use as much again. Up to four sets are loaded at once, and each is dropped after five minutes without a query.
+**Memory.** An index of two million facts takes about 230 MB, and up to 1.1 GB for a moment while it loads. [Performance](performance.md#memory) has a rule of thumb. People with the capability `query` need more: SPARQL loads the released RDF into a process of its own for each exact set of graphs. For 100,000 records with their proofs that takes about 1.1 GB, and one query can use as much again. Up to four sets are loaded at once, and each is dropped after five minutes without a query. Up to four processes read a live SQLite file. With a million rows, each of them needs up to 200 MB. Leave room for all of this if you limit the memory.
 
 **Run one instance per address.** Sessions are kept in memory, so a second instance behind the same address doesn't know who signed in at the first. A restart signs everyone out.
 

@@ -65,7 +65,7 @@ Send the same again, and the API says what is wrong and saves nothing, because e
 .venv/bin/python manage.py procyon_export lab --output lab.nt
 ```
 
-The command only reads. It lists what it exported, and says that it left out the e-mail addresses of the suppliers. Procyon opens the file. If you haven't set up Procyon yet, [do that first](../../README.md#try-it).
+The command only reads. It lists what it exported, and says that it left out the e-mail addresses of the suppliers. Procyon opens the file. If you haven't set up Procyon yet, [do that first](../../README.md#set-it-up).
 
 ```sh
 cd ../..
