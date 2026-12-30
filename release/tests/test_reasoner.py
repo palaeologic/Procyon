@@ -8,7 +8,7 @@ from random import Random
 import re
 import unittest
 
-from release.reasoner import Fact, Proof, fingerprint, infer
+from release.reasoner import Fact, fingerprint, infer
 from release.terms import CHAIN, DOMAIN, RANGE, RULES, SUBCLASS, SUBPROPERTY, TYPE
 
 
@@ -138,11 +138,10 @@ class FingerprintTests(unittest.TestCase):
         text = (Path(__file__).resolve().parents[2] / "docs/release.md").read_text()
         example = re.findall(r"```\n(procyon-proof 1\n.*?)\n```", text, re.DOTALL)[0]
         expected = sha256(example.encode()).hexdigest()
-        records = [("target014", "recordedReceptor", "receptor008")]
-        ontology = [("recordedReceptor", SUBPROPERTY, "recordedAssociation")]
-        actual = fingerprint(("target014", "recordedAssociation", "receptor008"),
-                             Proof("rule_subproperty", (0,), (0,)), records, ontology,
-                             "set-a@2", "definitions@1", "1.0")
+        actual = fingerprint(
+            ("target014", "recordedAssociation", "receptor008"), "rule_subproperty",
+            ["premise set-a@2 target014 recordedReceptor receptor008",
+             f"premise definitions@1 recordedReceptor {SUBPROPERTY} recordedAssociation"], "1.0")
         self.assertEqual(actual, expected)
         self.assertIn(f"`{actual}`", text)
 

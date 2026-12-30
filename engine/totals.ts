@@ -122,7 +122,7 @@ class Sorter {
     const found = new Set<number>();
     for (const item of walk(this.scope, [from], this.hops.slice(skip), this.budget)) {
       if (this.grouping.by === "record") found.add(item + FIRST);
-      else if (this.grouping.by === "class") found.add(this.scope.at.type[item] < 0 ? MISSING : this.scope.at.type[item] + FIRST);
+      else if (this.grouping.by === "class") for (const type of this.scope.classesOf(item)) found.add(type + FIRST);
       else for (const text of valuesOf(this.scope, item, this.attribute, this.budget)) found.add(this.number(text));
     }
     return only(found);

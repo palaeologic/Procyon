@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Canvas } from "./canvas";
 import { useAnswer, useData } from "./data";
-import { Details, inOrder } from "./details";
+import { Details, From, inOrder } from "./details";
 import { PathDialog } from "./dialogs";
 import { useExplorer } from "./explorer";
 import { contentsAsJson, linksAsCsv, save } from "./export";
@@ -91,7 +91,7 @@ function Beginning() {
     <Mark look={lookOf(seed)} size={64}/><h2>{seed.label}</h2><p>{seed.typeLabel}</p>
     {groups.length > 0 && <><p className="lead">Choose what to follow. Nothing is loaded until you do.</p>
       <div className="ways">{groups.map(group => <button key={group.direction + group.predicate.id} type="button" disabled={!!busy} onClick={() => void expand(planFor(seed.id, group, filters))}>
-        <b>{number(group.count)}</b><span>{group.predicate.label}{group.direction === "in" && <em> from</em>}<small>{group.kinds.join(" and ")}</small></span><Icon name="add" size={16}/></button>)}</div></>}
+        <b>{number(group.count)}</b><span>{group.predicate.label}<From group={group}/><small>{group.kinds.join(" and ")}</small></span><Icon name="add" size={16}/></button>)}</div></>}
     {counts.last?.data && !groups.length && <p className="lead">No links are recorded for this record in the data you can see.</p>}
     <ListState pages={counts} what="links"/>
   </div>;

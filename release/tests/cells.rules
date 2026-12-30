@@ -1,0 +1,12 @@
+# Rules for cells.ttl, in the form that docs/reasoning.md explains.
+PREFIX : <https://example.org/cells#>
+
+RULE "Influences through a messenger"
+"A cell that secretes a messenger influences every cell the messenger activates."
+IF   { ?cell :secretes ?messenger . ?messenger :activates ?other }
+THEN { ?cell :influences ?other }
+
+RULE "Weak staining"
+"A staining diluted more than 100 times is weak."
+IF   { ?staining :dilution ?times . FILTER(?times > 100) }
+THEN { ?staining a :WeakStaining }

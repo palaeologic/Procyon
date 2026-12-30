@@ -91,9 +91,18 @@ export interface GraphFile {
   /** Subject, predicate, value, then datatype and language, either of which may be "". */
   values: [number, number, string, string, string][];
   notes: [number, Note["reason"], string][];
-  /** Conclusions only, one per fact: rule, then the numbers of the record facts and ontology facts behind it. */
-  proofs?: [rule: number, records: number[], ontology: number[]][];
+  /**
+   * Conclusions only, one per fact: rule, then the numbers of the statements about records and of
+   * the ontology facts behind it, both in reading order. Statements about records are numbered
+   * through: the facts of the record graph, then its values, then the facts of this graph, which
+   * have proofs of their own. `steps` is the size of the whole explanation: one, and the steps of
+   * every premise that is a conclusion itself. It is left out when it is 1.
+   */
+  proofs?: [rule: number, records: number[], ontology: number[], steps?: number][];
 }
+
+/** The most steps that one explanation may have. */
+export const MOST_STEPS = 100;
 
 /** What must never be loaded or shown, whatever a release says. */
 export interface Policy {
@@ -113,5 +122,12 @@ export const SUBPROPERTY = "rdfs_subPropertyOf";
 export const DOMAIN = "rdfs_domain";
 export const RANGE = "rdfs_range";
 export const CHAIN = "procyon_chainOf";
+export const EQUIVALENT_CLASS = "owl_equivalentClass";
+/** What else an ontology can say about its own terms and rules. */
+export const ABOUT_TERMS = [
+  "procyon_concludes", EQUIVALENT_CLASS, "owl_equivalentProperty", "owl_inverseOf", "owl_disjointWith",
+  "owl_propertyDisjointWith", "owl_SymmetricProperty", "owl_TransitiveProperty", "owl_FunctionalProperty",
+  "owl_InverseFunctionalProperty", "owl_AsymmetricProperty", "owl_IrreflexiveProperty",
+];
 /** Another name of a record. It is an attribute that search looks at too. */
 export const OTHER_NAME = "skos_altLabel";

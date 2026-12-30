@@ -124,6 +124,20 @@ test("the records at each place can be listed, and are the ones that were counte
   expect(ask("pattern", { ...everything("Sample"), at: { latitude: 0, longitude: 0 } })).toMatchObject({ total: 0, complete: true });
 });
 
+test("a record with several classes is on the map of each, and every map has as many records as the question", () => {
+  const found = [["basel", "rdf_type", "Harbour"], ["s1", "rdf_type", "Harbour"]] as [string, string, string][];
+  const sorted = reader([...OPEN, "found"], lab(drafts => {
+    Object.assign(drafts[0].items!, { Harbour: kind("Harbour"), own: { label: "Own rule", category: "rule" } });
+    drafts.push({ id: "found", role: "conclusions", requires: ["a", "terms"], entry: { audience: "open" }, facts: found, proofs: found.map(() => ["own", [], []]) });
+  }));
+  expect(list(everything("Harbour"), sorted)).toEqual([["basel", 47.5596, 7.5886, 2]]);
+  expect(list(everything("Site"), sorted)).toEqual(list(everything("Site")));
+  for (const { item, records } of ask("schema", {}, sorted).data!.classes) {
+    const { own, linked, unusable, missing } = data(everything(item.id), sorted);
+    expect(own + linked + unusable + missing).toBe(records);
+  }
+});
+
 test("places come in pages, the fullest first, with an exact total", () => {
   const first = ask("places", { ...everything("Site"), limit: 2 });
   expect(first).toMatchObject({ returned: 2, total: 5, complete: false, reason: "page", data: { own: 5, unusable: 1 } });

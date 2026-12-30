@@ -61,7 +61,6 @@ function GroupPicker({ schema, question, value, place, change }: { schema: Schem
     const before = along.slice(0, i), type = i ? classAt(schema, undefined, before) : question.type, name = type && label(type) || "linked record";
     const tail = value.by === "value" ? `value:${value.predicate}` : value.by, there = before.length ? { along: before } : {};
     const values = attributes(schema, type), links = i < LIMITS.along ? options(schema, type) : [];
-    const classes = values.length + links.length === 0 || schema.classes.some(({ item, broader, records }) => records > 0 && item.id !== type && type && broader.includes(type));
     return <select key={i} aria-label={i ? `What of the ${name}, group ${place}` : `Group ${place}`} value={i < along.length ? keyOf(along[i]) : tail} onChange={event => {
       const [kind, id] = event.target.value.split(/:(.*)/);
       if (kind === "in" || kind === "out") change({ by: "record", along: [...before, { predicate: id, direction: kind }] });
@@ -69,7 +68,7 @@ function GroupPicker({ schema, question, value, place, change }: { schema: Schem
       else change(kind === "class" ? { by: "class", ...there } : { by: "record", along: before });
     }}>
       {i > 0 && <option value="record">the {name} itself</option>}
-      {(classes || tail === "class" && i === along.length) && <option value="class">{i ? "its class" : "class"}</option>}
+      <option value="class">{i ? "its class" : "class"}</option>
       {values.length > 0 && <optgroup label={i ? `Attributes of the ${name}` : "Attributes"}>{values.map(({ item }) => <option key={item.id} value={`value:${item.id}`}>{item.label}</option>)}</optgroup>}
       {links.length > 0 && <optgroup label={i ? `Linked to the ${name}` : "Linked records"}>{links.map(({ term, direction }) => {
         const far = farClass(term, direction), known = far && label(far);

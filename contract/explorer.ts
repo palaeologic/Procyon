@@ -98,13 +98,16 @@ export interface Fact {
 /** Context to read before relying on a record. Never an error in the data. */
 export interface Note {
   graph: string;
-  reason: "missing" | "repeated" | "uncertain" | "limit" | "other";
+  reason: "missing" | "repeated" | "uncertain" | "limit" | "contradiction" | "other";
   text: string;
 }
 
 export interface Proof {
   rule: Item;
-  /** Original facts in reading order: recorded links first, then the definitions that connect them. */
+  /**
+   * Facts in reading order: links, classes and attributes of records first, then the definitions
+   * that connect them. A calculated one has an explanation of its own.
+   */
   premises: Fact[];
   reasoner: string;
   mapping: string;
@@ -123,6 +126,8 @@ export interface Group {
   count: number;
   /** Whether these links are recorded, calculated, or some of each. */
   kinds: Kind[];
+  /** The class of all these neighbours, when they share one and that is known. */
+  type?: Item;
 }
 
 export interface ClassTerm { item: Item; broader: string[]; records: number }
@@ -171,8 +176,9 @@ export interface ValueCondition {
 export interface Hop { predicate: string; direction: Direction }
 
 /**
- * What to group records by: the class they are shown with, a linked record, or an attribute.
- * `along` leads there link by link, and without it the record's own class or attribute counts.
+ * What to group records by: their narrowest classes, which are those that `search` counts them
+ * under, a linked record, or an attribute.
+ * `along` leads there link by link, and without it the record's own classes or attribute count.
  * Two groupings that start with the same links follow them together, so a site is only ever
  * paired with its own country.
  */

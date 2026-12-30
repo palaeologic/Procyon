@@ -3,8 +3,8 @@
 # The namespace https://w3id.org/procyon/vocab# is proposed and not registered yet, so its
 # IRIs don't lead anywhere today. Procyon never tries to open them.
 #
-# It holds only what the standard vocabularies lack: chains of links, review notes, and names
-# for the rules, so that a proof can say which one it followed.
+# It holds only what the standard vocabularies lack: chains of links, review notes, the text of
+# a rule, and names for the standard rules, so that a proof can say which one it followed.
 @prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix procyon: <https://w3id.org/procyon/vocab#> .
@@ -40,9 +40,20 @@ procyon:Note a rdfs:Class ;
 
 procyon:reason a rdf:Property ;
     rdfs:label "Reason" ;
-    rdfs:comment "Why a note was generated: missing, repeated or limit." ;
+    rdfs:comment "Why a note was generated: missing, repeated, limit or contradiction." ;
     rdfs:domain procyon:Note ;
     rdfs:range xsd:string .
+
+procyon:ruleText a rdf:Property ;
+    rdfs:label "Rule as text" ;
+    rdfs:comment "A rule in the form IF { patterns } THEN { one conclusion }, with full addresses. Its variables are numbered in the order in which they appear." ;
+    rdfs:domain prov:Plan ;
+    rdfs:range xsd:string .
+
+procyon:concludes a rdf:Property ;
+    rdfs:label "Concludes" ;
+    rdfs:comment "What a record gets when this rule applies to it." ;
+    rdfs:domain prov:Plan .
 
 procyon:rule_subproperty a prov:Plan ;
     rdfs:label "Broader relationship" ;
@@ -63,3 +74,39 @@ procyon:rule_range a prov:Plan ;
 procyon:rule_chain a prov:Plan ;
     rdfs:label "Chained links" ;
     rdfs:comment "If two to four links of one relationship follow each other from record to record, one summary link joins the first record to the last." .
+
+procyon:rule_equivalent a prov:Plan ;
+    rdfs:label "Same meaning" ;
+    rdfs:comment "If two classes or two relationships mean the same, whatever holds for one of them holds for the other too." .
+
+procyon:rule_attribute a prov:Plan ;
+    rdfs:label "Class from an attribute" ;
+    rdfs:comment "If only one class has an attribute, a record with that attribute belongs to that class." .
+
+procyon:rule_inverse a prov:Plan ;
+    rdfs:label "Opposite direction" ;
+    rdfs:comment "If one relationship is the opposite of another, each link of one is also a link of the other in the other direction." .
+
+procyon:rule_symmetric a prov:Plan ;
+    rdfs:label "Both directions" ;
+    rdfs:comment "If a relationship is symmetric, each of its links counts in the other direction too." .
+
+procyon:rule_transitive a prov:Plan ;
+    rdfs:label "Links that add up" ;
+    rdfs:comment "If a relationship is transitive and leads from a first record to a second and from there to a third, it leads from the first to the third." .
+
+procyon:rule_functional a prov:Plan ;
+    rdfs:label "One target at most" ;
+    rdfs:comment "If a relationship leads from each record to one other at most, two records that it leads to from the same record are the same." .
+
+procyon:rule_inversefunctional a prov:Plan ;
+    rdfs:label "One origin at most" ;
+    rdfs:comment "If a relationship leads to each record from one other at most, two records that it comes from are the same." .
+
+procyon:rule_same a prov:Plan ;
+    rdfs:label "Same in every direction" ;
+    rdfs:comment "If a first record is the same as a second, the second is the same as the first. Two records that are the same as a third are the same." .
+
+procyon:rule_contradictions a prov:Plan ;
+    rdfs:label "Contradictions" ;
+    rdfs:comment "If what is said about a record can't all be true according to the definitions, the record gets a note. Nothing is removed." .

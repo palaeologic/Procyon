@@ -13,8 +13,8 @@ export interface Draft {
   facts?: Triple[];
   values?: [subject: string, predicate: string, value: string, datatype?: string, language?: string][];
   notes?: [about: string, reason: Note["reason"], text: string][];
-  /** Lines up with `facts`: a rule, record facts, ontology facts. */
-  proofs?: [rule: string, records: Triple[], ontology: Triple[]][];
+  /** Lines up with `facts`: a rule, statements about records, ontology facts, steps. */
+  proofs?: [rule: string, records: Triple[], ontology: Triple[], steps?: number][];
   requires?: string[];
   entry?: Partial<GraphEntry>;
 }
@@ -53,9 +53,14 @@ export function build(drafts: Draft[]): Fixture {
       notes: notes.map(([about, reason, text]) => [at.get(about)!, reason, text]),
       ...(role === "conclusions" ? {
         proofs: rows.map(({ proof }) => {
-          const [rule, records, ontology] = proof!;
-          const find = (graph: string, triples: Triple[]) => triples.map(triple => positions.get(graph)!.get(triple.join(" "))!);
-          return [at.get(rule)!, find(side("records"), records), find(side("ontology"), ontology)];
+          const [rule, records, ontology, ...steps] = proof!;
+          const place = (graph: string, triple: Triple) => positions.get(graph)!.get(triple.join(" "));
+          const from = drafts.find(other => other.id === side("records"))!, facts = from.facts?.length ?? 0;
+          const number = (triple: Triple) => {
+            const value = from.values?.findIndex(value => value.slice(0, 3).join(" ") === triple.join(" ")) ?? -1;
+            return place(from.id, triple) ?? (value >= 0 ? facts + value : facts + (from.values?.length ?? 0) + place(id, triple)!);
+          };
+          return [at.get(rule)!, records.map(number), ontology.map(triple => place(side("ontology"), triple)!), ...steps];
         }),
       } : {}),
     };

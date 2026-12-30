@@ -118,6 +118,29 @@ describe("groups", () => {
     expect(rows({ by: [{ ...month, per: "day" }] })[2]).toEqual(["2026-12-31", 1]);
   });
 
+  test("of classes agree with search and with questions when a record has several", () => {
+    // Rules find that samples 1 and 4 are rare, that sample 1 is frozen, and that Basel is a harbour.
+    const found = [["basel", "rdf_type", "Harbour"], ["s1", "rdf_type", "Frozen"], ["s1", "rdf_type", "Rare"], ["s4", "rdf_type", "Rare"]] as [string, string, string][];
+    const sorted = reader([...OPEN, "found"], lab(drafts => {
+      Object.assign(drafts[0].items!, { Rare: kind("Rare thing"), Harbour: kind("Harbour"), own: { label: "Own rule", category: "rule" } });
+      drafts[0].facts!.push(["Rare", "rdfs_subClassOf", "Thing"]);
+      drafts.push({ id: "found", role: "conclusions", requires: ["a", "terms"], entry: { audience: "open" }, facts: found, proofs: found.map(() => ["own", [], []]) });
+    }));
+    const byClass: Grouping = { by: "class" };
+    expect(rows({ by: [byClass] }, "records", sorted)).toEqual([["Frozen", 3], ["Rare", 2], ["Sample", 2]]);
+    expect(data({ by: [byClass] }, sorted)).toMatchObject({ whole: { records: 5 }, groups: 3, repeated: 2 });
+    expect(rows({ by: [{ ...byClass, along: site.along }] }, "records", sorted)).toEqual([["Harbour", 2], ["Site", 4], ["missing", 1]]);
+
+    const counts = new Map(ask("search", { text: "" }, sorted).data!.types.map(({ item, count }) => [item.id, count]));
+    for (const { key, totals } of data({ type: "Thing", by: [byClass] }, sorted).rows) expect(counts.get(name(key[0]))).toBe(totals.records);
+    for (const { item, records } of ask("schema", {}, sorted).data!.classes) {
+      expect(data({ type: item.id }, sorted).whole.records).toBe(records);
+      expect(ask("pattern", { type: item.id, where: [] }, sorted).total).toBe(records);
+    }
+    const rare = ask("pattern", { type: "Sample", where: [], within: { by: [byClass], key: [{ item: "Rare" }] } }, sorted).data!;
+    expect(rare.matches.map(({ item }) => item.id)).toEqual(["s1", "s4"]);
+  });
+
   test("pair a site only with its own country", () => {
     expect(rows({ by: [site, country] })).toEqual([["basel", "ch", 2], ["porto", "pt", 2], ["tent", "missing", 1], ["missing", "missing", 1]]);
     expect(rows({ by: [height, country] })).toEqual([["80", "pt", 2], ["80", "missing", 1], ["260", "ch", 2], ["missing", "missing", 1]]);
