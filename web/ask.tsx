@@ -12,6 +12,8 @@ import { from, number, plural } from "./words";
 type Show = "records" | "compare" | "map";
 const SHOWS: [Show, string, IconName][] = [["records", "Records", "table"], ["compare", "Count and compare", "bars"], ["map", "Map", "map"]];
 
+const WHERE = /^\s*where (?:are|is|were|was) (?:all )?(?:the )?/i;
+
 /** What someone is asking. It is kept while they look at a record elsewhere, so they can come back to it. */
 export interface Asking {
   text: string;
@@ -45,15 +47,17 @@ function Builder({ schema, state, change, open, dark }: Props & { schema: Schema
   const [problem, setProblem] = useState<Problem>();
   const edit = (next: Question) => { change({ question: next }); setProblem(undefined); };
   // What was counted for one class means nothing for another.
-  const put = (next: Question | Counted) => {
+  const put = (next: Question | Counted, show?: Show) => {
     const { question, counting } = "counting" in next ? next : { question: next, counting: next.type === asked?.type ? state.counting : undefined };
-    change({ question, asked: question, round: state.round + 1, counting, ...("counting" in next ? { show: "compare" } : state.show === "compare" && !counting ? { show: "records" } : {}) });
+    const fitting = show ?? ("counting" in next ? "compare" : state.show === "compare" && !counting ? "records" : state.show);
+    change({ question, asked: question, round: state.round + 1, counting, show: fitting });
     setProblem(undefined);
   };
   const read = (words: string) => {
-    const count = readCount(words, schema), reading = count ?? interpret(words, schema);
+    // "Where are the samples?" asks for all of them, on the map.
+    const all = words.replace(WHERE, "Which "), count = readCount(words, schema), reading = count ?? interpret(all, schema);
     if ("problem" in reading) setProblem(reading);
-    else put(count && "question" in count ? count : reading.question);
+    else put(count && "question" in count ? count : reading.question, all === words ? undefined : "map");
   };
   const incomplete = JSON.stringify(question.where).includes('"value":""');
   const examples = examplesFor(schema);
@@ -88,7 +92,7 @@ function examplesFor(schema: Schema): string[] {
   const label = (id: string) => schema.classes.find(({ item }) => item.id === id)?.item.label;
   const links = schema.relationships.filter(term => !term.literal && term.links > 0 && term.from.length === 1 && label(term.from[0])).sort((a, b) => b.links - a.links);
   const busy = links.find(term => term.links > 20), rare = links.at(-1), joining = links.find(term => term.to.length === 1 && label(term.to[0]));
-  const measured = schema.relationships.find(term => term.holds === "numbers" && term.from.length === 1);
+  const measured = schema.relationships.find(term => term.holds === "numbers" && term.from.length === 1 && !/^(?:decimal )?(?:lat|lng|lon)/i.test(term.item.label));
   const counts = [
     ...joining ? [`How many ${withNoun(label(joining.from[0])!, "record", true)} per ${label(joining.to[0])}?`] : [],
     ...measured ? [`Average ${measured.item.label} of ${withNoun(label(measured.from[0])!, "record", true)}?`] : [],
@@ -96,6 +100,7 @@ function examplesFor(schema: Schema): string[] {
   return [
     ...busy ? [`Which ${label(busy.from[0])} records have at least 5 ${withNoun(busy.item.label, "link", true)}?`] : [],
     ...rare ? [`Which ${label(rare.from[0])} records have no ${withNoun(rare.item.label, "link", false)}?`] : [], ...counts,
+    ...joining && schema.places ? [`Where are the ${withNoun(label(joining.from[0])!, "record", true)}?`] : [],
   ];
 }
 

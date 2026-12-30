@@ -157,6 +157,15 @@ test("everything works with the keyboard alone, and the table says the same", as
   await check(page, "map with help");
 });
 
+test("asking where records are leads to the map", async ({ page, as }) => {
+  await as("Reader");
+  await section(page, "Ask");
+  await page.getByLabel("In your own words").fill("Where are the samples with status is stored?");
+  await page.keyboard.press("Enter");
+  await expect(map(page)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Answer" })).toContainText("Sample records with Status is “stored”");
+});
+
 test("a place that only others may see is no place at all", async ({ page, as }) => {
   await as("Reviewer");
   await findAll(page, /^Sample/);
