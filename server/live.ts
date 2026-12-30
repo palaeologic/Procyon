@@ -64,7 +64,7 @@ export class LiveDatabases implements Pick<ReleaseSource, "live">, Answers {
   }
 
   live(): Promise<Live> {
-    return Promise.resolve({ graphs: [...this.named].map(([id, { origin }]) => entry(id, origin)), late: [], quarantined: [] });
+    return Promise.resolve({ graphs: [...this.named].map(([id, { origin }]) => entry(id, origin)), late: [], quarantined: [], namespaces: {} });
   }
 
   prepare() { /* A database is always ready. */ }
@@ -81,7 +81,9 @@ export class LiveDatabases implements Pick<ReleaseSource, "live">, Answers {
       const engine = this.engine(graphs.map(({ id }) => id));
       if (job.kind === "ask") return JSON.stringify(await engine.answer(job.request, stop.signal));
       if (job.kind === "view") return JSON.stringify(await engine.visible(job.view, stop.signal) ?? null);
-      return JSON.stringify(await engine.named(job.views, stop.signal));
+      if (job.kind === "views") return JSON.stringify(await engine.named(job.views, stop.signal));
+      // Nobody is offered the others, because SPARQL and GraphQL need released data.
+      throw new Refused("unsupported");
     } catch (error) {
       if (error instanceof Stopped) throw new Refused(error.reason);
       if (error instanceof Unusable) throw new Refused("unavailable");

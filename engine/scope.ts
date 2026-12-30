@@ -63,6 +63,10 @@ export interface Columns {
 /** A `point` holds both coordinates in one text, and a `geometry` link leads to a record that has them. */
 export type Coordinate = "latitude" | "longitude" | "point" | "geometry";
 
+/** Names the exact versions of these graphs, in whatever order they come. */
+export const snapshotOf = (graphs: GraphEntry[]) => digest(graphs.map(g =>
+  [g.id, g.origin, g.version, g.sourceAt, g.releasedAt, g.staleAt, g.sha256].join("\n")).sort().join("\n\n"));
+
 /** One reader's whole world. Nothing outside these graphs is in memory here. */
 export class Scope {
   readonly snapshot: string;
@@ -75,8 +79,7 @@ export class Scope {
     this.index = index;
     this.lastClass = at.category.lastIndexOf(CLASS);
     this.numbers = new Map(graphs.map((graph, i) => [graph.id, i]));
-    this.snapshot = digest(graphs.map(g =>
-      [g.id, g.origin, g.version, g.sourceAt, g.releasedAt, g.staleAt, g.sha256].join("\n")).join("\n\n"));
+    this.snapshot = snapshotOf(graphs);
   }
 
   find(id: string): number | undefined {

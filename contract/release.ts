@@ -7,8 +7,9 @@
  *   <root>/rdf/<sha256>.nq            the same graph as RDF, with PROV-O proofs
  *
  * Every file but active.json is named by the SHA-256 of its bytes and never changes, so
- * a graph that didn't change keeps its file. Explorer reads `graphs` only. The RDF is the
- * authoritative copy: `python -m release verify` rebuilds the projection from it.
+ * a graph that didn't change keeps its file. Explorer reads `graphs`, and `rdf` only when someone
+ * asks in SPARQL. The RDF is the authoritative copy: `python -m release verify` rebuilds the
+ * projection from it.
  */
 import type { Category, Kind, Note, Role } from "./explorer.ts";
 

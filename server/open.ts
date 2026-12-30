@@ -5,8 +5,7 @@ import { join } from "node:path";
 import type { AccessProvider } from "./access.ts";
 import { application, listen, type Options } from "./app.ts";
 import { onlyHere } from "./demo.ts";
-import { webDirectory } from "./host.ts";
-import { readAssets } from "./http.ts";
+import { readAssets, webDirectory } from "./http.ts";
 import { openLive } from "./live.ts";
 import { whereabouts, type Report } from "./log.ts";
 import { Pool, Refused } from "./pool.ts";
@@ -14,6 +13,7 @@ import { release } from "./release.ts";
 import { readPolicy, ReleaseDirectory, Unusable } from "./releases.ts";
 import { Sessions } from "./sessions.ts";
 import { codeSignIn } from "./signin.ts";
+import { SparqlPool } from "./sparql.ts";
 import { gather, isSafe } from "../sources/index.ts";
 import type { Policy } from "../contract/release.ts";
 import sequences from "../release/sequences.json";
@@ -24,7 +24,7 @@ const PORTS = Array.from({ length: 10 }, (_, i) => 8062 + i);
 const PERSON = "On this computer";
 const report: Report = (event, detail) => console.error(detail ?? event);
 
-type Data = Pick<Options, "releases" | "pool" | "title" | "start">;
+type Data = Pick<Options, "releases" | "pool" | "sparql" | "title" | "start">;
 
 /** Reads everything into a checked release of its own. "Why?" works, and nothing changes until the next start. */
 async function snapshot(args: string[]): Promise<Data> {
@@ -37,10 +37,12 @@ async function snapshot(args: string[]): Promise<Data> {
   if (!await release("draft", ...files, "--into", sources, "--to", directory)) throw new Unusable("Nothing was opened.");
   const { title, start } = JSON.parse(readFileSync(join(sources, "open.json"), "utf8")) as { title: string; start: string };
   const releases = new ReleaseDirectory(directory, report);
-  const pool = new Pool({ file: digest => releases.file(digest), policy: await readPolicy(join(sources, "policy.json")), report, idle: HOURS * 3_600_000 });
+  const policy = await readPolicy(join(sources, "policy.json"));
+  const pool = new Pool({ file: digest => releases.file(digest), policy, report, idle: HOURS * 3_600_000 });
+  const sparql = new SparqlPool({ file: digest => releases.rdf(digest), policy, report });
   const { graphs } = await releases.live();
   await ready(() => pool.run({ graphs, late: [] }, { kind: "ask", request: { v: 1, op: "catalog", input: { limit: 1 } } }));
-  return { releases, pool, title, start };
+  return { releases, pool, sparql, title, start };
 }
 
 /** Asks the databases for every answer, and copies nothing. */
@@ -61,7 +63,7 @@ async function start(args: string[]) {
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(0));
   const data = args.includes("--live") ? await live(args.filter(arg => arg !== "--live")) : await snapshot(args);
   const { graphs } = await data.releases.live();
-  const access: AccessProvider = { decide: () => Promise.resolve({ graphs: graphs.map(graph => graph.id), capabilities: ["read", "export"], revision: "own" }) };
+  const access: AccessProvider = { decide: () => Promise.resolve({ graphs: graphs.map(graph => graph.id), capabilities: ["read", "export", "query"], revision: "own" }) };
   const codes: string[] = [];
   let address: string | undefined;
   const signIn = codeSignIn("local", "urn:procyon:local", [PERSON], (_, code) => {

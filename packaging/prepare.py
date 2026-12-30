@@ -116,6 +116,11 @@ def runtime(arch, downloads):
     return files, {f"lib/{libc}": loader}
 
 
+# Each server is one file, beside the ones that it starts by themselves.
+SHARED = ("worker.js", "sparql-process.js", "oxigraph.wasm")
+SERVERS = {"demo": ("demo.js", *SHARED), "host": ("host.js", *SHARED, "sqlite.js")}
+
+
 def application():
     """Return the built app and the notices, grouped by the folder the Dockerfile copies."""
     dist = REPO / "dist"
@@ -126,8 +131,7 @@ def application():
         "common/" + LICENCES + "LICENSE": REPO / "LICENSE",
         "common/" + LICENCES + "THIRD_PARTY_NOTICES.md": REPO / "THIRD_PARTY_NOTICES.md",
         "common/" + LICENCES + "SOURCES.md": HERE / "README.md",
-        **{f"{target}/{name}.js": dist / "server" / f"{name}.js"
-           for target in ("demo", "host") for name in (target, "worker")},
+        **{f"{target}/{name}": dist / "server" / name for target, names in SERVERS.items() for name in names},
     }
     if not web:
         raise Refused("dist/web is missing. Run bun run build")
