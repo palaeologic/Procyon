@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { LIMITS, type Condition, type Inputs, type Op, type Reply } from "../contract/explorer.ts";
 import { Engine } from "./index.ts";
-import { build, EXTENDED, history, open, publish, STANDARD, twoAudiences, type Draft, type Fixture } from "./fixture.ts";
-import { Run } from "./run.ts";
+import { build, EXTENDED, history, open, publish, STANDARD, twoAudiences, type Fixture } from "./fixture.ts";
+import { shortestPaths } from "./path.ts";
+import { Budget, Run } from "./run.ts";
 import { digest } from "./digest.ts";
 
 const engine = new Engine(open(twoAudiences(), EXTENDED), "secret");
@@ -158,18 +159,48 @@ describe("paths", () => {
     expect(data(path("x", "y", 4, new Engine(open(reply, ["terms", "a"]), "s"))).paths).toEqual([]);
   });
 
+  type Pair = [string, string];
+  /** Records with nothing but links, from the pairs of names they join. */
+  const linked = (pairs: Pair[]) => open(build([
+    { id: "terms", role: "ontology", items: { link: { label: "Link", category: "relationship" } } },
+    { id: "a", role: "records", requires: ["terms"], items: Object.fromEntries(pairs.flat().map(id => [id, { label: id }])), facts: pairs.map(([a, b]) => [a, "link", b]) },
+  ]), ["terms", "a"]);
+  const several = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => prefix + i);
+
   test("say when there are more equally short ones than are shown", () => {
-    const middles = Array.from({ length: LIMITS.paths + 1 }, (_, i) => "m" + i);
-    const items = Object.fromEntries(["x", "y", ...middles].map(id => [id, { label: id }]));
-    const ladder = build([
-      { id: "terms", role: "ontology", items: { link: { label: "Link", category: "relationship" } } },
-      { id: "a", role: "records", requires: ["terms"], items,
-        facts: middles.flatMap((m): Draft["facts"] & {} => [["x", "link", m], [m, "link", "y"]]) },
-    ]);
-    const reply = path("x", "y", 4, new Engine(open(ladder, ["terms", "a"]), "s"));
+    const middles = several("m", LIMITS.paths + 1);
+    const reply = path("x", "y", 4, new Engine(linked(middles.flatMap((m): Pair[] => [["x", m], [m, "y"]])), "s"));
     expect(data(reply).paths).toHaveLength(LIMITS.paths);
     expect(reply).toMatchObject({ truncated: true, complete: false });
     expect(reply.total).toBeUndefined();
+  });
+
+  test("reach 20 links and no further, whichever way each link was recorded", () => {
+    const chain = new Engine(linked(several("s", 21).map((_, i): Pair => i % 3 ? [`s${i}`, `s${i + 1}`] : [`s${i + 1}`, `s${i}`])), "s");
+    const [steps] = data(path("s0", "s20", 20, chain)).paths;
+    expect(steps).toHaveLength(20);
+    expect(steps.flatMap(({ id }, i) => id.split("/").includes("s7") ? [i] : [])).toEqual([6, 7]);
+    expect(data(path("s0", "s20", 19, chain)).paths).toEqual([]);
+    expect(data(path("s0", "s21", 20, chain)).paths).toEqual([]);
+    expect(path("s0", "s21", 21, chain).reason).toBe("invalid");
+  });
+
+  test("give the first few of more than a billion billion, without walking through the rest", () => {
+    const layers = [["x"], ...several("l", 19).map(layer => several(layer + "n", 10)), ["y"]];
+    const dense = new Engine(linked(layers.slice(1).flatMap((layer, i) => layers[i].flatMap(a => layer.map((b): Pair => [a, b])))), "s");
+    const reply = path("x", "y", 20, dense);
+    expect(reply).toMatchObject({ returned: LIMITS.paths, truncated: true });
+    for (const steps of data(reply).paths) {
+      expect(steps.map(fact => fact.subject.id)).toEqual(["x", ...steps.slice(0, -1).map(fact => (fact.object as { id: string }).id)]);
+      expect(steps.at(-1)!.object).toMatchObject({ id: "y" });
+    }
+  });
+
+  test("come from the quiet side when the other one starts at a hub, and stop at the limit of work", () => {
+    const scope = linked([["x", "hub"], ...several("n", 3000).map((n): Pair => ["hub", n]), ["x", "a"], ["a", "b"], ["b", "c"], ["c", "y"], ["y", "d"], ["y", "e"]]);
+    const search = (steps: number) => shortestPaths(scope, scope.find("x")!, scope.find("y")!, 20, undefined, new Budget(steps, new Run()));
+    expect(search(100)).toHaveLength(1);
+    expect(() => search(10)).toThrow("budget");
   });
 });
 
@@ -253,7 +284,7 @@ test("malformed, oversized and unknown requests are refused, never repaired", ()
     ...[{ limit: 501 }, { limit: 0 }, { limit: 1.5 }, { limit: "25" }, { graphs: ["b"] }, { id: "https://example.org/" },
       { direction: "both" }, { kind: "Guessed" }].map(extra => ({ ...good, input: { ...recorded, ...extra } })),
     { v: 1, op: "search", input: { text: "x".repeat(97) } }, { v: 1, op: "search", input: { text: "line\nbreak" } },
-    { v: 1, op: "path", input: { from: "t1", to: "r1", hops: 5 } },
+    { v: 1, op: "path", input: { from: "t1", to: "r1", hops: LIMITS.hops + 1 } },
     { v: 1, op: "pattern", input: { type: "Target", where: nest(3) } },
     { v: 1, op: "pattern", input: { type: "Target", where: Array(9).fill(nest(0)[0]) } },
     { v: 1, op: "pattern", input: { type: "Target", where: [{ predicate: "status", test: "is" }] } },

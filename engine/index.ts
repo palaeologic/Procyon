@@ -12,7 +12,8 @@ import { Budget, Run, Stopped } from "./run.ts";
 import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, type Scope } from "./scope.ts";
 import { fold } from "./text.ts";
 
-const PATH_STEPS = 1_000_000;
+/** Looks at every link once, in a graph of five million facts. */
+const PATH_STEPS = 10_000_000;
 const PATTERN_STEPS = 50_000_000;
 /** Terms that describe the ontology itself. They have definitions, but aren't something to ask about. */
 const META: readonly string[] = [TYPE, SUBCLASS, SUBPROPERTY, DOMAIN, RANGE, CHAIN];

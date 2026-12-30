@@ -14,7 +14,7 @@ export const LIMITS = {
   graph: 2000,
   steps: 200,
   /** Links in a path between two records, and shortest paths returned for one pair. */
-  hops: 4,
+  hops: 20,
   paths: 5,
   /** Conditions in one question, and how deeply they may nest. */
   conditions: 8,

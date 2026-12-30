@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { Reply } from "../contract/explorer.ts";
 import type { GraphEntry, GraphFile, Policy } from "../contract/release.ts";
 import { Engine } from "./index.ts";
 import { build, EXTENDED, open, openPolicy, STANDARD, twoAudiences, type Draft, type Fixture } from "./fixture.ts";
@@ -15,7 +16,7 @@ const requests = (id: string) => [
   { op: "expand", input: { id: "t1", predicate: id, direction: "out" } },
   { op: "expand", input: { id: "t1", predicate: "recorded", direction: "out", type: id } },
   { op: "explain", input: { id: `b-calculated/t1/associated/${id}` } },
-  { op: "path", input: { from: "t1", to: id, hops: 4 } }, { op: "path", input: { from: id, to: "r1", hops: 1 } },
+  { op: "path", input: { from: "t1", to: id, hops: 20 } }, { op: "path", input: { from: id, to: "r1", hops: 1 } },
   { op: "pattern", input: { type: "Target", where: [{ predicate: "recorded", direction: "out", item: id }] } },
   { op: "changes", input: { id } },
 ].map(request => ({ v: 1, ...request }));
@@ -45,6 +46,18 @@ describe("a reader without access", () => {
     // The other reader proves that the change was real.
     const full = [twoAudiences(), changed].map(fixture => reader(fixture, EXTENDED).answer(requests("t1")[7]).data);
     expect(full[0]).not.toEqual(full[1]);
+  });
+
+  test("gets the way round when the short cut is hidden, and no hint that there is one", () => {
+    const shortcut = twoAudiences(drafts => {
+      Object.assign(drafts[3].items!, { r1: { label: "Receptor 1", type: "Receptor" }, plain: { label: "Émile–Unclassified" } });
+      drafts[3].facts!.push(["r1", "near", "plain"]);
+    });
+    const between = { v: 1, op: "path", input: { from: "r1", to: "plain", hops: 20 } };
+    const links = (engine: Engine) => (engine.answer(between) as Reply<"path">).data!.paths.map(path => path.length);
+    expect(links(reader(shortcut))).toEqual([3]);
+    expect(reader(shortcut).answer(between)).toEqual(reader(twoAudiences()).answer(between));
+    expect(links(reader(shortcut, EXTENDED))).toEqual([1]);
   });
 
   test("never has hidden content in memory", () => {

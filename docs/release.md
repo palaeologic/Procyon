@@ -158,7 +158,7 @@ Each record graph is reasoned over alone, with its ontology. No conclusion ever 
 
 ### Why chains stop at four links
 
-RDFS has no transitive relationships, so `procyon:chainOf` is Procyon's one addition. Without a limit, a chain of *n* links produces about *n*²/2 conclusions, and explanations too long to check by eye. Four links keep both small. When a chain goes on, a note says so. A chain never visits the same record twice, so a circle of links ends. To connect two records without storing anything, use path search in Explorer, which looks up to four links away and reports an ordinary path, never a calculated fact.
+RDFS has no transitive relationships, so `procyon:chainOf` is Procyon's one addition. Without a limit, a chain of *n* links produces about *n*²/2 conclusions, and explanations too long to check by eye. Four links keep both small. When a chain goes on, a note says so. A chain never visits the same record twice, so a circle of links ends. To connect two records without storing anything, use path search in Explorer, which looks up to 20 links away and reports an ordinary path, never a calculated fact.
 
 ### Fingerprints
 
