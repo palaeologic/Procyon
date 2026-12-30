@@ -196,10 +196,13 @@ class DemoTests(unittest.TestCase):
             self.assertFalse([name for name in hidden if re.search(rf"/{name}\b", rdf)])
 
     def test_the_approved_list_matches_a_fresh_build(self) -> None:
-        built = {entry["sha256"] for entries in self.entries for entry in entries.values()}
-        self.assertEqual(json.loads((DEMO / "approved.json").read_text()), sorted(built))
-        for name in built:
-            data = self.store.path("graphs", name).read_bytes()
+        entries = [entry for entries in self.entries for entry in entries.values()]
+        built = {(folder, entry[key]) for entry in entries
+                 for folder, key in (("graphs", "sha256"), ("rdf", "rdf"))}
+        self.assertEqual(json.loads((DEMO / "approved.json").read_text()),
+                         sorted(name for _, name in built))
+        for folder, name in built:
+            data = self.store.path(folder, name).read_bytes()
             self.assertEqual(sha256(data).hexdigest(), name)
 
 

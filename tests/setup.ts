@@ -32,7 +32,7 @@ export class Directory {
   live: Fixture;
 
   constructor(fixture = twoAudiences()) {
-    for (const folder of ["manifests", "graphs"]) mkdirSync(join(this.path, folder));
+    for (const folder of ["manifests", "graphs", "rdf"]) mkdirSync(join(this.path, folder));
     this.live = this.write(fixture);
   }
 
@@ -40,6 +40,7 @@ export class Directory {
   write(next: Fixture, active: Partial<Active> = {}, change: (graphs: GraphEntry[]) => void = () => {}): Fixture {
     const fixture = this.live ? publish(this.live, next) : next;
     for (const [sha256, file] of fixture.files) writeFileSync(join(this.path, "graphs", sha256 + ".json"), JSON.stringify(file));
+    for (const [sha256, text] of fixture.rdf) writeFileSync(join(this.path, "rdf", sha256 + ".nq"), text);
     const manifest = structuredClone(fixture.manifest);
     change(manifest.graphs);
     const text = JSON.stringify(manifest);

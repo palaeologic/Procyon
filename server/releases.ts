@@ -11,6 +11,8 @@ export interface ReleaseSource {
   live(): Promise<Live>;
   /** Path of a graph file, by its digest. The worker that opens it checks the digest again. */
   file(sha256: string): string;
+  /** Path of a graph's RDF, by the digest of that file. Only people who may use SPARQL need it. */
+  rdf(sha256: string): string;
 }
 export interface Live { graphs: GraphEntry[]; late: string[]; quarantined: string[] }
 
@@ -18,7 +20,7 @@ export interface Live { graphs: GraphEntry[]; late: string[]; quarantined: strin
 export interface Trust {
   /** File listing the manifest digests that may go live, one per line. `#` starts a comment. */
   pins?: string;
-  /** The only graph files that may be served. The demo uses it to stay synthetic. */
+  /** The only graph files that may be served, and their RDF. The demo uses it to stay synthetic. */
   graphs?: readonly string[];
 }
 
@@ -74,6 +76,10 @@ export class ReleaseDirectory implements ReleaseSource {
     return join(this.root, "graphs", digest + ".json");
   }
 
+  rdf(digest: string) {
+    return join(this.root, "rdf", digest + ".nq");
+  }
+
   async live(): Promise<Live> {
     let mark = "missing";
     try { mark = await this.mark(); } catch { /* Handled as a release that can't be read. */ }
@@ -126,7 +132,7 @@ export class ReleaseDirectory implements ReleaseSource {
       throw new Unusable("The manifest lists a graph twice");
     }
     const { graphs } = this.trust;
-    if (graphs && !manifest.graphs.every(graph => [graph, graph.before ?? graph].every(one => graphs.includes(one.sha256)))) {
+    if (graphs && !manifest.graphs.every(graph => [graph, graph.before ?? graph].every(one => graphs.includes(one.sha256) && graphs.includes(one.rdf)))) {
       throw new Unusable("The release holds something other than the synthetic demo data");
     }
     return manifest;
