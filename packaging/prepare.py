@@ -1,158 +1,191 @@
-"""Stage only the approved ELF runtime files and notices. No image operations."""
+"""Collect the files of the container image in .local/oci. Builds and runs nothing.
+
+    python packaging/prepare.py [--arch arm64|amd64] [--downloads DIR]
+    python packaging/prepare.py --check      check the pinned files only
+
+packaging/runtime.json pins every downloaded file. packaging/README.md explains the rest.
+Don't add an __init__.py here: this folder must not hide the Python package "packaging".
+"""
 
 import argparse
 from hashlib import sha256
 from io import BytesIO
+import json
+import os
 from pathlib import Path
 import platform
+import shutil
 import struct
 import subprocess
+import sys
 import tarfile
+import tempfile
 import zipfile
 
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-OUTPUT = REPO / ".local/oci"
-BUN = "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/"
-ALPINE = "https://dl-cdn.alpinelinux.org/alpine/v3.23/main/"
-ARCHES = {
-    # Linux ABI, Bun archive architecture, ELF machine, SHA-256 of archive payloads.
-    "arm64": ("aarch64", "aarch64", 183, {
-        "bun": "b5f0ded586b0df8b01e6ed6747c7e34fe3deed2f3e2a5600c5c43172b2af2d43",
-        "musl": "201a82c6ed67d63f2f266a58508ad1f6735da2019f1b63fdd2e5fc26483ec030",
-        "libgcc": "eaaafda78fde1c904e1741680ddea91649f051e29a343152c8a4327605704b0f",
-        "libstdc++": "10d72e25f6fcc0f3d9fdd801c9bdaed81d6e836aa2b65b63f25d2d97f860a7d1",
-    }),
-    "amd64": ("x86_64", "x64", 62, {
-        "bun": "f8fbc2b0bdb495733e70306a627e4ea86d82ae6d4193b7f0a1c941a7c33f7d71",
-        "musl": "adfba4e6a8026180c4acbdb154eb1b03b85249e8daf65737d4678bb5cacb0a00",
-        "libgcc": "4279d14cbf43311312d3a7d43619f4c15ede2e46d5608ba421ed157ded57c700",
-        "libstdc++": "d4be2967a06d78b499f5e136323f4ebe51ad367b381933b3369539499c4f5752",
-    }),
-}
+RUNTIME = json.loads((HERE / "runtime.json").read_text("utf-8"))
+MACHINES = {"arm64": ("aarch64", 183), "amd64": ("x86_64", 62)}  # Linux name, ELF number
+LICENCES = "usr/share/licenses/procyon/"
 
 
-def download(url, expected, local=None):
-    if local is None:
-        raw = subprocess.check_output([
-            "curl", "--disable", "--fail", "--silent", "--show-error", "--location",
-            "--proto", "=https", "--proto-redir", "=https", "--max-time", "180", url,
-        ])
+class Refused(Exception):
+    """Something is missing or not what it should be. The message says what to do."""
+
+
+def download(part, arch, downloads):
+    """Read one pinned file, from `downloads` if it is there, and keep it for next time."""
+    pin = RUNTIME[part]["downloads"][arch]
+    kept = downloads / pin["url"].rsplit("/", 1)[1]
+    # Alpine uses the same file name for every architecture.
+    kept = kept.with_name(f"{arch}-{kept.name}")
+    if kept.is_file():
+        data = kept.read_bytes()
     else:
-        raw = local.read_bytes()
-    if sha256(raw).hexdigest() != expected:
-        raise ValueError("Unexpected archive digest")
-    return BytesIO(raw)
+        result = subprocess.run([
+            "curl", "--disable", "--fail", "--silent", "--show-error", "--location", "--max-time", "300",
+            "--proto", "=https", "--proto-redir", "=https", pin["url"],
+        ], stdout=subprocess.PIPE)
+        if result.returncode:
+            raise Refused(f"Can't download {pin['url']}. Alpine removes a package when it publishes "
+                          "a newer one. See \"Updating the pinned files\" in packaging/README.md")
+        data = result.stdout
+    if sha256(data).hexdigest() != pin["sha256"]:
+        raise Refused(f"{kept.name} doesn't have the SHA-256 in packaging/runtime.json. "
+                      f"If it is in {downloads}, delete it and try again")
+    if not kept.is_file():
+        downloads.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(data)
+    return BytesIO(data)
 
 
 def linkage(binary, machine):
-    """Read ELF64 dynamic dependencies without executing target architecture code."""
-    def read(fmt, offset):
-        return struct.unpack_from("<" + fmt, binary, offset)
+    """Read which loader and libraries an ELF file asks for, without running it."""
+    def read(layout, offset):
+        return struct.unpack_from("<" + layout, binary, offset)
 
     if binary[:6] != b"\x7fELF\x02\x01" or read("H", 18)[0] != machine:
-        raise ValueError("Wrong binary format or target architecture")
-    phoff, = read("Q", 32)
+        raise Refused("A binary is not a 64-bit ELF file for this architecture")
+    start, = read("Q", 32)
     width, count = read("HH", 54)
-    headers = [read("IIQQQQQQ", phoff + width * i) for i in range(count)]
-    interpreter, needed = None, set()
+    headers = [read("IIQQQQQQ", start + width * i) for i in range(count)]
+    loader, needed = None, set()
     for kind, _, offset, _, _, size, _, _ in headers:
         if kind == 3:  # PT_INTERP
-            interpreter = binary[offset:offset + size - 1].decode("ascii")
+            loader = binary[offset:offset + size - 1].decode("ascii")
         if kind == 2:  # PT_DYNAMIC
             entries = [read("QQ", i) for i in range(offset, offset + size, 16)]
             address = dict(entries)[5]  # DT_STRTAB
-            base = next(start + address - va for tag, _, start, va, _, length, _, _ in headers
-                        if tag == 1 and va <= address < va + length)
+            names = next(at + address - virtual for tag, _, at, virtual, _, length, _, _ in headers
+                         if tag == 1 and virtual <= address < virtual + length)
             for tag, value in entries:
                 if tag == 1:  # DT_NEEDED
-                    end = binary.index(b"\0", base + value)
-                    needed.add(binary[base + value:end].decode("ascii"))
-    return interpreter, needed
+                    end = binary.index(b"\0", names + value)
+                    needed.add(binary[names + value:end].decode("ascii"))
+    return loader, needed
 
 
-def runtime(arch, local_bun=None):
-    abi, bun_arch, machine, hashes = ARCHES[arch]
-    name = f"bun-linux-{bun_arch}-musl"
-    loader = f"ld-musl-{abi}.so.1"
-    libc = f"libc.musl-{abi}.so.1"
-    with zipfile.ZipFile(download(BUN + name + ".zip", hashes["bun"], local_bun)) as archive:
-        files = {"bun": archive.read(name + "/bun")}
-    packages = [
-        ("musl", "musl-1.2.5-r25", "lib/" + loader, loader),
-        ("libgcc", "libgcc-15.2.0-r2", "usr/lib/libgcc_s.so.1", "libgcc_s.so.1"),
-        ("libstdc++", "libstdc%2B%2B-15.2.0-r2", "usr/lib/libstdc++.so.6.0.34", "libstdc++.so.6"),
-    ]
-    for key, package, member, output in packages:
-        raw = download(ALPINE + abi + "/" + package + ".apk", hashes[key])
-        # APK v2 contains concatenated archives. Read only the pinned regular member.
-        with tarfile.open(fileobj=raw, mode="r:gz", ignore_zeros=True) as archive:
-            if not archive.getmember(member).isfile():
-                raise ValueError("Expected regular ELF file")
-            files["lib/" + output] = archive.extractfile(member).read()
-    allowed = {libc, "libstdc++.so.6", "libgcc_s.so.1"}
+def runtime(arch, downloads):
+    """Return Bun and the libraries it needs as {path in the image: bytes}, and the libc link."""
+    abi, machine = MACHINES[arch]
+    loader, libc = f"ld-musl-{abi}.so.1", f"libc.musl-{abi}.so.1"
+    with zipfile.ZipFile(download("bun", arch, downloads)) as archive:
+        member, = [name for name in archive.namelist() if name.endswith("/bun")]
+        files = {"bun": archive.read(member)}
+    for part, member, output in [
+        ("musl", "lib/" + loader, loader),
+        ("libgcc", "usr/lib/libgcc_s.so.1", "libgcc_s.so.1"),
+        ("libstdc++", "usr/lib/libstdc++.so.6.0.34", "libstdc++.so.6"),
+    ]:
+        # An Alpine package is several gzip archives in a row, hence ignore_zeros.
+        with tarfile.open(fileobj=download(part, arch, downloads), mode="r:gz", ignore_zeros=True) as archive:
+            info = archive.getmember(member)
+            if not info.isfile():
+                raise Refused(f"{member} is not a regular file")
+            files["lib/" + output] = archive.extractfile(info).read()
+
+    provided = {path.split("/")[-1] for path in files if path.startswith("lib/")} | {libc}
     for path, binary in files.items():
-        interp, dependencies = linkage(binary, machine)
-        if path == "bun" and interp != "/lib/" + loader:
-            raise ValueError("Unexpected ELF interpreter")
-        if not dependencies <= allowed:
-            raise ValueError("Unreviewed dynamic dependency")
-        print(arch, path, sorted(dependencies))
-    return files, libc, loader
+        wanted, needed = linkage(binary, machine)
+        if path == "bun" and wanted != "/lib/" + loader:
+            raise Refused(f"Bun asks for the loader {wanted}")
+        if needed - provided:
+            raise Refused(f"{path} needs {', '.join(sorted(needed - provided))}, which the image doesn't have")
+        print(f"{arch} {path}: needs {', '.join(sorted(needed)) or 'nothing'}")
+    return files, {f"lib/{libc}": loader}
 
 
-def notice_files():
-    output = {"THIRD_PARTY_NOTICES.md": REPO / "THIRD_PARTY_NOTICES.md",
-              "runtime.md": HERE / "README.md"}
-    for name, folder in [("runtime", HERE / "licenses"), ("notices", REPO / "notices")]:
-        if not folder.is_dir() or folder.is_symlink():
-            raise ValueError("Missing or linked licence directory")
-        for path in folder.rglob("*"):
-            if path.is_symlink():
-                raise ValueError("Linked notice")
-            if path.is_file():
-                output[name + "/" + path.relative_to(folder).as_posix()] = path
-    if any(p.is_symlink() for p in output.values()):
-        raise ValueError("Linked notice")
-    return {"usr/share/licenses/" + name: p.read_bytes() for name, p in output.items()}
+def application():
+    """Return the built app and the notices, grouped by the folder the Dockerfile copies."""
+    dist = REPO / "dist"
+    web = sorted(path for path in (dist / "web").rglob("*") if not path.is_dir())
+    wanted = {
+        **{f"common/app/web/{path.relative_to(dist / 'web').as_posix()}": path for path in web},
+        "common/app/health.js": HERE / "health.js",
+        "common/" + LICENCES + "LICENSE": REPO / "LICENSE",
+        "common/" + LICENCES + "THIRD_PARTY_NOTICES.md": REPO / "THIRD_PARTY_NOTICES.md",
+        "common/" + LICENCES + "SOURCES.md": HERE / "README.md",
+        **{f"{target}/{name}.js": dist / "server" / f"{name}.js"
+           for target in ("demo", "host") for name in (target, "worker")},
+    }
+    if not web:
+        raise Refused("dist/web is missing. Run bun run build")
+    for path in wanted.values():
+        if path.is_symlink() or not path.is_file():
+            hint = ". Run bun run build" if dist in path.parents else ""
+            raise Refused(f"{path} is missing or not a regular file{hint}")
+    return {name: path.read_bytes() for name, path in wanted.items()}
 
 
-def stage(files, libc, loader):
-    if OUTPUT.parent.is_symlink() or OUTPUT.is_symlink():
-        raise ValueError("Refusing linked staging directory")
-    link = OUTPUT / "lib" / libc
-    if OUTPUT.exists():
-        # Repeated preparation is read-only. Prevent unknown files entering a build.
-        expected = {OUTPUT / key for key in files} | {link}
-        actual = {p for p in OUTPUT.rglob("*") if p.is_symlink() or not p.is_dir()}
-        if (expected != actual or not link.is_symlink() or link.readlink() != Path(loader)
-                or any((OUTPUT / k).is_symlink() or (OUTPUT / k).read_bytes() != v
-                       for k, v in files.items())):
-            raise ValueError("Use a fresh staging directory. Existing files differ.")
-        return
-    OUTPUT.mkdir(parents=True)
-    for name, data in files.items():
-        path = OUTPUT / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("xb") as handle:
-            handle.write(data)
-        path.chmod(0o555 if name == "bun" or name.startswith("lib/") else 0o444)
-    link.symlink_to(loader)
+def stage(files, links, output):
+    """Replace `output` with exactly these files. A failure leaves the old folder as it was."""
+    if output.is_symlink() or output.parent.is_symlink():
+        raise Refused(f"{output} is a link")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    fresh = Path(tempfile.mkdtemp(prefix=output.name + "-", dir=output.parent))
+    try:
+        for name, data in files.items():
+            path = fresh / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            program = name.endswith("/bun") or "/lib/" in name
+            path.chmod(0o555 if program else 0o444)
+        for name, target in links.items():
+            (fresh / name).symlink_to(target)
+        # The image keeps these modes, and its user is not the one who runs this script.
+        for folder, _, _ in os.walk(fresh):
+            os.chmod(folder, 0o755)
+        if output.exists():
+            shutil.rmtree(output)
+        fresh.rename(output)
+    except BaseException:
+        shutil.rmtree(fresh, ignore_errors=True)
+        raise
 
 
 def main():
-    native = {"aarch64": "arm64", "x86_64": "amd64"}.get(platform.machine(), platform.machine())
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--arch", choices=ARCHES, default=native)
-    parser.add_argument("--bun-zip", type=Path, help="Local copy of the exact official archive")
-    parser.add_argument("--check", action="store_true", help="Check binary closure without staging")
+    machine = platform.machine().lower()
+    native = {"aarch64": "arm64", "x86_64": "amd64"}.get(machine, machine)
+    parser = argparse.ArgumentParser(description="Collect the files of the container image in .local/oci.")
+    parser.add_argument("--arch", choices=MACHINES, default=native, help="architecture of the image (default: this computer's)")
+    parser.add_argument("--downloads", type=Path, default=REPO / ".local/downloads", help="folder that keeps the pinned files")
+    parser.add_argument("--check", action="store_true", help="check the pinned files, and collect nothing")
     args = parser.parse_args()
-    files, libc, loader = runtime(args.arch, args.bun_zip)
-    if not args.check:
-        stage(files | notice_files(), libc, loader)
-        print("Prepared local runtime context for", args.arch)
+    binaries, links = runtime(args.arch, args.downloads)
+    if args.check:
+        return
+    system = f"linux-{args.arch}/"
+    files = {**{system + name: data for name, data in binaries.items()}, **application()}
+    output = REPO / ".local/oci"
+    stage(files, {system + name: target for name, target in links.items()}, output)
+    for name in sorted(files):
+        print(f"{len(files[name]):>10}  {name}")
+    print(f"Ready in {output.relative_to(REPO)}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Refused as problem:
+        sys.exit(str(problem))

@@ -1,0 +1,3 @@
+# Only what packaging/prepare.py collected may enter an image.
+*
+!.local/oci
