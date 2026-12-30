@@ -133,4 +133,4 @@ An IRI inside one of the configured `namespaces` becomes the namespace's prefix 
 
 ## Released RDF
 
-Each graph is also written as sorted N-Quads under a name of its own, `urn:procyon:graph:<id>:<version>` unless the configuration gives an `iri`. A graph of conclusions records each proof with [PROV-O](https://www.w3.org/TR/prov-o/): the statement `prov:wasGeneratedBy` an activity named by its fingerprint, which `prov:used` the premises in order and followed the rule as its plan.
+Each graph is also written as sorted N-Quads under a name of its own, `urn:procyon:graph:<id>:<version>` unless the configuration gives an `iri`. It holds every statement that Explorer can show, plus each generated note as a `procyon:Note`, so `verify` can rebuild the projection from the RDF alone. A graph of conclusions records each proof with [PROV-O](https://www.w3.org/TR/prov-o/): the statement `prov:wasGeneratedBy` an activity named by its fingerprint, which `prov:used` the premises in order and followed the rule as its plan.
