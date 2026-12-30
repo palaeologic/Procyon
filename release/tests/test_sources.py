@@ -1,4 +1,4 @@
-"""Conclusions that rest on several record graphs: who said what, in which version, and who may not meet."""
+"""Conclusions that rest on several record graphs: who said what, and who never meets."""
 
 from typing import Any
 import unittest
@@ -13,8 +13,8 @@ from release.verify import verify
 LATER = "2027-01-02T09:00:00Z"
 ONTOLOGY = "".join(f':{name} a owl:Class ; rdfs:label "{name}" .\n' for name in (
     "Marker", "Molecule", "Cell", "Antibody")) + "".join(
-    f':{name} a owl:ObjectProperty ; rdfs:label "{name}" .\n' for name in ("finds", "expresses")) + (
-    ':gene a owl:DatatypeProperty ; rdfs:label "Gene" .\n')
+    f':{name} a owl:ObjectProperty ; rdfs:label "{name}" .\n' for name in ("finds", "expresses")
+) + ':gene a owl:DatatypeProperty ; rdfs:label "Gene" .\n'
 LAB = """
 :ab a :Antibody ; rdfs:label "Antibody 1" ; :finds :m .
 :m a :Marker ; rdfs:label "Marker 1" ; :gene "G1" .
@@ -27,7 +27,8 @@ CELLS = """
 RULES = """PREFIX : <https://example.org/t/>
 PREFIX owl: <http://www.w3.org/2002/07/owl#>
 RULE "The same gene" "Two things with the same gene are the same."
-IF { ?marker :gene ?gene . ?molecule a :Molecule . ?molecule :gene ?gene . FILTER(?marker != ?molecule) }
+IF { ?marker :gene ?gene . ?molecule a :Molecule . ?molecule :gene ?gene .
+     FILTER(?marker != ?molecule) }
 THEN { ?marker owl:sameAs ?molecule }
 RULE "Cells that carry a marker" "A cell that expresses a molecule carries its marker."
 IF { ?marker owl:sameAs ?molecule . ?cell :expresses ?molecule . ?marker a :Marker }
@@ -54,7 +55,7 @@ class SourceCase(ReleaseCase):
         self.config["graphs"].append(self.joint)
 
     def premises(self) -> dict[tuple, list[tuple[str, tuple]]]:
-        """Each conclusion with its statements about records, and the graph that each one is from."""
+        """Each conclusion with its statements about records, and the graph of each of them."""
         live = self.live()
         found = self.file(live["joint"])
         statements = [
@@ -165,7 +166,8 @@ class SeparationTests(SourceCase):
     def test_what_a_joint_graph_cannot_rest_on(self) -> None:
         words, lab, cells, joint = self.config["graphs"]
         cells["audience"] = "second"
-        self.refused("joint: its sources have different audiences, and conclusions never combine two")
+        self.refused("joint: its sources have different audiences, "
+                     "and conclusions never combine two")
         cells.update(audience="first", ontology="others")
         self.config["graphs"].append(self.graph("others", "ontology", "common", ["ontology.ttl"]))
         self.refused("joint: its sources rest on different ontologies")

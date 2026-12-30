@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { LIMITS, type Condition, type Inputs, type Op, type Reply } from "../contract/explorer.ts";
+import type { GraphFile } from "../contract/release.ts";
 import { Engine } from "./index.ts";
-import { build, EXTENDED, history, open, publish, STANDARD, twoAudiences, type Fixture } from "./fixture.ts";
+import { build, EXTENDED, history, open, publish, severalSources, STANDARD, twoAudiences, type Draft, type Fixture } from "./fixture.ts";
 import { shortestPaths } from "./path.ts";
 import { Budget, Run } from "./run.ts";
 import { digest } from "./digest.ts";
@@ -423,6 +424,94 @@ test("a deadline or a reader who left ends the work, and only a deadline counts 
   const search = { v: 1, op: "search", input: { text: "" } };
   expect(engine.answer(search, new Run(performance.now() - 1))).toMatchObject({ reason: "timeout", truncated: true, complete: false });
   expect(engine.answer(search, new Run(Infinity, () => true))).toMatchObject({ reason: "cancelled", complete: false });
+});
+
+describe("a laboratory and an ontology of cells, each a source of its own", () => {
+  const ALL = ["cells", "joint", "lab", "terms"];
+  const both = new Engine(open(severalSources(), ALL), "secret");
+
+  test("name the right source and version for each reason", () => {
+    const { graphs } = ask("catalog", {}, both);
+    const from = (id: string) => graphs.filter(graph => graph.id === id).map(({ origin, version }) => `${origin}@${version}`)[0];
+    const reasons = (id: string) => data(ask("explain", { id }, both)).proof.premises.map(fact => [`${fact.subject.id} ${fact.predicate.id}`, from(fact.graph), fact.kind]);
+    expect(reasons("joint/m1/owl_sameAs/p1")).toEqual([
+      ["m1 gene", "Origin of lab@7", "Original"], ["p1 gene", "Origin of cells@2.0", "Original"],
+    ]);
+    expect(reasons("joint/c1/expresses/m1")).toEqual([
+      ["m1 owl_sameAs", "Origin of joint@2.0+7+1", "Calculated"], ["c1 expresses", "Origin of cells@2.0", "Original"],
+    ]);
+  });
+
+  test("share one record with the facts of both, and each fact keeps its source", () => {
+    const { item, types, attributes } = data(ask("describe", { id: "both" }, both));
+    expect(item).toMatchObject({ label: "B cell", code: "B-1", graph: "cells" });
+    expect(types.map(({ graph }) => graph)).toEqual(["cells", "lab"]);
+    expect(attributes.map(({ graph }) => graph)).toEqual(["lab"]);
+    expect(names(data(ask("search", { text: "lymphocyte" }, both)).items)).toEqual(["B cell"]);
+    const found = (predicate: string, direction: "in" | "out") => data(ask("expand", { id: "both", predicate, direction }, both)).edges.map(({ graph }) => graph);
+    expect([found("expresses", "out"), found("holds", "in")]).toEqual([["cells"], ["lab"]]);
+  });
+
+  test("don't claim a record that one of them only links to", () => {
+    const of = (origin: string) => data(ask("search", { text: "", origin, category: "entity" }, both)).items.map(({ id }) => id);
+    expect([of("Origin of lab"), of("Origin of cells")]).toEqual([["both", "m1", "s1"], ["both", "p1", "c1"]]);
+    expect(data(ask("catalog", {}, both)).entries.filter(({ graph }) => graph.role === "records").map(({ graph, contents }) => [graph.id, contents.map(({ item, count }) => [item.id, count])])).toEqual([
+      ["cells", [["Cell", 2], ["Molecule", 1]]], ["lab", [["Cell", 1], ["Marker", 1], ["Sample", 1]]],
+    ]);
+    // Alone, the laboratory is all that names it.
+    const lab = new Engine(open(severalSources(), ["lab", "terms"]), "secret");
+    expect(data(ask("describe", { id: "c1" }, lab)).item).toMatchObject({ label: "T cell", graph: "lab" });
+  });
+
+  test("take the name of a record from whoever says something about it", () => {
+    const renamed = new Engine(open(severalSources(drafts => {
+      // The one that only links to it comes first by its identifier.
+      [drafts[1].id, drafts[2].id] = ["z-cells", "a-lab"];
+      drafts[2].items!.c1.label = "The T cell in question";
+      drafts[3].requires = ["a-lab", "z-cells", "terms"];
+    }), ["a-lab", "z-cells", "joint", "terms"]), "secret");
+    expect(data(ask("search", { text: "in question" }, renamed)).items).toMatchObject([{ id: "c1", label: "T cell", graph: "z-cells" }]);
+  });
+
+  test("can be compared when only one of them has a new version", () => {
+    const change = (drafts: Draft[]) => {
+      drafts[2].facts!.push(["both", "holds", "s1"]);
+      drafts[2].entry = { ...drafts[2].entry, version: "8" };
+      drafts[3].facts!.pop();
+      drafts[3].proofs!.pop();
+      drafts[3].entry = { ...drafts[3].entry, version: "2.0+8+1" };
+    };
+    const next = publish(severalSources(), severalSources(change));
+    const compared = (fixture: Fixture, granted: string[]) => {
+      const reply = data(ask("changes", {}, new Engine(open(fixture, granted), "s", history(fixture, granted))));
+      return [reply.before.map(({ id, version }) => `${id}@${version}`), reply.changes.map(({ change, fact }) => `${change} ${fact.id}`)];
+    };
+    expect(compared(next, ALL)).toEqual([["cells@2.0", "lab@7", "joint@2.0+7+1"], ["Added lab/both/holds/s1", "Removed joint/c1/expresses/m1"]]);
+    expect(compared(next, ["terms", "lab"])).toEqual([["lab@7"], ["Added lab/both/holds/s1"]]);
+    expect(compared(next, ["terms", "cells", "joint"])).toEqual([[], []]);
+    // Then the other one changes. What came before belongs together again.
+    const last = publish(next, severalSources(drafts => {
+      change(drafts);
+      drafts[1].facts!.push(["both", "expresses", "c1"]);
+      drafts[1].entry = { ...drafts[1].entry, version: "2.1" };
+      drafts[3].entry = { ...drafts[3].entry, version: "2.1+8+1" };
+    }));
+    expect(compared(last, ALL)).toEqual([["cells@2.0", "lab@8", "joint@2.0+8+1"], ["Added cells/both/expresses/c1"]]);
+  });
+
+  test("are refused with a proof that leads nowhere", () => {
+    const refuse = (change: (proofs: NonNullable<GraphFile["proofs"]>) => void) => {
+      const fixture = severalSources(), entry = fixture.manifest.graphs.find(({ id }) => id === "joint")!;
+      const file = structuredClone(fixture.files.get(entry.sha256)!);
+      change(file.proofs!);
+      fixture.files.set(entry.sha256, file);
+      expect(() => open(fixture, ALL)).toThrow(/^joint: has a proof with/);
+    };
+    // Six statements of one, seven of the other, and two conclusions.
+    refuse(proofs => { proofs[0][1] = [15]; });
+    refuse(proofs => { proofs[0][1] = [-1]; });
+    refuse(proofs => { proofs[1][1] = [13]; });
+  });
 });
 
 describe("comparing versions", () => {

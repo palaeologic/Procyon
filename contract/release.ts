@@ -52,8 +52,9 @@ export interface GraphEntry {
   reasoner?: string;
   /**
    * Exact versions this graph was checked against. An ontology needs nothing, records need
-   * their ontology, and conclusions need their record graph and then its ontology. Nobody can
-   * read a graph without also being allowed to read everything it needs.
+   * their ontology, and conclusions need one or more record graphs of their own audience and then
+   * the ontology of all these. Nobody can read a graph without also being allowed to read
+   * everything it needs.
    */
   requires: { id: string; sha256: string }[];
   sourceAt: string;
@@ -95,9 +96,10 @@ export interface GraphFile {
   /**
    * Conclusions only, one per fact: rule, then the numbers of the statements about records and of
    * the ontology facts behind it, both in reading order. Statements about records are numbered
-   * through: the facts of the record graph, then its values, then the facts of this graph, which
-   * have proofs of their own. `steps` is the size of the whole explanation: one, and the steps of
-   * every premise that is a conclusion itself. It is left out when it is 1.
+   * through: for each record graph, in the order of `requires`, its facts and then its values,
+   * and at the end the facts of this graph, which have proofs of their own. `steps` is the size of
+   * the whole explanation: one, and the steps of every premise that is a conclusion itself. It is
+   * left out when it is 1.
    */
   proofs?: [rule: number, records: number[], ontology: number[], steps?: number][];
 }

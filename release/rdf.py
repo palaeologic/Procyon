@@ -86,8 +86,10 @@ class Evidence:
             value = json.dumps(end, ensure_ascii=False, separators=(",", ":"))
             return f"premise {graph} {subject} {predicate} {value}"
         said = f"premise {graph} {subject} {predicate} {end[0]}"
+        if i < self._firsts[-1]:
+            return said
         # A conclusion brings its own fingerprint, so this one covers everything below it.
-        return f"{said} {self.fingerprints[i - self._firsts[-1]]}" if i >= self._firsts[-1] else said
+        return f"{said} {self.fingerprints[i - self._firsts[-1]]}"
 
 
 def export(content: Content, names: Names, graph_iri: str,
