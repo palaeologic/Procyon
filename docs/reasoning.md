@@ -234,4 +234,4 @@ Links of a transitive relationship are added up from the front: the first link, 
 | **`publish`, all steps** | **57** | **1.5 GB** |
 | **`verify`** | **51** | **1.5 GB** |
 
-The RDF with all proofs took 3.5 GB. At the limit of 5 million conclusions, reasoning alone takes about a minute and 3 GB of memory.
+The RDF with all proofs took 3.5 GB. Explorer reads the 78 MB that it needs in 1.2 seconds, keeps 0.3 GB in memory, and answers searches, counts and questions within about 50 milliseconds. At the limit of 5 million conclusions, reasoning alone takes about a minute and 3 GB of memory.
