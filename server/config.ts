@@ -8,7 +8,8 @@ export interface HostConfig {
   releases: string;
   policy: string;
   pins?: string;
-  access: { file: string } | { url: URL; token: string };
+  /** Without rules, everyone who signs in may see everything. */
+  access?: { file: string } | { url: URL; token: string };
   database?: { address: string; authority?: string };
   title: string;
   notice?: string;
@@ -57,8 +58,10 @@ export function hostConfig(env: Record<string, string | undefined>): HostConfig 
     if (secureUrl(value).origin !== value) throw new Error("Not an origin");
     return value;
   };
-  const oneOfTwo = !!env[PREFIX + "ACCESS_FILE"] !== !!env[PREFIX + "ACCESS_URL"];
-  if (!oneOfTwo) [PREFIX + "ACCESS_FILE", PREFIX + "ACCESS_URL"].forEach(name => wrong.add(name));
+  const [accessFile, accessUrl] = [env[PREFIX + "ACCESS_FILE"], env[PREFIX + "ACCESS_URL"]];
+  const token = ["ACCESS_TOKEN", "ACCESS_TOKEN_FILE"].some(name => env[PREFIX + name] !== undefined);
+  // Rules that are empty or only half there are a mistake, and must not open everything.
+  if (accessFile && accessUrl || accessFile === "" || accessUrl === "" || token && !accessUrl) [PREFIX + "ACCESS_FILE", PREFIX + "ACCESS_URL"].forEach(name => wrong.add(name));
   const config: HostConfig = {
     listen: read("LISTEN", address, () => ({ hostname: "127.0.0.1", port: 8060 })),
     provider: {
@@ -67,9 +70,7 @@ export function hostConfig(env: Record<string, string | undefined>): HostConfig 
       origins: read("ISSUER_ORIGINS", value => value.split(",").map(one => site(one.trim())), () => []),
     },
     releases: read("RELEASES", itself), policy: read("POLICY", itself), pins: read("PINS", itself, absent),
-    access: env[PREFIX + "ACCESS_URL"]
-      ? { url: read("ACCESS_URL", secureUrl), token: read("ACCESS_TOKEN", itself) }
-      : { file: env[PREFIX + "ACCESS_FILE"] ?? "" },
+    access: accessUrl ? { url: read("ACCESS_URL", secureUrl), token: read("ACCESS_TOKEN", itself) } : accessFile ? { file: accessFile } : undefined,
     title: read("TITLE", itself, () => "Procyon"), notice: read("NOTICE", itself, absent),
     isolation: read("ISOLATION", value => {
       if (value !== "dedicated" && value !== "workers") throw new Error("Unknown");

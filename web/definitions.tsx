@@ -39,9 +39,13 @@ export function Definitions({ dark, browse }: { dark: boolean; browse: (type: st
   </main>;
 }
 
+/** More than this many classes, each with its links, is a picture nobody can read. */
+const DRAWN = 40;
+
 /** Classes and the links between them. The tables below hold the same, so this is hidden from screen readers. */
-function SchemaMap({ schema, dark, current, pick }: { schema: Schema; dark: boolean; current?: string; pick: (item: Item) => void }) {
+function SchemaMap({ schema: whole, dark, current, pick }: { schema: Schema; dark: boolean; current?: string; pick: (item: Item) => void }) {
   const { lookOf } = useData();
+  const schema = useMemo(() => ({ ...whole, classes: [...whole.classes].sort((a, b) => b.records - a.records).slice(0, DRAWN) }), [whole]);
   const box = useRef<HTMLDivElement>(null);
   const graph = useRef<Core | undefined>(undefined);
   const latest = useRef(pick);
@@ -92,5 +96,6 @@ function SchemaMap({ schema, dark, current, pick }: { schema: Schema; dark: bool
     cy.elements(".selected").removeClass("selected");
     if (current) cy.elements().filter(element => element.id() === "n:" + current || element.id().startsWith(`f:${current} `)).addClass("selected");
   }, [current, schema, dark]);
-  return <figure className="schema-map"><div ref={box} className="schema-drawing" aria-hidden="true"/><figcaption><Icon name="info" size={14}/> Select a class or link to read about it. Dotted lines mean “kind of”.</figcaption></figure>;
+  return <figure className="schema-map"><div ref={box} className="schema-drawing" aria-hidden="true"/><figcaption><Icon name="info" size={14}/> Select a class or link to read about it. Dotted lines mean “kind of”.
+    {whole.classes.length > DRAWN && ` These are the ${DRAWN} classes with the most records. The table has all ${number(whole.classes.length)}.`}</figcaption></figure>;
 }

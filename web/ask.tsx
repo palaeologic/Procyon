@@ -3,7 +3,7 @@ import { LIMITS, type Item } from "../contract/explorer";
 import { Conditions, emptyQuestion, size, useNames } from "./builder";
 import { useAnswer, useData } from "./data";
 import { Button, Icon, ListState, Mark } from "./parts";
-import { interpret, inWords, isLink, type Question, type Reading, type Schema } from "./question";
+import { interpret, inWords, isLink, withNoun, type Question, type Reading, type Schema } from "./question";
 import { from, number, plural } from "./words";
 
 /** Questions without a query language: build one from menus, or write it and see how it was understood. */
@@ -64,8 +64,8 @@ function examplesFor(schema: Schema): string[] {
   const links = schema.relationships.filter(term => !term.literal && term.links > 0 && term.from.length === 1 && label(term.from[0])).sort((a, b) => b.links - a.links);
   const busy = links.find(term => term.links > 20), rare = links.at(-1);
   return [
-    ...busy ? [`Which ${label(busy.from[0])} records have at least 5 ${busy.item.label}${/link$/i.test(busy.item.label) ? "s" : " links"}?`] : [],
-    ...rare ? [`Which ${label(rare.from[0])} records have no ${rare.item.label}?`] : [],
+    ...busy ? [`Which ${label(busy.from[0])} records have at least 5 ${withNoun(busy.item.label, "link", true)}?`] : [],
+    ...rare ? [`Which ${label(rare.from[0])} records have no ${withNoun(rare.item.label, "link", false)}?`] : [],
   ];
 }
 

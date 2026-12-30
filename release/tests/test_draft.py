@@ -124,6 +124,12 @@ class InstanceTests(DraftCase):
                           "mRNALevel": "mRNA level"})
         self.assertEqual(records.types, {"a": "HelperTCell", "b": None})
 
+    def test_a_source_without_any_names_is_reported_once(self) -> None:
+        _, records, report = self.open(":oak_1 a :Tree ; :near :oak_2 . :oak_2 a :Tree .")
+        self.assertEqual(sorted(records.labels.values()), ["oak 1", "oak 2"])
+        self.assertEqual(records.notes, [])
+        self.assertIn("2 records without a name in the source got one from the address.", report)
+
     def test_links_to_things_that_no_file_describes(self) -> None:
         _, records, _ = self.open(LAB + """
             :t1 :carries <https://example.org/other/cd4> ; rdfs:seeAlso <https://example.org/page> ;
@@ -218,7 +224,8 @@ class ClassTests(DraftCase):
         self.assertIn("To see the instances instead, add: --show instances", report)
         _, records, report = self.open(many + author, show="instances")
         self.assertEqual(set(records.labels), {"author"})
-        self.assertIn("To see the classes instead, add: --show classes", report)
+        self.assertIn("Showing the instances.", report)
+        self.assertNotIn("To see", report)
 
     def test_a_skos_vocabulary_keeps_its_own_words(self) -> None:
         definitions, records, _ = self.open("""
