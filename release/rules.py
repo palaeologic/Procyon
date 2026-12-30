@@ -60,17 +60,32 @@ class WrittenRule(NamedTuple):
 
 def write(label: str, sentence: str, when: Iterable[Pattern], then: Pattern,
           tests: Iterable[Test] = (), origin: str = "") -> WrittenRule:
-    """Number the variables by first use, so that equal rules get equal texts and keys."""
+    """Number the variables by first use, so that equal rules get equal texts and keys.
+
+    Two variables that have to be equal become one. That also spares trying every pair.
+    """
+    tests = list(tests)
     numbers: dict[int, int] = {}
+    same: dict[int, int] = {}
+
+    def first(term: Any) -> Any:
+        while term in same:
+            term = same[term]
+        return term
 
     def renumber(term: Any) -> Any:
+        term = first(term)
         return numbers.setdefault(term, len(numbers)) if isinstance(term, int) else term
 
     def pattern(one: Pattern) -> Pattern:
         return renumber(one[0]), one[1], renumber(one[2])
 
-    rule = Rule("", tuple(map(pattern, when)), pattern(then), tuple(
-        Test(name, renumber(left), renumber(right)) for name, left, right in tests))
+    for comparison, left, right in tests:
+        if comparison == "=" and isinstance(right, int) and first(left) != first(right):
+            same[first(right)] = first(left)
+    rule = Rule("", tuple(dict.fromkeys(map(pattern, when))), pattern(then), tuple(
+        Test(name, renumber(left), renumber(right)) for name, left, right in tests
+        if name != "=" or not isinstance(right, int)))
     key = f"{RESERVED}rule:{sha256(text_of(rule).encode()).hexdigest()}"
     return WrittenRule(label, sentence, rule._replace(key=key), origin)
 
@@ -251,7 +266,7 @@ class Reader:
             self._fail(f"expected {text}")
 
     def _words(self, what: str) -> str:
-        text = self._unquote(self._take("text", what)).strip()
+        text = " ".join(self._unquote(self._take("text", what)).split())
         if not text or not text.isprintable():
             self._fail(f"expected {what}")
         if is_too_long(text):
@@ -260,7 +275,7 @@ class Reader:
 
     def _unquote(self, text: str) -> str:
         try:
-            return json.loads(text)
+            return json.loads(text, strict=False)
         except ValueError:
             self._fail("a backslash in quotes that doesn't belong there")
 

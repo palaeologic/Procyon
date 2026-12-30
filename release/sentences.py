@@ -1,6 +1,7 @@
 """What rules and contradictions say, in plain words made from the labels of the ontology."""
 
 from collections.abc import Callable, Collection, Iterable, Sequence
+import re
 from typing import Any
 
 from .derive import Fact, Statement
@@ -13,6 +14,10 @@ NOTHING = OWL + "Nothing"
 VERBS = {OWL + "sameAs": "is the same as", OWL + "differentFrom": "is different from"}
 SIZES = {"=": "{}", "!=": "other than {}", "<": "below {}", "<=": "of {} or less",
          ">": "above {}", ">=": "of {} or more"}
+# The sound decides: a unit, a urine sample and a UV lamp, but an uninfected cell, an NK cell and
+# an mRNA. Capitals count as spelled out, unless a vowel makes them a word, as in MAIT.
+AN = re.compile(r"(?!eu|one\b|ubi|uni(?!n|mm|mp|de)|ur[aeio]|us[aeu]|ut[eio]|(?-i:U[A-Z]))[aeiou8]"
+                r"|(?-i:[FHLMNRSX](?![AEIOU])[A-Z\d]|mRNA)", re.IGNORECASE)
 MOST_NAMES = 12
 MOST_LETTERS = 2000
 
@@ -29,7 +34,7 @@ def listed(names: Sequence[str], last: str = "and") -> str:
 
 
 def an(name: str) -> str:
-    return f"{'an' if name[:1].lower() in 'aeiou' else 'a'} {name}"
+    return f"{'an' if AN.match(name) else 'a'} {name}"
 
 
 class Wording:

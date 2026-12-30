@@ -166,7 +166,7 @@ Your rules become part of the ontology graph. Everyone who can read that graph s
 
 ### SWRL
 
-SWRL rules in the ontology file work if they use classes, relationships, attributes as conditions, "same as", "different from", and the comparisons `equal`, `notEqual`, `lessThan`, `lessThanOrEqual`, `greaterThan` and `greaterThanOrEqual` between a variable and a value or another variable. "Different from" needs a statement that says so, as OWL asks for. A rule with several conclusions becomes several rules. Its `rdfs:label` and `rdfs:comment` are what readers see. Rules with other parts, and disabled ones, are counted.
+SWRL rules in the ontology file work if they use classes, relationships, attributes as conditions, "same as", "different from", and the comparisons `equal`, `notEqual`, `lessThan`, `lessThanOrEqual`, `greaterThan` and `greaterThanOrEqual` between a variable and a value or another variable. "Different from" needs a statement that says so, as OWL asks for. A rule with several conclusions becomes several rules. Readers see its `rdfs:label`, its `rdfs:comment`, and a sentence that says what it does. Rules with other parts, and disabled ones, are counted.
 
 ## Contradictions
 
