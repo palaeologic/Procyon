@@ -7,7 +7,7 @@ import { AnswerMap } from "./map";
 import { Button, Icon, ListState, Mark, type IconName } from "./parts";
 import { interpret, inWords, isLink, withNoun, type Question, type Schema } from "./question";
 import { Compare } from "./totals";
-import { explain, from, number, plural } from "./words";
+import { from, number, plural } from "./words";
 
 type Show = "records" | "compare" | "map";
 const SHOWS: [Show, string, IconName][] = [["records", "Records", "table"], ["compare", "Count and compare", "bars"], ["map", "Map", "map"]];
@@ -45,7 +45,8 @@ export function Ask(props: Props) {
 function Builder({ schema, state, change, open, dark }: Props & { schema: Schema }) {
   const { text, question = emptyQuestion(schema), asked, names } = state;
   const [problem, setProblem] = useState<Problem>();
-  const live = useIsLive();
+  // A live source can have another answer to the same question by now.
+  const live = useData().graphs.some(graph => graph.live);
   const edit = (next: Question) => { change({ question: next }); setProblem(undefined); };
   // What was counted for one class means nothing for another.
   const put = (next: Question | Counted, show?: Show) => {
@@ -59,12 +60,10 @@ function Builder({ schema, state, change, open, dark }: Props & { schema: Schema
     const all = words.replace(WHERE, "Which "), count = readCount(words, schema), reading = count ?? interpret(all, schema);
     if ("problem" in reading) return setProblem(reading);
     const counted = count && "counting" in count ? count : undefined, where = all !== words;
-    // Of all this, a live source only knows how many records there are. That number stands above them.
-    if (live && (where || counted?.counting.of || counted?.counting.by.length)) return setProblem({ problem: explain({ reason: "unsupported" }, "") });
-    put(!live && counted || reading.question, where ? "map" : undefined);
+    put(counted ?? reading.question, where ? "map" : undefined);
   };
   const incomplete = JSON.stringify(question.where).includes('"value":""');
-  const examples = examplesFor(schema, live);
+  const examples = examplesFor(schema);
   return <>
     <form className="words" onSubmit={event => { event.preventDefault(); read(text); }}>
       <label htmlFor="question">In your own words</label>
@@ -87,20 +86,17 @@ function Builder({ schema, state, change, open, dark }: Props & { schema: Schema
       <div className="row"><Button kind="main" icon="search" label="Find records" disabled={incomplete} onClick={() => put(question)}/>
         <details><summary>Show the request</summary><pre>{JSON.stringify({ v: 1, op: "pattern", input: question }, null, 2)}</pre></details></div>
     </section>
-    {asked && <Answer key={JSON.stringify(asked)} question={asked} schema={schema} state={state} change={change} open={open} dark={dark}/>}
+    {asked && <Answer key={JSON.stringify([asked, live && state.round])} question={asked} schema={schema} state={state} change={change} open={open} dark={dark}/>}
   </>;
 }
 
-/** Whether the answers come from databases, which can't be asked for numbers or places yet. */
-const useIsLive = () => useData().graphs.some(graph => graph.live);
-
 /** Examples made from this reader's own definitions. Only ones that are understood are shown. */
-function examplesFor(schema: Schema, live: boolean): string[] {
+function examplesFor(schema: Schema): string[] {
   const label = (id: string) => schema.classes.find(({ item }) => item.id === id)?.item.label;
   const links = schema.relationships.filter(term => !term.literal && term.links > 0 && term.from.length === 1 && label(term.from[0])).sort((a, b) => b.links - a.links);
   const busy = links.find(term => term.links > 20), rare = links.at(-1), joining = links.find(term => term.to.length === 1 && label(term.to[0]));
   const measured = schema.relationships.find(term => term.holds === "numbers" && term.from.length === 1 && !/^(?:decimal )?(?:lat|lng|lon)/i.test(term.item.label));
-  const counts = live ? [] : [
+  const counts = [
     ...joining ? [`How many ${withNoun(label(joining.from[0])!, "record", true)} per ${label(joining.to[0])}?`] : [],
     ...measured ? [`Average ${measured.item.label} of ${withNoun(label(measured.from[0])!, "record", true)}?`] : [],
   ].filter(one => { const reading = readCount(one, schema); return reading && "question" in reading; });
@@ -116,8 +112,7 @@ function Answer({ question, schema, state: { round, show, counting, names }, cha
   // A live source doesn't always count, so there may be records without a total.
   const total = answer.last?.total, found = answer.all.some(page => page.data?.matches.length);
   const places = useAnswer("places", schema.places ? { ...question, limit: LIMITS.maxPage } : undefined);
-  const mapped = !!places.all[0]?.total, live = useIsLive();
-  const shows = SHOWS.filter(([key]) => key === "records" || (key === "map" ? mapped : !live));
+  const mapped = !!places.all[0]?.total;
   // What was asked for comes into view, also when someone returns from a record they looked at.
   const place = useRef<HTMLElement>(null);
   useEffect(() => { place.current!.scrollIntoView({ block: "start" }); }, [round]);
@@ -125,7 +120,7 @@ function Answer({ question, schema, state: { round, show, counting, names }, cha
   return <section className="answer" aria-label="Answer" ref={place}>
     <h2>{total === undefined ? answer.loading ? "Looking…" : found ? "Records that match" : "No answer" : total ? plural(total, "record") : "No records match"}</h2>
     <p className="hint">{inWords(question, schema, names)}. {!total && answer.last?.complete && "Something that isn't recorded here may still exist at the source."}</p>
-    {found && shows.length > 1 && <div className="switch" role="group" aria-label="Show as">{shows.map(([key, label, icon]) =>
+    {found && <div className="switch" role="group" aria-label="Show as">{SHOWS.filter(([key]) => key !== "map" || mapped).map(([key, label, icon]) =>
       <Button key={key} icon={icon} label={label} pressed={show === key || key === "records" && show === "map" && !mapped} onClick={() => change({ show: key, ...(key === "compare" && !counting ? { counting: usual() } : {}) })}/>)}</div>}
     {show === "map" && !mapped && !places.loading && <p className="hint">There is no map, because these records have no coordinates and link to none that have.</p>}
     {show === "compare" && counting ? found && <Compare question={question} counting={counting} schema={schema} names={names} open={open} change={counting => change({ counting })}/>

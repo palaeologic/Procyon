@@ -85,7 +85,7 @@ A mark with a number stands for several records. Select it to list them. A mark 
 
 When an answer would take too long or grow too large, Procyon stops and says so. It never shows a part as if it were the whole. [Performance](performance.md) has the times we measured.
 
-**Live databases** can answer questions and find paths. They can't count in groups or show a map yet. A released snapshot of the same data can do both.
+**Live databases** can do all of this too. With very many records, some answers take too long and are stopped. [Databases](databases.md#how-long-an-answer-takes) has measurements and says which indexes help.
 
 ## For programs
 

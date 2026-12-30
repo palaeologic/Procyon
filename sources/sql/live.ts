@@ -28,7 +28,7 @@ import { select, texts } from "./query.ts";
 import { Asking, Records, type Found, type Full, type Place, type Selection, type Source } from "./records.ts";
 import { all, name, sql } from "./statement.ts";
 import { byName, linkFact, Terms, valueFact } from "./terms.ts";
-import { byKeys, Groupings, type Key } from "./totals.ts";
+import { byKeys, Groupings, nameOf, type Key } from "./totals.ts";
 import { literal } from "./values.ts";
 
 /** Something in a list, with how well it fits what was searched for. Definitions have no `found`. */
@@ -186,7 +186,7 @@ export class LiveEngine {
           // Few of the first records say anything, so others have to be looked for.
           if (known.length < ENOUGH && rows.length === 2 * ENOUGH) {
             const text = family.text(one.one, one.attribute.column);
-            const more = await looking.briefly(ask => ask.rows(source, sql`SELECT ${select([text])} FROM ${from} WHERE ${all([family.is(root), this.guard.shown(text, family.kind)])} LIMIT ${ENOUGH}`));
+            const more = await looking.briefly(ask => ask.rows(source, sql`SELECT ${select([text])} FROM ${from} WHERE ${all([family.is(root), this.guard.shown(text, family.kind, one.attribute.column.type)])} LIMIT ${ENOUGH}`));
             if (more) known = values(one, more.map(([text]) => text));
           }
           return known.length ? [one.attribute.id, mostly(known)] : undefined;
@@ -289,7 +289,7 @@ export class LiveEngine {
     const counts = await Promise.all(where.filter((condition): condition is LinkCondition => "direction" in condition).map(async condition =>
       condition.count === "none" || !records.size ? undefined : this.records.numbers(ask, family.root, (await conditions.neighbours(family, condition)).numbers([...records.values()]))));
     return this.finish<"pattern">(request, rows.filter(({ id }) => records.has(id)), hasMore, total, rows => ({
-      matches: rows.map(({ id }) => ({ item: records.get(id)!.item, counts: counts.map(found => found?.get(id) ?? 0), ...(within?.of === undefined ? {} : { values: this.valuesOf(records.get(id)!, within.of) }) })),
+      matches: rows.map(({ id }) => ({ item: records.get(id)!.item, counts: counts.map(found => found?.get(id) ?? 0), ...(within?.of === undefined ? {} : { values: this.groupings.valuesOf(records.get(id), within.of) }) })),
     }));
   }
 
@@ -305,12 +305,6 @@ export class LiveEngine {
     if (!this.links.has(id) && !this.attributes.has(id)) throw new Stopped("not-found");
   }
 
-  /** What a record states for an attribute, which can be of another class. */
-  private valuesOf({ family, texts }: Full, id: string): string[] {
-    const { one, attribute } = this.attributes.get(id) ?? {}, text = attribute && one?.root === family.root ? texts.get(attribute.column) : undefined;
-    return this.guard.visible(text) === undefined ? [] : [literal(text, attribute!.type)?.value ?? []].flat();
-  }
-
   // Numbers and places
 
   private async totals(request: Request<"totals">, ask: Asking): Promise<Partial<Reply<"totals">>> {
@@ -318,8 +312,8 @@ export class LiveEngine {
     if (of !== undefined) this.relationship(of);
     else if ([order, keep?.measure].some(measure => measure && measure !== "records")) throw new Stopped("invalid");
     const holds = of === undefined ? undefined : (await this.contents(ask)).get(of) === "dates" ? "dates" : "numbers";
-    const { whole, groups, repeated } = await this.kept(request, async () => this.groupings.count(ask, await this.matching(this.conditions(ask), type, where), by, of, holds));
-    const rows = arrange(groups, request.input, holds, byKeys).map(group => ({ group, id: digest(JSON.stringify(group.key.map(key => "none" in key ? { none: key.none } : "value" in key ? { value: key.value } : key.id))).slice(0, 32), label: "" }));
+    const { whole, groups, repeated } = await this.kept(request, async () => this.groupings.count(ask, await this.matching(this.conditions(ask), type, where), by, of, holds, this.most));
+    const rows = arrange(groups, request.input, holds, byKeys).map(group => ({ group, id: digest(nameOf(group.key)).slice(0, 32), label: "" }));
     const part = this.cut(request, rows);
     const items = await this.records.read(ask, part.rows.flatMap(({ group }) => group.key.flatMap(key => "id" in key && key.ref || [])));
     const named = (key: Key): GroupKey => {
@@ -337,7 +331,7 @@ export class LiveEngine {
   private async places(request: Request<"places">, ask: Asking): Promise<Partial<Reply<"places">>> {
     const { input } = request;
     const { places, ...counts } = await this.kept(request, async () => "ids" in input ? this.whereabouts.named(ask, await this.namedIn(ask, input.ids))
-      : this.whereabouts.all(ask, await this.matching(this.conditions(ask), input.type, input.where), this.most));
+      : this.whereabouts.all(ask, await this.matching(this.conditions(ask), input.type, input.where), this.most, family => this.mayBeNameless(family)));
     const part = this.cut(request, places.map(place => ({ place, id: place.spot.join("_"), label: "" })));
     const items = await this.records.read(ask, part.rows.flatMap(({ place: { of, first } }) => [of.ref, first.ref]));
     const item = ({ id }: { id: string }) => {

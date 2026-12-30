@@ -79,7 +79,7 @@ Open the link that it prints. Then:
 - **Ask** "Which Marker records have no antibody?" Before your mutation there were four. Another one that works is "Which experiments have at least 4 antibodies?"
 - **Query** the same data in GraphQL, with the names you know from the models: `{ antibodies(search: "LAB") { records { label target { records { label } } } } }`
 
-When the data changes, export and open it again. [docs/django.md](../../docs/django.md) explains how to do this with a project of your own.
+When the data changes, export it again. If you started Procyon with `--every 10s` at the end of the command, the page then offers to show what is new. [docs/django.md](../../docs/django.md) explains how to do this with a project of your own.
 
 ## 5. Let Procyon draw conclusions
 

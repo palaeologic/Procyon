@@ -151,20 +151,21 @@ test("a live database is asked for every answer, so a new row is there at once",
   await find(page, "anti-cd4 ", /^Anti-CD4/);
   await expect(details(page).getByRole("heading", { name: "Anti-CD4" })).toBeVisible();
 
-  // It can't be asked for numbers or places yet. Nothing leads there, and someone who does ask is told.
+  // Numbers come from the database as well, and each opens the records behind it.
   await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Ask" }).click();
   const ask = page.getByLabel("In your own words"), answer = page.getByRole("region", { name: "Answer" });
-  await expect(page.getByRole("button", { name: /^Which Antibody records/ }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /^(How many|Where are)/ })).toHaveCount(0);
-  for (const question of ["How many antibodies per marker?", "Where are the markers?"]) {
-    await ask.fill(question);
-    await ask.press("Enter");
-    await expect(page.getByRole("alert")).toContainText("can't be asked of a live source");
-  }
-  await ask.fill("How many antibodies are there?");
+  await ask.fill("How many antibodies per marker?");
   await ask.press("Enter");
-  await expect(answer.getByRole("heading")).toHaveText("2 records");
-  await expect(answer.getByRole("button", { name: "Count and compare" })).toHaveCount(0);
+  await expect(answer.getByRole("button", { name: "1 record, CD4" })).toBeVisible();
+  write("INSERT INTO antibody VALUES (3, 'Another one', 2)");
+  // The same question again gets the answer of now.
+  await ask.press("Enter");
+  await answer.getByRole("button", { name: "2 records, CD4" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Another one" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await ask.fill("Where are the markers?");
+  await ask.press("Enter");
+  await expect(answer).toContainText("There is no map, because these records have no coordinates and link to none that have.");
   // Nothing was copied, so there is nothing to delete.
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
   expect(await opened.stop()).toBe(0);
@@ -184,6 +185,36 @@ test("tables from a spreadsheet and a database open the same way, linked to each
   expect(opened.output).not.toContain("hidden");
   expect(await opened.stop()).toBe(0);
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
+});
+
+test("what is read again shows up by itself, and a mistake in a file changes nothing", async ({ page }) => {
+  const save = (...rows: string[]) => { writeFileSync(join(folder, "cells.csv"), ["name,origin", ...rows, ""].join("\n")); };
+  save("Th1 cell,Blood", "Mast cell,Skin");
+  const opened = new Opened(join(folder, "cells.csv"), "--every", "1s");
+  await page.goto(await opened.first());
+  await find(page, "mast", /^Mast cell/);
+  const news = page.getByText("Your data has been updated since you opened it.");
+
+  save("Th1 cell,Blood", "Mast cell,Gut", "Plasma cell,Bone marrow");
+  await expect.poll(() => opened.output, { timeout: 20_000 }).toContain("There is something new.");
+  // The page looks once a minute, and notices sooner when someone does anything.
+  await find(page, "th1", /^Th1 cell/);
+  await expect(news).toBeVisible();
+  await page.getByRole("button", { name: "Update" }).click();
+  await expect(news).toHaveCount(0);
+  await find(page, "mast", /^Mast cell/);
+  await expect(details(page)).toContainText("Gut");
+  await details(page).getByText("What changed since the last version").click();
+  await expect(details(page).locator(".changes")).toContainText("Skin");
+  await find(page, "plasma", /^Plasma cell/);
+
+  // A file that can't be read is reported once, and readers never notice.
+  save("Th1 cell,Blood", "\"Mast cell");
+  await expect.poll(() => opened.output, { timeout: 20_000 }).toContain("cells.csv: a quotation mark is never closed. What was read before stays.");
+  await expect(details(page)).toContainText("Bone marrow");
+  await expect(news).toHaveCount(0);
+  save("Th1 cell,Blood", "Mast cell,Gut", "Plasma cell,Bone marrow");
+  await expect.poll(() => opened.output, { timeout: 20_000 }).toContain("Everything can be read again, and nothing is new.");
 });
 
 test("two ontologies can be open at once, and neither signs the other out", async ({ page }) => {
@@ -212,6 +243,8 @@ test("what can't be opened says why, without a server and without files", () => 
     [[], {}, "Name at least one file or database"], [["package.json"], {}, "package.json: holds no statements"], [["missing.owl"], {}, "missing.owl: cannot be read"],
     [["examples/immunology.ttl"], { PROCYON_ORIGIN: "https://explorer.example.org" }, "beside settings for a real deployment"],
     [["examples/immunology.ttl"], { NODE_ENV: "production" }, "in production"],
+    [["examples/immunology.ttl", "--every"], {}, "--every needs a time, such as 30s, 5m or 2h"], [["--every", "0m", "examples/immunology.ttl"], {}, "--every needs a time"],
+    [["--live", "sqlite:lab.db", "--every", "5m"], {}, "--live already asks for every answer"],
   ] as const) {
     const { status, stderr, stdout } = run([...args], more);
     expect(status).toBe(1);

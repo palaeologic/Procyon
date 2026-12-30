@@ -5,7 +5,7 @@ import { checkPatterns, concat, containing, digestOf, like, matches } from "./di
 import type { Class } from "./mapping.ts";
 import { at, filled, holds, match } from "./query.ts";
 import { all, any, join, list, name, NOTHING, Sql, sql, type Kind } from "./statement.ts";
-import type { Column } from "./structure.ts";
+import type { Column, Type } from "./structure.ts";
 import { asText, DIGEST, SEPARATOR, usable, type Ref } from "./values.ts";
 
 /** A number of our own, such as a position. It isn't a value from anywhere. */
@@ -26,12 +26,16 @@ export class Guard {
   }
 
   /** The same question in a statement. What a reader may not see must not be found by it either. */
-  shown(text: Sql, kind: Kind): Sql {
-    const { patterns } = this.policy.prohibited;
+  shown(text: Sql, kind: Kind, type: Type = "string"): Sql {
+    const isNumber = NUMERIC.includes(type);
+    const patterns = this.policy.prohibited.patterns.filter(one => !isNumber || !LETTERS.test(one));
     // One look for all patterns takes half as long as one for each of two.
-    return all([sql`trim(${text}) <> ''`, ...patterns.length ? [sql`NOT (${matches(text, patterns.map(one => `(?:${one})`).join("|"), kind)})`] : []]);
+    return all([isNumber ? sql`${text} IS NOT NULL` : sql`trim(${text}) <> ''`, ...patterns.length ? [sql`NOT (${matches(text, patterns.map(one => `(?:${one})`).join("|"), kind)})`] : []]);
   }
 }
+const NUMERIC: readonly Type[] = ["small", "integer", "big", "decimal", "double", "date", "dateTime", "instant", "time"];
+/** Several letters in a row, which no number, date or time has. Most policies prohibit just that, and looking for it in every number takes long. */
+const LETTERS = /^\[[A-Za-z]+\]\{([4-9]|\d{2,})(,\d*)?\}$/;
 /** The opposite, also where a condition is neither true nor false because a column is empty. */
 export const not = (condition: Sql) => sql`NOT COALESCE(${condition}, ${NOTHING})`;
 /** Several texts as one, the way that the digest of a key covers it. */

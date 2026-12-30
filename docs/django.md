@@ -127,6 +127,16 @@ With PostgreSQL on an Apple silicon laptop, 200,000 samples of the example lab t
 
 On PostgreSQL and SQLite the file shows your data at one moment, even if others change it meanwhile. We haven't tried other databases. If your settings contain `DISABLE_SERVER_SIDE_CURSORS`, Django loads each table at once, and memory grows with it.
 
+## Keep it up to date
+
+Start Procyon with `--every`, and it looks at the file again that often:
+
+```sh
+bun run open lab.nt lab.rules --every 10s
+```
+
+Whenever you have exported again, the page says so and offers to show what is new, and each record can tell you what changed. If a file can't be read, the terminal says why and everything stays as it was.
+
 ## Share it with others
 
 `bun run open` is for you alone, on your own computer. To publish the data for others, turn the file into a release:
@@ -134,6 +144,12 @@ On PostgreSQL and SQLite the file shows your data at one moment, even if others 
 ```sh
 python -m release draft lab.nt --into lab-release
 python -m release publish lab-release/release.json
+```
+
+To do that every night, let a scheduler run the export and then one command, each time with a new folder. Your readers get a new version only if something is different:
+
+```sh
+python -m release draft lab.nt lab.rules --into lab-release-0231 --to /srv/procyon/releases
 ```
 
 [Release](release.md) explains the files in that folder, what is checked, and how to go back to an earlier version. [Deploy](deploy.md) is about the server and who may see what.
@@ -156,5 +172,5 @@ If you can't run commands in the project, or want to see every change at once, P
 | Read | With | What you get |
 |---|---|---|
 | The database | `bun run open postgres://localhost/lab` | The same records, but with the words of the tables. A record is called by one of its columns, and an isotype is `igg2a` and not "IgG2a" |
-| The database, live | `bun run open --live postgres://localhost/lab` | The same, without a copy. Procyon asks the database for every answer, so a change is there at once. Rules don't apply |
+| The database, live | `bun run open --live postgres://localhost/lab` | The same, without a copy. Procyon asks the database for every answer, so a change is there at once. Rules don't apply. [More about both](databases.md) |
 | The GraphQL API | `bun run open https://lab.example.org/graphql` | What the API shows. [More about this](graphql-import.md) |

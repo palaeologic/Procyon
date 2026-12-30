@@ -17,7 +17,7 @@ Questions in plain words are understood by a small set of rules in the browser, 
 ## Before anyone relies on it
 
 1. **Build and run the container.** The recipe is checked, but no image has been built yet.
-2. **Try MySQL and MariaDB with real data.** They are tested far less than PostgreSQL and SQLite. [Databases](databases.md) says what was tried.
+2. **Try MariaDB, and MySQL with real data.** MySQL 8 passes the same tests as PostgreSQL and SQLite with every change. Nobody has tried MariaDB yet. [Databases](databases.md#what-we-tested) says what was tested.
 3. **Watch people use it.** Tests show that explaining a calculated link and finding a definition take at most 8 steps, and answering a question at most 12. How long people need, whether they get it right and how clear they find it can only be measured with people, and compared with the tools they use now.
 4. **Try it with assistive technology.** See [Accessibility](accessibility.md#known-gaps).
 5. **Register the vocabulary's namespace** at [w3id.org](https://w3id.org/). Until then its addresses lead nowhere.
@@ -28,7 +28,7 @@ Questions in plain words are understood by a small set of rules in the browser, 
 What people who know large graph platforms may look for and not find:
 
 - **One question across released and live data.** A server shows either checked releases or live databases, not both. See [below](#live-sources-and-their-limits).
-- **Reasoning, SPARQL, GraphQL and history on live data.** They need a released snapshot of it.
+- **Reasoning, SPARQL, GraphQL and history on live data.** They need a snapshot, which can [renew itself](databases.md) every few minutes.
 - **Writing.** Procyon never changes data, neither its own nor that of a source.
 - **Data larger than memory.** Released data has to fit into the memory of one computer. We measured 500,000 records ([performance](performance.md)).
 - **Similarity, clusters and other graph algorithms**, and full-text search inside long documents.
@@ -38,7 +38,7 @@ What people who know large graph platforms may look for and not find:
 
 ## Candidates
 
-- **Keep a snapshot up to date by itself**, with a timer or when the source says that something changed. Today that takes a scheduled command.
+- **Notice changes at the source at once.** `bun run open` can look again every few minutes, and a server gets its new version from a [scheduled command](release.md#start-from-any-rdf-file). A database could say itself when something has changed.
 - **An editor for mappings.** Today the mapping of a database is a file, and so is a steward's proposal. An editor could show the effect of a change before it is made.
 - **A client library.** The exploration contract is typed and versioned, so a small one would do. Until then programs use SPARQL or GraphQL.
 - **Saved questions** beside saved views.
