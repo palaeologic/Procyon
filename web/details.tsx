@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Fact, Filters, Graph, Group, Item, Note } from "../contract/explorer";
+import { LIMITS, type Fact, type Filters, type Graph, type Group, type Item, type Note } from "../contract/explorer";
 import { useAnswer, useData } from "./data";
 import { useExplorer, type Selection } from "./explorer";
 import { Button, Copy, Icon, KindTag, ListState, Mark, Source, type IconName } from "./parts";
 import { from, moment, NOTES, number, plural } from "./words";
 import { ProposeButton } from "./propose";
-import { contents, isItem, keyOf, nameOf, planFor } from "./workspace";
+import { contents, isItem, nameOf, opened, planFor, type Plan } from "./workspace";
 
 /** The right-hand panel: whatever is selected, where it comes from, and why it is there. */
 export function Details({ terms = false }: { terms?: boolean }) {
@@ -113,7 +113,7 @@ function Connections({ item }: { item: Item }) {
 function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters: Filters }) {
   const { work, expand, collapse, busy, startFrom, follow } = useExplorer();
   const plan = planFor(item.id, group, filters);
-  const open = work?.expansions.find(one => keyOf(one.plan) === keyOf(plan));
+  const open = work && opened(work, plan);
   const onGraph = work && contents(work).items.some(({ id }) => id === item.id);
   const left = open ? group.count - open.shown : group.count;
   const { predicate, direction, count, kinds } = group;
@@ -122,12 +122,20 @@ function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters
       title={onGraph ? undefined : "Put this record on the graph first"}>
       <Icon name={direction === "out" ? "out" : "back"} size={15}/>
       <span>{predicate.label}{direction === "in" && <em> from</em>}
-        <small>{open ? `${number(open.shown)} of ${number(count)} shown${open.next ? `. Show ${left > 25 ? "25 more" : plural(left, "more", "more")}` : ""}` : kinds.join(" and ")}</small></span>
+        <small>{open ? `${number(open.shown)} of ${number(count)} shown${open.next ? `. Show ${plural(Math.min(left, LIMITS.page), "more", "more")}` : ""}` : kinds.join(" and ")}</small></span>
       <b>{number(count)}</b><Icon name={open && !open.next ? "tick" : "add"} size={16}/>
     </button>
     {open && <Button icon="close" label={`Take ${predicate.label} off the graph`} hideLabel kind="quiet" onClick={() => collapse(plan)}/>}
     <Button icon="book" label={`What ${predicate.label} means`} hideLabel kind="quiet" onClick={() => follow({ kind: "item", item: predicate })}/>
+    {open?.next && left > LIMITS.page && <ShowMany plan={plan} left={left}/>}
   </li>;
+}
+
+/** The rest at once, or as much of it as one request can bring. */
+export function ShowMany({ plan, left, kind = "text" }: { plan: Plan; left: number; kind?: "text" | "plain" }) {
+  const { expand, busy } = useExplorer();
+  const most = LIMITS.maxPage;
+  return <Button label={left > most ? `Show ${number(most)} more` : `Show all ${number(left)}`} kind={kind} disabled={!!busy} onClick={() => void expand(plan, most)}/>;
 }
 
 function LinkDetails({ fact }: { fact: Fact }) {

@@ -10,6 +10,9 @@ export const LIMITS = {
   /** Neighbours or rows in one page: the default, and the most a request may ask for. */
   page: 25,
   maxPage: 500,
+  /** Records on one graph, and relationships opened on it. A saved view holds no more than that. */
+  graph: 2000,
+  steps: 200,
   /** Links in a path between two records, and shortest paths returned for one pair. */
   hops: 4,
   paths: 5,
@@ -149,7 +152,7 @@ export interface ValueCondition {
 export interface Inputs {
   catalog: Page;
   schema: Record<never, never>;
-  search: Page & Filters & { text: string; category?: Category };
+  search: Page & Omit<Filters, "kind"> & { text: string; category?: Category };
   describe: Page & { id: string };
   relationshipCounts: Page & Filters & { id: string };
   expand: Page & Filters & { id: string; predicate: string; direction: Direction };

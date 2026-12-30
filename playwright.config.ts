@@ -2,6 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "tests/e2e",
+  // Not a name that `bun test` would pick up.
+  testMatch: "*.e2e.ts",
   outputDir: ".local/playwright",
   // There is one demo on one port, so the tests take turns.
   workers: 1,

@@ -193,7 +193,7 @@ describe("saved views", () => {
     const { signIn } = server();
     const { call } = await signIn("Reader");
     for (const extra of [{ facts: [] }, { labels: ["x"] }, { steps: [{ ...view.steps[0], count: 26 }] }, { layout: "spiral" }, { v: 2 },
-      { steps: Array(81).fill(view.steps[0]) }, { positions: { r1: ["a", 0] } }]) {
+      { steps: Array(201).fill(view.steps[0]) }, { steps: [{ ...view.steps[0], pages: 81 }] }, { positions: { r1: ["a", 0] } }]) {
       expect((await call("/views/save", { view: { ...view, ...extra }, shared: false })).status).toBe(404);
     }
     const { id } = await (await call("/views/save", { view, shared: false })).json() as { id: string };

@@ -38,6 +38,9 @@ export function sheet(dark: boolean): StylesheetJson {
       "text-wrap": "wrap", "text-max-width": "82px", "text-overflow-wrap": "whitespace", "min-zoomed-font-size": 5,
       "background-image": "data(icon)", "background-width": 17, "background-height": 17, "background-position-x": "50%", "background-position-y": "7px",
       "background-image-containment": "over", "overlay-opacity": 0,
+      // Always there, and all but invisible until it is needed. A change of width would make
+      // Cytoscape work out every link of the item again, which is slow around a hub.
+      "outline-width": 3, "outline-offset": 3, "outline-color": accent, "outline-opacity": 0.001,
     } },
     { selector: "node.seed", style: { "border-width": 3.5 } },
     { selector: "node.more", style: {
@@ -48,12 +51,12 @@ export function sheet(dark: boolean): StylesheetJson {
       "width": 1.6, "line-color": "data(color)", "target-arrow-color": "data(color)", "target-arrow-shape": "triangle", "arrow-scale": 0.85,
       "curve-style": "bezier", "control-point-step-size": 34, "overlay-opacity": 0,
     } },
+    // Links between the same two items bend apart. One alone is straight, which is much less work.
+    { selector: "edge.alone", style: { "curve-style": "straight" } },
     { selector: "edge.calculated", style: { "line-style": "dashed", "line-dash-pattern": [7, 4] } },
     { selector: "edge.more", style: { "line-style": "dotted", "line-color": accent, "target-arrow-shape": "none", "opacity": 0.6 } },
-    { selector: "node.selected, node.pointed, node.focused", style: {
-      "outline-width": 3, "outline-color": accent, "outline-offset": 3, "z-index": 20,
-    } },
-    { selector: "node.focused", style: { "outline-width": 4, "outline-color": ink } },
+    { selector: "node.selected, node.pointed, node.focused", style: { "outline-opacity": 1 } },
+    { selector: "node.focused", style: { "outline-color": ink } },
     { selector: "edge.selected, edge.pointed, edge.focused", style: {
       "width": 3.4, "z-index": 30, "label": "data(label)", "font-family": font, "font-size": 12, "font-weight": 600, "color": ink,
       "text-background-color": paper, "text-background-opacity": 0.95, "text-background-padding": "4px", "text-background-shape": "roundrectangle",
@@ -80,30 +83,37 @@ export function iconImage(name: keyof typeof ICONS, color: string): string {
 /** Lets a word that is wider than an item break, without breaking ordinary words. */
 export const breakable = (text: string) => text.replace(/\S{14,}/g, word => word.replace(/(.{12})(?=.)/g, "$1\u200b"));
 
-function elements(work: Workspace, lines: Map<string, Line>, lookOf: LookOf, dark: boolean): (ElementDefinition & { position?: Position })[] {
+function elements(work: Workspace, lines: Map<string, Line>, lookOf: LookOf, dark: boolean): (ElementDefinition & { classes: string[]; position?: Position })[] {
   const { items, facts, more } = contents(work);
+  const pair = (one: string, other: string) => one < other ? one + " " + other : other + " " + one;
+  const links = new Map<string, number>();
+  for (const { subject, object } of facts) {
+    const key = pair(subject.id, (object as Item).id);
+    links.set(key, (links.get(key) ?? 0) + 1);
+  }
+  const isAlone = (one: string, other: string) => one !== other && links.get(pair(one, other)) === 1;
   return [
     ...items.map(item => {
       const look = lookOf(item);
       const [ink, fill] = dark ? [look.darkInk, look.darkFill] : [look.ink, look.fill];
       return {
-        group: "nodes" as const, classes: item.id === work.seed.id ? "seed" : "", position: work.positions.get(item.id),
+        group: "nodes" as const, classes: item.id === work.seed.id ? ["seed"] : [], position: work.positions.get(item.id),
         data: { id: "n:" + item.id, label: breakable(shorten(item.label, 36)), size: item.label.length > 24 ? 10 : 11.5, ink, fill, shape: look.shape, icon: iconImage(look.icon, ink) },
       };
     }),
     ...more.map(({ id, left }) => ({
-      group: "nodes" as const, classes: "more", position: work.positions.get(id),
+      group: "nodes" as const, classes: ["more"], position: work.positions.get(id),
       data: { id: "n:" + id, label: left === undefined ? "Show more" : `+${number(left)} more`, size: 11.5, ink: "#000", fill: "#fff", shape: "round-rectangle", icon: "none" },
     })),
     ...facts.map(({ id, subject, predicate, object, kind }) => ({
-      group: "edges" as const, classes: kind === "Calculated" ? "calculated" : "",
+      group: "edges" as const, classes: [...kind === "Calculated" ? ["calculated"] : [], ...isAlone(subject.id, (object as Item).id) ? ["alone"] : []],
       data: {
         id: "f:" + id, source: "n:" + subject.id, target: "n:" + (object as Item).id,
         label: shorten(predicate.label, 60) + (kind === "Calculated" ? " · Calculated" : ""), color: lines.get(kind + " " + predicate.id)!.colors[dark ? 1 : 0],
       },
     })),
     ...more.map(({ id, expansion }) => ({
-      group: "edges" as const, classes: "more", data: { id: "f:" + id, source: "n:" + expansion.plan.id, target: "n:" + id, color: "#000" },
+      group: "edges" as const, classes: ["more", "alone"], data: { id: "f:" + id, source: "n:" + expansion.plan.id, target: "n:" + id, color: "#000" },
     })),
   ];
 }
@@ -117,7 +127,7 @@ function draw(cy: Core, next: ReturnType<typeof elements>, animate: boolean) {
     for (const { data, classes, position } of next) {
       const element = cy.getElementById(data.id!);
       element.data(data);
-      for (const name of ["seed", "more", "calculated"]) element.toggleClass(name, classes === name);
+      for (const name of ["seed", "more", "calculated", "alone"]) element.toggleClass(name, classes.includes(name));
       if (!position || !element.isNode()) continue;
       const at = element.position();
       if (at.x === position.x && at.y === position.y) continue;

@@ -15,7 +15,7 @@
     "start": "bun dist/server/host.js",
     "check": "tsc --noEmit",
     "lint": "bun lint contract engine server web scripts tests bench",
-    "test": "bun test contract engine server web scripts tests --path-ignore-patterns 'tests/e2e/**'",
+    "test": "bun test",
     "test:e2e": "playwright test",
     "notices": "bun scripts/notices.ts",
     "bench": "bun bench/engine.ts"

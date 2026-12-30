@@ -27,7 +27,7 @@ export function explain({ reason }: Pick<Status, "reason">, what: string): strin
     case "expired": return "Your data has been updated since you opened it.";
     case "invalid": return "That request isn't possible.";
     case "not-found": return "Nothing found.";
-    default: return `Couldn't load ${what}. Try again.`;
+    default: return `Couldn't load ${what}.`;
   }
 }
 

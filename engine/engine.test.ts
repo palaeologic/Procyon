@@ -216,6 +216,8 @@ describe("pages", () => {
     expect(first).toMatchObject({ returned: 3, total: 4, reason: "page", complete: false, truncated: true });
     const next = { ...recorded, limit: 3, cursor: first.next };
     expect(ask("expand", next)).toMatchObject({ returned: 1, total: 4, complete: true, truncated: false });
+    // The rest may come in pages of another size.
+    expect(ask("expand", { ...next, limit: 500 })).toMatchObject({ returned: 1, total: 4, complete: true });
     expect(ask("expand", next, narrow).reason).toBe("expired");
     expect(ask("expand", { ...next, origin: "Origin of b" }).reason).toBe("expired");
     expect(ask("expand", { ...next, cursor: first.next + "x" }).reason).toBe("expired");

@@ -3,24 +3,21 @@ import { LIMITS } from "../contract/explorer.ts";
 import type { View } from "../contract/session.ts";
 import { ENTITY, type Scope } from "./scope.ts";
 
-const PAGES = 80;
 const kind = optional(oneOf("Original", "Calculated"));
 const place = (value: unknown) =>
   Array.isArray(value) && value.length === 2 && value.every(number => Number.isFinite(number) && Math.abs(number) < 1e6);
 const isShaped = shape({
   v: value => value === 1, seed: identifier, layout: oneOf("radial", "layers", "grid"), table: value => typeof value === "boolean",
   steps: list(shape({
-    id: identifier, predicate: identifier, direction: oneOf("in", "out"), pages: integer(1, PAGES),
+    id: identifier, predicate: identifier, direction: oneOf("in", "out"), pages: integer(1, LIMITS.graph / LIMITS.page),
     type: optional(identifier), origin: optional(text(1, 256)), kind,
-  }), 40),
+  }), LIMITS.steps),
   path: optional(shape({ from: identifier, to: identifier, hops: integer(1, LIMITS.hops), kind })),
   evidence: optional(text(1, 260)), positions: optional(map(identifier, place, 500)), hidden: optional(list(identifier, 500)),
 });
 
 /** Whether this is a view at all. It says nothing about what anyone may see. */
-export function isView(value: unknown): value is View {
-  return isShaped(value) && (value as View).steps.reduce((sum, step) => sum + step.pages, 0) <= PAGES;
-}
+export const isView = (value: unknown): value is View => isShaped(value);
 
 /**
  * The part of a saved view that this reader can follow. What they can't see is dropped

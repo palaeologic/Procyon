@@ -34,8 +34,8 @@ const browser = await chromium.launch({ channel: "chrome", args: ["--enable-gpu"
 
 const percentile = (values: number[], part: number) => [...values].sort((a, b) => a - b)[Math.min(Math.floor(values.length * part), values.length - 1)] ?? NaN;
 
-async function measure(title: string, steps: View["steps"]) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
+async function measure(title: string, steps: View["steps"], deviceScaleFactor = 2) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor });
   await page.goto(`${ORIGIN}/#code=${codes.at(-1)}`);
   await page.getByRole("navigation", { name: "Sections" }).waitFor();
   const view: View = { v: 1, seed: HUB, steps, layout: "radial", table: false };
@@ -79,6 +79,13 @@ async function measure(title: string, steps: View["steps"]) {
     await page.mouse.move(middle.x, middle.y);
     for (let i = 0; i < 90; i++) await page.mouse.wheel(0, i < 45 ? -40 : 40);
   });
+  // The record in the middle, with every link attached to it.
+  const drag = await during(async () => {
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    for (let i = 0; i < 60; i++) await page.mouse.move(middle.x + 2 * i, middle.y + i);
+    await page.mouse.up();
+  });
   await page.waitForTimeout(400);
   const latency = async (act: () => Promise<void>) => {
     await page.evaluate(() => { (window as unknown as { events: number[] }).events = []; });
@@ -91,12 +98,13 @@ async function measure(title: string, steps: View["steps"]) {
   await page.locator(".drawing").focus();
   const keys = await latency(async () => { for (let i = 0; i < 40; i++) await page.keyboard.press(["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"][Math.floor(i / 10)]); });
   const clicks = await latency(async () => {
+    // Four different records a second, which is faster than anyone reads.
     for (let i = 0; i < 15; i++) {
       await page.mouse.click(middle.x - 150 + i * 20, middle.y - 90 + (i % 5) * 40);
-      await page.waitForTimeout(60);
+      await page.waitForTimeout(250);
     }
   });
-  console.log(`${title}: ${size}\n  opened in ${(ready / 1000).toFixed(1)} s\n  moving: ${pan}\n  zooming: ${zoom}\n  key press to screen, p95: ${keys}\n  click to screen, p95: ${clicks}`);
+  console.log(`${title}: ${size}\n  opened in ${(ready / 1000).toFixed(1)} s\n  moving: ${pan}\n  zooming: ${zoom}\n  dragging the middle: ${drag}\n  key press to screen, p95: ${keys}\n  click to screen, p95: ${clicks}`);
   await page.close();
 }
 

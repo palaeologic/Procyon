@@ -76,7 +76,8 @@ function ring(number: number, count: number, shift: number): Place[] {
 /** Every item surrounds itself with the same few rings. */
 const rings = new Map<string, Place[]>();
 
-const SHIFTS = Array.from({ length: 12 }, (_, i) => i / 12);
+/** Ways to turn a ring, the most different ones first. */
+const SHIFTS = [0, 6, 3, 9, 1, 7, 4, 10, 2, 8, 5, 11].map(twelfth => twelfth / 12);
 
 /** Gives newcomers free places around an item, on the side that faces `away` when there is one. */
 function surround(center: Position, newcomers: string[], board: Board, away?: Position): [string, Position][] {
@@ -89,8 +90,9 @@ function surround(center: Position, newcomers: string[], board: Board, away?: Po
     // Spread them evenly if they all fit. If not, turn the ring to where most places are clear.
     let best: Place[] = [];
     for (const count of direction === undefined ? [missing, Infinity] : [Infinity]) {
-      for (const shift of SHIFTS) {
-        if (best.length >= missing) break;
+      for (const [turns, shift] of SHIFTS.entries()) {
+        // Nothing clear in four quarters means that the ring is full.
+        if (best.length >= missing || turns === 4 && !best.length) break;
         const clear = ring(number, count, shift)
           .map(({ angle, position: { x, y } }) => ({ angle, position: { x: center.x + x, y: center.y + y } }))
           .filter(({ angle, position }) => turn(angle) <= Math.PI * 0.45 && board.free(position));
@@ -121,7 +123,8 @@ function neighbours(items: string[], pairs: Pair[]) {
 
 /** Finds places for items that don't have one yet, next to what they are linked to. Nothing else moves. */
 export function settle(known: Positions, seed: string, items: string[], pairs: Pair[]): Map<string, Position> {
-  const positions = new Map([...known].filter(([id]) => items.includes(id)));
+  const present = new Set(items);
+  const positions = new Map([...known].filter(([id]) => present.has(id)));
   if (!positions.size) positions.set(seed, { x: 0, y: 0 });
   const near = neighbours(items, pairs);
   const board = new Board(positions.values());

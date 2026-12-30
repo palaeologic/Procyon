@@ -88,7 +88,7 @@ export class Engine {
   private page<K extends Op>(request: Request, count: number, build: (from: number, to: number) => Outputs[K],
                              weigh: (row: number) => number = () => 1): Partial<Reply<K>> {
     const { cursor, limit = LIMITS.page, ...question } = request.input as Page;
-    const key = canonical([request.op, limit, question]);
+    const key = canonical([request.op, question]);
     const from = this.cursors.offset(key, { cursor });
     let to = from, weight = 0;
     while (to < count && to - from < limit) {

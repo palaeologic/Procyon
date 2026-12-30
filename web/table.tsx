@@ -1,6 +1,7 @@
 import { useState } from "react";
-import type { Fact, Item } from "../contract/explorer";
+import { LIMITS, type Fact, type Item } from "../contract/explorer";
 import { useData } from "./data";
+import { ShowMany } from "./details";
 import { useExplorer } from "./explorer";
 import { Button, KindTag, Mark } from "./parts";
 import { from, number, plural } from "./words";
@@ -24,9 +25,10 @@ export function Table() {
   const link = (item: Item) => <button type="button" className="cell" onClick={() => show({ kind: "item", item })}>{item.label}</button>;
   const name = ({ plan, facts }: Expansion) => facts[0]?.predicate.label ?? plan.predicate;
   return <div className="table-view" role="region" aria-label="Records and links on the graph" tabIndex={0}>
-    {more.map(({ expansion, left }) => <p key={keyOf(expansion.plan)} className="partial">
+    {more.map(({ expansion, left = Infinity }) => <p key={keyOf(expansion.plan)} className="partial">
       <span>{name(expansion)}: showing {number(expansion.shown)}{expansion.total !== undefined && ` of ${number(expansion.total)}`}</span>
-      <Button label={left !== undefined && left < 25 ? `Show ${plural(left, "more", "more")}` : "Show more"} disabled={!!busy} onClick={() => void expand(expansion.plan)}/>
+      <Button label={`Show ${plural(Math.min(left, LIMITS.page), "more", "more")}`} disabled={!!busy} onClick={() => void expand(expansion.plan)}/>
+      {left > LIMITS.page && <ShowMany plan={expansion.plan} left={left} kind="plain"/>}
     </p>)}
     <table>
       <caption>{plural(facts.length, "link")}</caption>

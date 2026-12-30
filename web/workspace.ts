@@ -1,5 +1,5 @@
 /** What is on the canvas and how it got there. Every change gives a new workspace, so undo is a list of old ones. */
-import type { Fact, Filters, Group, Inputs, Item, Reason, Reply } from "../contract/explorer";
+import { LIMITS, type Fact, type Filters, type Group, type Inputs, type Item, type Reason, type Reply } from "../contract/explorer";
 import type { Layout, Step, View } from "../contract/session";
 import { arrange, settle, type Pair, type Position } from "./layout";
 
@@ -8,7 +8,6 @@ export type Plan = Omit<Step, "pages">;
 /** One relationship of one item, as far as it has been opened. */
 export interface Expansion {
   plan: Plan;
-  pages: number;
   facts: Fact[];
   /** Distinct neighbours shown so far, and how many there are. */
   shown: number;
@@ -85,20 +84,34 @@ export function start(seed: Item, layout: Layout = "radial"): Workspace {
   return { seed, expansions: [], hidden: new Set(), layout, positions: new Map([[seed.id, { x: 0, y: 0 }]]), moved: new Set() };
 }
 
+export const opened = (work: Workspace, plan: Plan) => work.expansions.find(one => keyOf(one.plan) === keyOf(plan));
+
+/** How many more records the graph can take from this relationship. */
+export function roomFor(work: Workspace, plan: Plan): number {
+  if (!opened(work, plan) && work.expansions.length >= LIMITS.steps) return 0;
+  return Math.max(LIMITS.graph - contents(work).items.length, 0);
+}
+
 export function expand(work: Workspace, plan: Plan, reply: Reply<"expand">): Workspace {
-  if (!reply.data) return work;
-  const key = keyOf(plan);
-  const before = work.expansions.find(one => keyOf(one.plan) === key);
-  const facts = [...before?.facts ?? [], ...reply.data.edges];
+  const edges = reply.data?.edges ?? [];
   const end = (fact: Fact) => plan.direction === "in" ? fact.subject.id : (fact.object as Item).id;
-  const expansion: Expansion = {
-    plan, facts, pages: (before?.pages ?? 0) + 1, shown: new Set(facts.map(end)).size,
-    total: reply.total, next: reply.next, reason: reply.complete ? undefined : reply.reason,
-  };
+  const before = opened(work, plan);
+  const others = work.expansions.filter(one => one !== before);
   // Asking for something again brings back what was taken off the canvas.
-  const arriving = new Set(reply.data.edges.map(end));
+  const arriving = new Set(edges.map(end));
   const hidden = new Set([...work.hidden].filter(id => !arriving.has(id)));
-  return place({ ...work, hidden, expansions: [...work.expansions.filter(one => one !== before), expansion] });
+  let { facts, shown } = before ?? { facts: [], shown: 0 };
+  // Neighbours take their places one page at a time, however many came at once. A view that is
+  // opened again then looks the way it did.
+  for (let from = 0, to = 0; from < edges.length; from = to) {
+    const page = new Set<string>();
+    while (to < edges.length && (page.size < LIMITS.page || page.has(end(edges[to])))) page.add(end(edges[to++]));
+    facts = [...facts, ...edges.slice(from, to)];
+    shown += page.size;
+    const { next, reason } = to < edges.length ? { next: "on its way", reason: "page" as const } : reply;
+    work = place({ ...work, hidden, expansions: [...others, { plan, facts, shown, total: reply.total, next, reason }] });
+  }
+  return work;
 }
 
 /** Takes one opened relationship off again. What other relationships brought in stays. */
@@ -137,7 +150,7 @@ export function toView(work: Workspace, table: boolean): View {
     return at && !id.startsWith("more:") ? [[id, [Math.round(at.x), Math.round(at.y)]] as const] : [];
   });
   return {
-    v: 1, seed: work.seed.id, layout: work.layout, table, steps: work.expansions.map(({ plan, pages }) => ({ ...plan, pages })),
+    v: 1, seed: work.seed.id, layout: work.layout, table, steps: work.expansions.map(({ plan, shown }) => ({ ...plan, pages: Math.ceil(shown / LIMITS.page) })),
     ...(work.path ? { path: work.path.input } : {}), ...(work.evidence ? { evidence: work.evidence.id } : {}),
     ...(positions.length ? { positions: Object.fromEntries(positions) } : {}),
     ...(work.hidden.size ? { hidden: [...work.hidden] } : {}),
@@ -146,19 +159,24 @@ export function toView(work: Workspace, table: boolean): View {
 
 export type Ask = <K extends keyof Inputs>(op: K, input: Inputs[K]) => Promise<Reply<K>>;
 
-/** Follows a view's instructions on today's data. A step that no longer leads anywhere is skipped. */
-export async function replay(view: View, ask: Ask): Promise<Workspace | Reply> {
-  const seed = await ask("describe", { id: view.seed, limit: 1 });
-  if (!seed.data) return seed;
-  let work = start(seed.data.item, "radial");
+/**
+ * Follows a view's instructions on today's data. A step that no longer leads anywhere is
+ * skipped. Undefined when the start is gone.
+ */
+export async function replay(view: View, ask: Ask): Promise<Workspace | undefined> {
+  const seed = (await ask("describe", { id: view.seed, limit: 1 })).data?.item;
+  if (!seed) return undefined;
+  let work = start(seed);
   for (const { pages, ...plan } of view.steps) {
-    for (let page = 0; page < pages; page++) {
-      const cursor = work.expansions.find(one => keyOf(one.plan) === keyOf(plan))?.next;
-      if (page && !cursor) break;
-      const reply = await ask("expand", { ...plan, cursor });
-      if (!reply.data?.edges.length) break;
+    let left = pages * LIMITS.page, cursor: string | undefined;
+    do {
+      const limit = Math.min(left, roomFor(work, plan), LIMITS.maxPage);
+      const reply = limit ? await ask("expand", { ...plan, cursor, limit }) : undefined;
+      if (!reply?.data?.edges.length) break;
       work = expand(work, plan, reply);
-    }
+      left -= reply.returned;
+      cursor = reply.next;
+    } while (cursor && left > 0);
   }
   if (view.path) {
     const [first] = (await ask("path", view.path)).data?.paths ?? [];
