@@ -41,6 +41,19 @@ LAB = """
 """
 
 
+class Together:
+    """Several record graphs as if they were one, for tests that don't care which file it was."""
+
+    def __init__(self, views: list[GraphView]) -> None:
+        self.raw = views[0].raw
+        self.facts = [fact for view in views for fact in view.facts]
+        self.values = [value for view in views for value in view.values]
+        self.notes = [note for view in views for note in view.notes]
+        self.labels = {key: label for view in views for key, label in view.labels.items()}
+        self.types = {key: next((view.types[key] for view in views if view.types.get(key)), None)
+                      for key in self.labels}
+
+
 class DraftCase(unittest.TestCase):
     def setUp(self) -> None:
         temporary = TemporaryDirectory()
@@ -54,8 +67,11 @@ class DraftCase(unittest.TestCase):
         return path
 
     def open(self, *files: Path | str, show: str | None = None,
-             policy: Path | None = None) -> tuple[GraphView, GraphView, str]:
-        """Definitions, records and the report. Whatever Draft makes must pass every check."""
+             policy: Path | None = None) -> tuple[GraphView, Together, str]:
+        """Definitions, records and the report. Whatever Draft makes must pass every check.
+
+        `self.sources` has the graph of each file with records.
+        """
         self.rounds += 1
         into = self.folder / f"draft-{self.rounds}"
         paths = [file if isinstance(file, Path) else self.file(file) for file in files]
@@ -64,8 +80,10 @@ class DraftCase(unittest.TestCase):
         self.entries = by_id(publish(into / "release.json", store, AT).manifest)
         verify(store)
         self.calculated = GraphView(store, self.entries["calculated"])
+        self.sources = {key: GraphView(store, entry) for key, entry in self.entries.items()
+                        if entry["role"] == "records"}
         return (GraphView(store, self.entries["definitions"]),
-                GraphView(store, self.entries["records"]), "\n".join(lines))
+                Together(list(self.sources.values())), "\n".join(lines))
 
     def texts(self, graph: GraphView, key: str, predicate: str) -> list[str]:
         return [value for s, p, value, *_ in graph.values if (s, p) == (key, predicate)]
@@ -81,7 +99,7 @@ class InstanceTests(DraftCase):
         self.assertIn(("TCell", "rdfs_subClassOf", "Cell"), definitions.facts)
         self.assertEqual(definitions.labels["Cell"], "Cell")
         self.assertEqual(definitions.labels["size"], "Size")
-        self.assertEqual((self.about["title"], self.entries["records"]["version"]),
+        self.assertEqual((self.about["title"], self.entries["my"]["version"]),
                          ("Example lab", "2.1"))
         self.assertIn(self.about["start"], records.labels)
         self.assertIn("3 classes, 2 relationships and attributes and 2 instances", report)
@@ -368,10 +386,10 @@ class SafetyTests(DraftCase):
         said, third = again(LAB.replace("7.5", "8.5"))
         self.assertNotIn("Nothing changed", said)
         self.assertEqual({key: third[key]["version"] for key in third}, {
-            "definitions": "2.1", "records": "2.1-2", "calculated": "2.1-2+2.1"})
+            "definitions": "2.1", "my": "2.1-2", "calculated": "2.1-2+2.1"})
         self.assertEqual(third["definitions"], first["definitions"])
         _, fourth = again(LAB.replace('"2.1"', '"2.2"').replace("7.5", "9.5"))
-        self.assertEqual(fourth["records"]["version"], "2.2")
+        self.assertEqual(fourth["my"]["version"], "2.2")
 
     def test_very_long_texts_are_shortened_and_that_is_said(self) -> None:
         _, records, report = self.open(LAB + f':t1 rdfs:comment "{"long " * 2000}" .')
@@ -427,31 +445,6 @@ class FormatTests(SafetyTests):
         self.assertIn("compressed", self.refused(str(self.folder / "a.gz")))
         self.assertIn("cannot be read", self.refused(str(self.folder / "none.ttl")))
 
-    def test_several_files_are_one_graph_and_keep_their_blank_nodes_apart(self) -> None:
-        first = self.file(PREFIXES + ':a :has _:x . _:x a :Part ; rdfs:label "One" .', "one.ttl")
-        second = self.file(PREFIXES + ':b :has _:x . _:x a :Part ; rdfs:label "Two" .', "two.ttl")
-        _, records, report = self.open(first, second)
-        self.assertEqual({(s, records.labels[o]) for s, p, o in records.facts if p == "has"},
-                         {("a", "One"), ("b", "Two")})
-        self.assertEqual(self.about["title"], "one and two")
-        self.assertIn("from 2 files", report)
-
-    def test_the_source_has_the_name_of_everything_that_was_opened(self) -> None:
-        lab = self.file(PREFIXES + LAB, "lab.ttl")
-        plain = self.file(PREFIXES + ":x a :Thing .", "plain.ttl")
-        # A datatype has a name as well, and is no source.
-        genes = self.file(PREFIXES + """
-            :percent a rdfs:Datatype ; rdfs:label "Percent" . :g1 a :Gene .
-            <https://example.org/genes> a owl:Ontology ;
-                rdfs:label "Genes, and everything else that anyone could want to know about" .""", "genes.ttl")
-        for files, title in (
-                ((lab, plain), "Example lab and plain"), ((lab, genes, plain), "Example lab and 2 more"),
-                ((genes, lab), "Genes, and everything else that anyone could want to kno… and Example lab")):
-            self.open(*files)
-            records = self.entries["records"]
-            self.assertEqual((self.about["title"], records["origin"], records["version"]),
-                             (title, title, "2.1"))
-
     def test_imports_are_named_as_missing_and_never_fetched(self) -> None:
         with patch("socket.socket", side_effect=AssertionError("went online")):
             _, _, report = self.open(LAB + """<https://example.org/lab>
@@ -465,6 +458,125 @@ class FormatTests(SafetyTests):
         _, records, report = self.open(*released)
         self.assertEqual(records.labels, {"t1": "Cell one", "cd3": "CD3"})
         self.assertIn("statements from an earlier calculation by Procyon", report)
+
+
+class SeveralFilesTests(DraftCase):
+    """Each file with records is a source of its own, and conclusions rest on all of them."""
+
+    CELLS = """
+        <https://example.org/cells> a owl:Ontology ; rdfs:label "Cells" ; owl:versionInfo "7" .
+        :naive a :TCell ; rdfs:label "Naive T cell" ; :carries :cd3 .
+        :cd3 a :Marker ; rdfs:label "CD3 molecule" ; rdfs:comment "Part of the receptor." .
+    """
+
+    def several(self, **files: str) -> tuple[GraphView, Together, str]:
+        return self.open(*(self.file(PREFIXES + text, f"{name}.ttl")
+                           for name, text in files.items()))
+
+    def origins(self) -> dict[str, tuple[str, str]]:
+        return {key: (self.entries[key]["origin"], self.entries[key]["version"])
+                for key in self.sources}
+
+    def test_each_file_with_records_is_a_source(self) -> None:
+        words = ':Extra a owl:Class ; rdfs:label "Extra" ; rdfs:subClassOf :Cell .'
+        definitions, _, report = self.several(lab=LAB, words=words, cells=self.CELLS)
+        self.assertEqual(self.origins(), {"lab": ("Example lab", "2.1"), "cells": ("Cells", "7")})
+        self.assertIn("Extra", definitions.labels)
+        self.assertEqual(self.about["title"], "Example lab and 1 more")
+        self.assertIn("from 3 files", report)
+        joint = self.entries["calculated"]
+        self.assertEqual([need["id"] for need in joint["requires"]],
+                         ["cells", "lab", "definitions"])
+        self.assertEqual(joint["version"], "7+2.1+2.1")
+        self.assertIn(("naive", "rdf_type", "Cell"), self.calculated.facts)
+
+    def test_what_two_files_say_about_one_record_keeps_its_source(self) -> None:
+        self.several(lab=LAB + ':cd3 rdfs:comment "In our fridge." ; :size 1 .', cells=self.CELLS)
+        lab, cells = self.sources["lab"], self.sources["cells"]
+        self.assertEqual((lab.labels["cd3"], cells.labels["cd3"]), ("CD3", "CD3"))
+        self.assertEqual(lab.values, [("cd3", "size", "1", "integer", ""),
+                                      ("t1", "size", "7.5", "decimal", "")])
+        self.assertEqual(cells.values, [
+            ("cd3", "note", "Part of the receptor.", "", ""),
+            ("cd3", "skos_altLabel", "CD3 molecule", "", "")])
+        self.assertEqual((list(lab.raw["descriptions"].values()), cells.raw["descriptions"]),
+                         (["In our fridge."], {}))
+        self.assertIn(("cd3", "rdf_type", "Marker"), lab.facts)
+        self.assertIn(("cd3", "rdf_type", "Marker"), cells.facts)
+
+    def test_a_link_can_lead_to_what_only_another_file_describes(self) -> None:
+        self.several(cells=self.CELLS, lab=""":s1 a :Sample ; rdfs:label "Sample 1" ;
+            :holds :naive , :nobody . :holds a owl:ObjectProperty .""")
+        lab = self.sources["lab"]
+        self.assertEqual(lab.labels, {"naive": "Naive T cell", "nobody": "nobody",
+                                      "s1": "Sample 1"})
+        self.assertIn(("s1", "holds", "naive"), lab.facts)
+        self.assertEqual({fact[0] for fact in lab.facts}, {"s1"})
+        # Only what nobody describes has a note about that.
+        self.assertEqual([record for record, *_ in lab.notes], ["nobody"])
+        self.assertEqual(self.sources["cells"].notes, [])
+
+    def test_blank_nodes_stay_apart(self) -> None:
+        _, records, _ = self.several(
+            one=':a :has _:x . _:x a :Part ; rdfs:label "One" .',
+            two=':b :has _:x . _:x a :Part ; rdfs:label "Two" . :c :has [ a :Part ] .')
+        self.assertEqual({(s, records.labels[o]) for s, p, o in records.facts if p == "has"},
+                         {("a", "One"), ("b", "Two"), ("c", "Part 2")})
+
+    def test_a_change_in_one_file_leaves_the_others_as_they_are(self) -> None:
+        store = Store(self.folder / "releases")
+
+        def again(first: str) -> dict:
+            self.rounds += 1
+            into = self.folder / f"again-{self.rounds}"
+            draft([self.file(PREFIXES + first, "one.ttl"), self.file(
+                PREFIXES + ':b a :Whole ; :has [ a :Part ; rdfs:label "Two" ] .', "two.ttl")], into)
+            publish(into / "release.json", store, f"2026-12-0{self.rounds}T09:00:00Z", renew=True)
+            return by_id(store.manifest(store.live().current))
+
+        before = again(':a a :Whole ; :has [ a :Part ; rdfs:label "One" ] .')
+        after = again(':a a :Whole ; :has [ a :Part ] , [ a :Part ; rdfs:label "One" ] .')
+        self.assertEqual({key for key in after if after[key] != before[key]}, {"one", "calculated"})
+        self.assertEqual(after["calculated"]["version"], "1-2+1+1")
+
+    def test_names_that_occur_twice(self) -> None:
+        for folder in ("a", "b"):
+            (self.folder / folder).mkdir()
+            (self.folder / folder / "Definitions.ttl").write_text(
+                PREFIXES + f":{folder} a :Thing .", encoding="utf-8")
+        long = PREFIXES + ":x a :Thing . <https://example.org/x> a owl:Ontology ; rdfs:label " + (
+            '"Genes, and everything else that anyone could want to know about" .')
+        self.open(self.folder / "a/Definitions.ttl", self.folder / "b/Definitions.ttl",
+                  self.file(long, "wörter & more.ttl"))
+        self.assertEqual({key: origin for key, (origin, _) in self.origins().items()}, {
+            "Definitions-2": "Definitions", "Definitions-3": "Definitions 2",
+            "w-rter-more": "Genes, and everything else that anyone could want to kno…"})
+
+    def test_very_many_files_are_brought_together(self) -> None:
+        _, records, report = self.several(**{
+            f"table{i:02}": f':r{i} a :Row ; :near :r{i + 1} .' for i in range(24)})
+        self.assertEqual(len(self.sources), 20)
+        self.assertEqual(self.origins()["more"], ("5 more files", "1"))
+        self.assertEqual(self.sources["more"].labels.keys(), {f"r{i}" for i in range(19, 25)})
+        self.assertEqual(len(records.labels), 25)
+        self.assertIn("24 files have records. The last 5 of them are shown as one source.", report)
+        self.assertEqual(self.about["title"], "table00 and 23 more")
+
+    def test_two_ontologies_of_classes(self) -> None:
+        self.several(one=ClassTests.TERMS, two="""
+            obo:XX_2 a owl:Class ; rdfs:subClassOf obo:YY_2 . obo:ZZ_1 a owl:Class ;
+                rdfs:label "tissue" ; rdfs:subClassOf obo:XX_1 , obo:WW_1 .""")
+        one, two = self.sources["one"], self.sources["two"]
+        self.assertIn(("XX_2", "rdf_type", one.types["XX_2"]), one.facts)
+        self.assertIn(("XX_2", "broader", "YY_2"), two.facts)
+        self.assertNotIn(("XX_2", "broader", "YY_2"), one.facts)
+        self.assertEqual(two.labels, {"WW_1": "WW:1", "XX_1": "cell", "XX_2": "T cell",
+                                      "YY_2": "killing", "ZZ_1": "tissue"})
+        # Nobody describes this one, but the second file mentions it, so it is a record there.
+        self.assertIsNotNone(two.types["WW_1"])
+        self.assertIsNone(two.types["XX_1"])
+        self.assertEqual([record for record, *_ in two.notes], ["WW_1"])
+        self.assertNotIn("WW_1", one.labels)
 
 
 class ExampleTests(DraftCase):

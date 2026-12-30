@@ -89,9 +89,13 @@ def write_draft(options: Namespace) -> None:
     print("\n".join(lines), flush=True)
     if options.to:
         report = publish(options.into / "release.json", Store(options.to), renew=True)
-        records, calculated = (entry["counts"] for entry in report.manifest["graphs"][1:])
-        print(f"Ready: {records['items']:,} records with {records['facts']:,} links and classes, "
-              f"{records['values']:,} attributes and {calculated['facts']:,} calculated facts.")
+        def total(role: str, name: str) -> int:
+            return sum(entry["counts"][name] for entry in report.manifest["graphs"]
+                       if entry["role"] == role)
+
+        print(f"Ready: {about['records']:,} records with {total('records', 'facts'):,} links and "
+              f"classes, {total('records', 'values'):,} attributes and "
+              f"{total('conclusions', 'facts'):,} calculated facts.")
         if count := report.left_out["definitions"]:
             print(f"Procyon doesn't use {count:,} further statements about classes and links.")
             print_unused(report, "definitions")
