@@ -7,11 +7,13 @@ import { digest } from "../../engine/digest.ts";
 import { fold } from "../../engine/text.ts";
 import type { Value } from "./statement.ts";
 
-export type ToFile = { open: string } | { text: string; values: Value[] };
+/** `more` asks for the next rows of the statement that `text` began with `inParts`. */
+export type ToFile = { open: string } | { text: string; values: Value[]; inParts?: true } | { more: number };
 export type FromFile = { rows: unknown[][] } | { code: string };
 
 const channel = process as unknown as { on(event: "message", heard: (message: ToFile) => void): void; on(event: "disconnect", heard: () => void): void; send(message: FromFile): void };
 let database: Database;
+let parts: Iterator<object>;
 
 function open(path: string) {
   database = new Database(path, { readonly: true, safeIntegers: true });
@@ -29,10 +31,20 @@ function open(path: string) {
   database.query("SELECT count(*) FROM sqlite_master").get();
 }
 
+function answer(message: ToFile): unknown[][] {
+  if ("open" in message) open(message.open);
+  else if ("more" in message) {
+    const rows: unknown[][] = [];
+    for (let next; rows.length < message.more && !(next = parts.next()).done;) rows.push(Object.values(next.value));
+    return rows;
+  } else if (message.inParts) parts = database.prepare<object, Value[]>(message.text).iterate(...message.values);
+  else return database.query(message.text).values(...message.values);
+  return [];
+}
+
 channel.on("message", message => {
   try {
-    if ("open" in message) open(message.open);
-    channel.send({ rows: "open" in message ? [] : database.query(message.text).values(...message.values) });
+    channel.send({ rows: answer(message) });
   } catch (error) {
     channel.send({ code: (error as { code?: string }).code ?? "SQLITE_ERROR" });
   }

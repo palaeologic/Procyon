@@ -6,7 +6,7 @@ import { list, pattern, record, text, type Shape } from "../../contract/check.ts
 import { Unusable } from "../../server/releases.ts";
 import type { Datatype } from "../export.ts";
 import { name, type Sql } from "./statement.ts";
-import type { Column, Structure, Table } from "./structure.ts";
+import { datatypeOf, type Column, type Structure, type Table, type Type } from "./structure.ts";
 
 export interface Mapping {
   v: 1;
@@ -140,7 +140,8 @@ export interface Class extends Pick<ClassMapping, "id" | "label" | "description"
   about?: Column;
   attributes: Attribute[];
 }
-export interface Attribute extends Omit<AttributeMapping, "column"> { column: Column }
+/** `type` says how to read the text of a value. It is the column's own, unless the mapping asks for another. */
+export interface Attribute extends Omit<AttributeMapping, "column"> { column: Column; type: Type }
 export interface Link extends Pick<LinkMapping, "id" | "label" | "description"> {
   from: Class;
   to: Class;
@@ -165,7 +166,10 @@ export function bind(mapping: Mapping, structures: ReadonlyMap<string, Structure
     const made = {
       id, label, description, source, table: schema === undefined ? name(table) : name(schema, table), key: key.map(column),
       name: title === undefined ? undefined : column(title), code: code === undefined ? undefined : column(code), about: about === undefined ? undefined : column(about),
-      attributes: attributes.map(attribute => ({ ...attribute, column: column(attribute.column) })),
+      attributes: attributes.map((attribute): Attribute => {
+        const found = column(attribute.column);
+        return { ...attribute, column: found, type: datatypeOf(found.type) === attribute.datatype ? found.type : attribute.datatype === "integer" ? "big" : attribute.datatype };
+      }),
     } as Class;
     made.root = made;
     classes.set(id, made);

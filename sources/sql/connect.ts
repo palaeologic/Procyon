@@ -4,10 +4,18 @@ import { SQL } from "bun";
 import { Unusable } from "../../server/releases.ts";
 import type { Address } from "./address.ts";
 import type { FromFile, ToFile } from "./sqlite.ts";
-import { render, sql, type Kind, type Sql } from "./statement.ts";
+import { render, Sql, sql, type Kind } from "./statement.ts";
 
 export type Row = unknown[];
 export type Rows = (statement: Sql) => Promise<Row[]>;
+export interface Reading {
+  rows: Rows;
+  /**
+   * The same in parts, so that memory doesn't grow with the number of rows. One at a time. The
+   * statement has to say an order that leaves nothing open, and a name for each of its columns.
+   */
+  parts(statement: Sql): AsyncGenerator<Row[]>;
+}
 
 export interface Database {
   readonly id: string;
@@ -15,7 +23,7 @@ export interface Database {
   /** When `signal` fires, the statement ends in the database too, and the reason is thrown. */
   rows(statement: Sql, signal?: AbortSignal): Promise<Row[]>;
   /** Everything that `work` reads is as it was at one moment, whatever is written meanwhile. */
-  moment<T>(work: (rows: Rows) => Promise<T>): Promise<T>;
+  moment<T>(work: (reading: Reading) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -23,6 +31,8 @@ export interface Database {
 const AT_ONCE = { postgres: 8, mysql: 8, sqlite: 4 };
 /** Seconds after which a database ends a statement by itself, if nobody has stopped it before. */
 const LONGEST = 120;
+/** Rows in one part. */
+const PART = 5000;
 
 export const connect = (address: Address): Database => address.kind === "sqlite" ? new FileDatabase(address) : new ServerDatabase(address);
 
@@ -51,8 +61,20 @@ class ServerDatabase implements Database {
     return this.run(this.sql, statement, signal);
   }
 
-  moment<T>(work: (rows: Rows) => Promise<T>): Promise<T> {
-    return this.begin(this.kind === "mysql" ? "WITH CONSISTENT SNAPSHOT, READ ONLY" : "ISOLATION LEVEL REPEATABLE READ READ ONLY", work);
+  moment<T>(work: (reading: Reading) => Promise<T>): Promise<T> {
+    const isMysql = this.kind === "mysql";
+    return this.begin(isMysql ? "WITH CONSISTENT SNAPSHOT, READ ONLY" : "ISOLATION LEVEL REPEATABLE READ READ ONLY", rows => work({
+      rows,
+      async *parts(statement) {
+        if (!isMysql) await rows(sql`DECLARE parts NO SCROLL CURSOR FOR ${statement}`);
+        for (let from = 0; ; from += PART) {
+          const part = await rows(isMysql ? sql`${statement} LIMIT ${PART} OFFSET ${from}` : new Sql([`FETCH ${PART} FROM parts`]));
+          if (part.length) yield part;
+          if (part.length < PART) break;
+        }
+        if (!isMysql) await rows(sql`CLOSE parts`);
+      },
+    }));
   }
 
   close() {
@@ -143,12 +165,18 @@ class Reader {
     this.process.unref();
   }
 
-  ask(message: ToFile): Promise<Row[]> {
-    return new Promise((resolve, reject) => {
-      this.waiting = { resolve, reject };
-      if (this.ended) reject(new Unusable(`${this.id}: the process that reads the file has ended`));
-      else this.process.send(message);
-    });
+  async ask(message: ToFile): Promise<Row[]> {
+    if (this.ended) throw new Unusable(`${this.id}: the process that reads the file has ended`);
+    // Only an open question keeps this process from ending.
+    this.process.ref();
+    try {
+      return await new Promise((resolve, reject) => {
+        this.waiting = { resolve, reject };
+        this.process.send(message);
+      });
+    } finally {
+      this.process.unref();
+    }
   }
 
   stop() {
@@ -180,11 +208,21 @@ class FileDatabase implements Database {
     return this.with(reader => reader.ask(render(statement, "sqlite")), signal);
   }
 
-  moment<T>(work: (rows: Rows) => Promise<T>): Promise<T> {
+  moment<T>(work: (reading: Reading) => Promise<T>): Promise<T> {
     return this.with(async reader => {
       const rows: Rows = statement => reader.ask(render(statement, "sqlite"));
       await rows(sql`BEGIN`);
-      try { return await work(rows); } finally { if (!reader.ended) await rows(sql`ROLLBACK`); }
+      try {
+        return await work({
+          rows,
+          async *parts(statement) {
+            await reader.ask({ ...render(statement, "sqlite"), inParts: true });
+            for (let part; (part = await reader.ask({ more: PART })).length;) yield part;
+          },
+        });
+      } finally {
+        if (!reader.ended) await rows(sql`ROLLBACK`);
+      }
     });
   }
 

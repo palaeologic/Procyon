@@ -67,7 +67,7 @@ describe.each(KINDS)("a connection to %s", kind => {
     const before = await connection.rows(sql`SELECT count(*) FROM lab_marker`);
     for (const statement of ["INSERT INTO lab_marker VALUES (99, 'x', 'y')", "UPDATE lab_marker SET name = 'x'", "DELETE FROM lab_marker", "DROP TABLE lab_staining", "CREATE TABLE more (id integer)"]) {
       await expect(connection.rows(new Sql([statement]))).rejects.toThrow("connect_test: ");
-      await expect(connection.moment(rows => rows(new Sql([statement])))).rejects.toThrow("connect_test: ");
+      await expect(connection.moment(({ rows }) => rows(new Sql([statement])))).rejects.toThrow("connect_test: ");
     }
     expect(await connection.rows(sql`SELECT count(*) FROM lab_marker`)).toEqual(before);
   });
@@ -75,7 +75,7 @@ describe.each(KINDS)("a connection to %s", kind => {
   test("sees one moment while someone else writes", async () => {
     const { connection, change } = await made;
     const count = async (rows: Rows) => Number((await rows(sql`SELECT count(*) FROM lab_supplier`))[0][0]);
-    const seen = await connection.moment(async rows => {
+    const seen = await connection.moment(async ({ rows }) => {
       const before = await count(rows);
       const written = change("INSERT INTO lab_supplier VALUES (3, 'Third Example', 'x@example.org')").catch(() => "locked");
       // SQLite makes the writer wait instead, unless the file is in WAL mode.
@@ -84,6 +84,20 @@ describe.each(KINDS)("a connection to %s", kind => {
     });
     expect(seen[1]).toBe(seen[0]);
     if (seen[2] !== "locked") expect(await count(statement => connection.rows(statement))).toBe(3);
+  });
+
+  test("reads any number of rows in parts, in order and without losing one", async () => {
+    const { connection } = await made;
+    const numbers = sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 990) SELECT 1000 * a.i + b.i AS c0, 'x' AS c1 FROM n a, n b WHERE a.i <= 12 ORDER BY 1`;
+    for (let round = 0; round < 2; round++) {
+      const parts = await connection.moment(async ({ parts }) => {
+        const found: number[][] = [];
+        for await (const part of parts(numbers)) found.push(part.map(([number]) => Number(number)));
+        return found;
+      });
+      expect(parts.map(part => part.length)).toEqual([5000, 5000, 1880]);
+      expect(parts.flat()).toEqual(parts.flat().toSorted((a, b) => a - b));
+    }
   });
 
   test("really ends a statement when nobody waits for it any more", async () => {
