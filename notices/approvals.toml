@@ -6,7 +6,7 @@
 allowed = [
   "MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "Zlib", "PSF-2.0",
   # Similar: permissive, or a dedication to the public domain.
-  "MIT-0", "0BSD", "Unlicense", "CC0-1.0", "blessing", "Python-2.0", "Unicode-3.0", "IJG", "W3C-20150513",
+  "MIT-0", "0BSD", "Unlicense", "CC0-1.0", "blessing", "Python-2.0", "Unicode-3.0", "Unicode-DFS-2016", "IJG", "W3C-20150513",
   "CDLA-Permissive-2.0",
 ]
 
@@ -70,6 +70,13 @@ licence = "MIT OR Apache-2.0"
 source = "https://github.com/oxigraph/oxigraph/tree/v0.5.14/python"
 texts = ["pypi/pyoxigraph-LICENSE-MIT.txt"]
 why = "The wheel names both licences but holds neither text. This is the MIT one from its repository."
+
+[[supplied]]
+package = "npm:oxigraph"
+licence = "MIT OR Apache-2.0"
+source = "https://github.com/oxigraph/oxigraph/tree/v0.5.14/js"
+texts = ["pypi/pyoxigraph-LICENSE-MIT.txt"]
+why = "The package names both licences but holds neither text. This is the MIT one from its repository."
 
 [[supplied]]
 package = "npm:accessibility-checker-engine"
