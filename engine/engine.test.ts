@@ -83,6 +83,12 @@ describe("exploring", () => {
     ]);
   });
 
+  test("counts name the class of the neighbours when all of them share it", () => {
+    const kinds = (id: string) => Object.fromEntries(data(ask("relationshipCounts", { id })).groups.map(({ predicate, direction, type }) => [`${predicate.id} ${direction}`, type?.id]));
+    expect(kinds("r2")).toEqual({ "recorded in": "Target", "associated in": "Target" });
+    expect(kinds("r10")).toMatchObject({ "near out": undefined, "recorded in": "Target" });
+  });
+
   test("the same filters give the same answer for counts and expansion", () => {
     for (const filters of [{ origin: "Origin of b" }, { type: "Receptor" }, { type: "Record" }, { type: "Target" },
       { kind: "Calculated" as const }, { origin: "Nowhere" }, { type: "Nothing" }]) {
