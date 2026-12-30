@@ -1,0 +1,122 @@
+# Explore a Django project
+
+One command turns the models and records of a Django project into a file, and Procyon opens that file as a graph. You don't have to know anything about graph formats, and nothing in your project changes.
+
+```sh
+python manage.py procyon_export lab > lab.nt
+bun run open lab.nt
+```
+
+`lab` is the name of an app of yours. The first command runs in your project, the second in this repository. To try it without a project, use the [example](../examples/django-lab), a small lab with PostgreSQL or SQLite and a GraphQL API.
+
+## Install it
+
+Copy the folder [procyon_django](../integrations/django/procyon_django) into your project, beside `manage.py`. Or install it with pip:
+
+```sh
+pip install "git+https://github.com/palaeologic/Procyon#subdirectory=integrations/django"
+```
+
+Then add it to your settings:
+
+```python
+INSTALLED_APPS = [
+    # …
+    "procyon_django",
+]
+```
+
+It needs nothing besides Django, and it brings no models and no migrations. Tested with Django 4.2, 5.2 and 6.1 on PostgreSQL 16 and SQLite.
+
+## Choose what to export
+
+| Command | Exports |
+|---|---|
+| `procyon_export lab` | Every model of the app `lab` |
+| `procyon_export lab.Antibody lab.Marker` | These two models |
+| `procyon_export lab --exclude lab.Donor lab.Experiment.notes` | The app without this model and this field |
+| `procyon_export lab lab.Supplier.contact_email` | The app and this field, which would stay out otherwise |
+
+Nothing is exported unless you name it, so nobody exports the user accounts in `auth` by accident. At the end the command says how many records it wrote, what it left out, and why.
+
+`--output FILE` writes to a file that appears only when everything is in it. `--title TEXT` sets what Procyon calls the data. [`--base`](#addresses-that-stay-the-same) sets the addresses.
+
+## What stays private
+
+**A field or model is left out when its name says that it holds a password, a secret, a token, a key, a session or an e-mail address, until you name it.**
+
+- What was left out doesn't get into the file in some other way. A record is called what `str()` makes of it. If that would use a field or a model that was left out, the record gets a plain name instead, such as "Sample 42". The command doesn't even read those fields.
+- The command only reads. On PostgreSQL the database enforces this, because everything happens in one read-only transaction.
+- Messages name models, fields and numbers, and never quote your data.
+
+The rule knows names and nothing else. It can't tell that a field called `remarks` holds something personal. Look at your models before you give the file to anyone, and use `--exclude`.
+
+## What becomes what
+
+| In Django | In Procyon |
+|---|---|
+| Model | A class. `verbose_name` is its name, and the first paragraph of its docstring says what it means. Without a docstring, `db_table_comment` does |
+| Field | An attribute, named by `verbose_name` and explained by `help_text` or `db_comment` |
+| `ForeignKey`, `OneToOneField`, `ManyToManyField`, `GenericForeignKey` | A link, if the other model is exported too |
+| `through` model | A class of its own with two links. The direct link is there as well |
+| Model that inherits from another one with a table | A narrower class. The record is there once, with the fields of both |
+| Abstract model, proxy model | No class. Their fields and records belong to the real model |
+| `choices` | The text that people see, such as "IgG2a" and not `igg2a` |
+| Date and time | In the time zone of the project |
+| List, in an `ArrayField` or a `JSONField` | One value for each entry |
+| Other JSON | Its text. The rule about private names applies to the names in it too |
+| `DurationField` | Text, such as "1 day, 2:00:00" |
+| File or image | Its name, not its content |
+| Empty value, automatic key | Nothing |
+| `BinaryField`, and kinds of fields that Procyon has no form for | Left out, and the command says so |
+
+These fields have a place of their own:
+
+| Shown as | Comes from |
+|---|---|
+| Name | `str()`. If the model has no `__str__`, the first short text field that isn't empty, a name or title before others. Otherwise "Sample 42" |
+| Short code, beside the name and found by the search | A unique text field with a name such as `code`, `accession`, `gene_symbol`, `identifier`, `reference`, `barcode` or `catalogue_number`, or else a unique `SlugField` |
+| Text under the name | A text field called `description` |
+| "Also called", found by the search | A field called `synonyms`, `aliases`, `other_names`, `alternative_names` or `also_known_as` |
+
+You get the records that the model's default manager shows, as `dumpdata` does. If a manager hides deleted records, they stay out, and so do links to them.
+
+The better your models explain themselves, the more people see in Procyon. A `help_text` that says what a field means helps them as much as it helps in Django's admin.
+
+## Addresses that stay the same
+
+Every record gets an address, such as `https://lab.example.org/id/Antibody-42`. It doesn't have to lead anywhere. Procyon recognises the record by it when you export again, for example to show what changed. Choose the part in front once, best with a domain of yours, and keep it:
+
+```sh
+python manage.py procyon_export lab --base https://lab.example.org/ --output lab.nt
+```
+
+Without `--base`, the addresses start with `https://example.org/` and the name of your project. That is fine for a look.
+
+## Size and speed
+
+The export reads one record after another and doesn't keep them, so memory stays the same however many there are. The number of queries depends on your models and never on the number of records. If `str()` follows foreign keys, the export joins those tables. A name that needs a query of its own, for example because it counts something, isn't used.
+
+With PostgreSQL on an Apple silicon laptop, 200,000 samples of the example lab took 8 seconds and 70 MB of memory, and gave a file of 255 MB.
+
+On PostgreSQL and SQLite the file shows your data at one moment, even if others change it meanwhile. We haven't tried other databases. If your settings contain `DISABLE_SERVER_SIDE_CURSORS`, Django loads each table at once, and memory grows with it.
+
+## Share it with others
+
+`bun run open` is for you alone, on your own computer. To publish the data for others, turn the file into a release:
+
+```sh
+python -m release draft lab.nt --into lab-release
+python -m release publish lab-release/release.json
+```
+
+[Release](release.md) explains the files in that folder, what is checked, and how to go back to an earlier version. [Deploy](deploy.md) is about the server and who may see what.
+
+## If it doesn't work
+
+| Message | What to do |
+|---|---|
+| `This project has no lab.Antibdy` | Check the spelling. Apps go by their label, which is the last part of their name in `INSTALLED_APPS` unless they set another one |
+| `lab.Antibody can't be read (ProgrammingError)` | The table doesn't fit the model. Run `python manage.py migrate`, or leave the model out with `--exclude` |
+| Many records are called "Sample 1", "Sample 2" | The command says why. Often `str()` uses a model that you haven't exported. Name that model too |
+| Links are missing | The other model isn't exported, or the record at the other end is missing or hidden. The command lists both |
