@@ -95,9 +95,9 @@ export class SparqlEngine {
       if (!(error instanceof Error) || error.name !== "Error") throw error;
       return explain(error.message, query);
     }
-    if (body.length > MOST.bytes) return { problem: `The result is larger than ${MOST.bytes / 1024 / 1024} MB. Ask for less at a time, for example with LIMIT.` };
+    if (body.length > MOST.bytes) return { status: 422, problem: `The result is larger than ${MOST.bytes / 1024 / 1024} MB. Ask for less at a time, for example with LIMIT.` };
     if (form === "SELECT" && ROWS[type](body) > MOST.rows) {
-      return { problem: `The result has more than ${MOST.rows.toLocaleString("en-GB")} rows. Add LIMIT to get the first ones, or narrow the question down.` };
+      return { status: 422, problem: `The result has more than ${MOST.rows.toLocaleString("en-GB")} rows. Add LIMIT to get the first ones, or narrow the question down.` };
     }
     return { type, body };
   }

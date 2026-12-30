@@ -16,6 +16,8 @@ const SECURITY = {
   "x-frame-options": "DENY",
 };
 const PRIVATE = { ...SECURITY, "cache-control": "no-store" };
+/** Longest request. */
+export const MOST_BYTES = 64 * 1024;
 
 export const json = (value: unknown, status = 200, extra: HeadersInit = {}) => body(JSON.stringify(value), status, extra);
 export const body = (text: string, status = 200, extra: HeadersInit = {}) =>

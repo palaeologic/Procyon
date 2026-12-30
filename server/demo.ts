@@ -14,6 +14,7 @@ import { Pool } from "./pool.ts";
 import { ReleaseDirectory, Unusable, type ReleaseSource } from "./releases.ts";
 import { Sessions } from "./sessions.ts";
 import { codeSignIn, type CodeSignIn } from "./signin.ts";
+import { SparqlPool } from "./sparql.ts";
 import { MemoryViews } from "./views.ts";
 import { webDirectory } from "./host.ts";
 
@@ -43,8 +44,9 @@ export function place(args: string[], env: Record<string, string | undefined>, i
 export interface DemoParts { signIn: CodeSignIn; releases: ReleaseSource; assets: Map<string, Response>; report: Report; access?: AccessProvider }
 export function demo({ signIn, releases, assets, report, access }: DemoParts) {
   const pool = new Pool({ file: digest => releases.file(digest), policy: policy as Policy, report });
+  const sparql = new SparqlPool({ file: digest => releases.rdf(digest), policy: policy as Policy, report });
   const respond = application({
-    origins: ORIGINS, signIn, releases, pool, assets, report, sessions: new Sessions(60), views: new MemoryViews(),
+    origins: ORIGINS, signIn, releases, pool, sparql, assets, report, sessions: new Sessions(60), views: new MemoryViews(),
     access: access ?? { decide: who => Promise.resolve(resolve(people as AccessCatalog, who)) },
     title: "Procyon", notice: NOTICE, start: "target014", isolation: "workers",
   });

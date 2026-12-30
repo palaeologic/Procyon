@@ -27,7 +27,7 @@ let host: ChildProcess, log = "";
 /** Someone who may read these graphs, or nobody at all. Written beside the old file and renamed, as docs/deploy.md asks. */
 function allow(...graphs: string[]) {
   writeFileSync(file("next"), JSON.stringify({
-    v: 1, roles: { reader: ["read", "history"] }, audiences: { all: graphs },
+    v: 1, roles: { reader: ["read", "history", "query"] }, audiences: { all: graphs },
     people: graphs.length ? [{ issuer: ISSUER, subject: "reader-1", roles: ["reader"], audiences: ["all"] }] : [],
   }));
   renameSync(file("next"), file("access.json"));
@@ -166,6 +166,23 @@ test("access follows the file: less than everything means nothing on a dedicated
   } finally {
     allow(...EVERYTHING);
   }
+});
+
+test("a program asks in SPARQL and GraphQL with a token, until its owner signs out", async ({ page, request }) => {
+  await signIn(page);
+  const token = await page.evaluate(async () => {
+    const response = await fetch("/token", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    return (await response.json() as { token: string }).token;
+  });
+  const headers = { authorization: "Bearer " + token };
+  const sparql = () => request.post("/sparql", { headers: { ...headers, accept: "text/csv", "content-type": "application/sparql-query" }, data: 'SELECT ?s { ?s <http://www.w3.org/2000/01/rdf-schema#label> "Target 014" }' });
+  const answer = await sparql();
+  expect([answer.status(), (await answer.text()).trim().split("\r\n").length]).toEqual([200, 2]);
+  expect(await (await request.post("/graphql", { headers, data: { query: '{ targets(search: "target 014") { records { label } } }' } })).json())
+    .toMatchObject({ data: { targets: { records: [{ label: "Target 014" }] } } });
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  expect((await sparql()).status()).toBe(401);
 });
 
 test("the log says what happened and nothing about anyone, and the server stops when asked", async () => {

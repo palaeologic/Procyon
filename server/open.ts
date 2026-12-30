@@ -13,6 +13,7 @@ import { release } from "./release.ts";
 import { readPolicy, ReleaseDirectory, Unusable } from "./releases.ts";
 import { Sessions } from "./sessions.ts";
 import { codeSignIn } from "./signin.ts";
+import { SparqlPool } from "./sparql.ts";
 
 const HOURS = 12;
 /** One for each of several ontologies that are open at the same time. */
@@ -32,10 +33,12 @@ async function start(args: string[]) {
   const report: Report = (event, detail) => console.error(detail ?? event);
   const releases = new ReleaseDirectory(directory, report);
   const { graphs } = await releases.live();
-  const pool = new Pool({ file: digest => releases.file(digest), policy: await readPolicy(join(sources, "policy.json")), report, idle: HOURS * 3_600_000 });
+  const policy = await readPolicy(join(sources, "policy.json"));
+  const pool = new Pool({ file: digest => releases.file(digest), policy, report, idle: HOURS * 3_600_000 });
+  const sparql = new SparqlPool({ file: digest => releases.rdf(digest), policy, report });
   await ready(() => pool.run({ graphs, late: [] }, { kind: "ask", request: { v: 1, op: "catalog", input: { limit: 1 } } }));
 
-  const access: AccessProvider = { decide: () => Promise.resolve({ graphs: graphs.map(graph => graph.id), capabilities: ["read", "export"], revision: "own" }) };
+  const access: AccessProvider = { decide: () => Promise.resolve({ graphs: graphs.map(graph => graph.id), capabilities: ["read", "export", "query"], revision: "own" }) };
   const codes: string[] = [];
   let address: string | undefined;
   const signIn = codeSignIn("local", "urn:procyon:local", [PERSON], (_, code) => {
@@ -45,7 +48,7 @@ async function start(args: string[]) {
   for (const port of PORTS) {
     const origin = `http://127.0.0.1:${port}`;
     const respond = application({
-      origins: [origin, `http://localhost:${port}`], signIn, access, releases, pool, report, title, start,
+      origins: [origin, `http://localhost:${port}`], signIn, access, releases, pool, sparql, report, title, start,
       assets: readAssets(webDirectory), sessions: new Sessions(HOURS * 60), isolation: "dedicated",
     });
     try {

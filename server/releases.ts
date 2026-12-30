@@ -14,7 +14,13 @@ export interface ReleaseSource {
   /** Path of a graph's RDF, by the digest of that file. Only people who may use SPARQL need it. */
   rdf(sha256: string): string;
 }
-export interface Live { graphs: GraphEntry[]; late: string[]; quarantined: string[] }
+export interface Live {
+  graphs: GraphEntry[];
+  late: string[];
+  quarantined: string[];
+  /** As in the manifest. They serve every graph, so readers must never see them. */
+  namespaces: Record<string, string>;
+}
 
 /** What the operator accepts, besides a release being intact. */
 export interface Trust {
@@ -105,7 +111,7 @@ export class ReleaseDirectory implements ReleaseSource {
       active = parse<Active>(await readFile(join(this.root, "active.json")), isActive, "active.json");
       const manifest = await this.manifest(active.current);
       const changed = this.known !== undefined;
-      this.known = { mark, live: { graphs: manifest.graphs, late: active.late, quarantined: active.quarantined } };
+      this.known = { mark, live: { graphs: manifest.graphs, late: active.late, quarantined: active.quarantined, namespaces: manifest.namespaces } };
       this.refused = undefined;
       if (changed) this.report("release-changed");
     } catch (error) {

@@ -1,8 +1,8 @@
 {
   "v": 1,
   "roles": {
-    "scientist": ["read", "save", "share", "export", "history"],
-    "steward": ["read", "save", "share", "export", "history", "propose"]
+    "scientist": ["read", "save", "share", "export", "history", "query"],
+    "steward": ["read", "save", "share", "export", "history", "propose", "query"]
   },
   "audiences": {
     "standard": ["definitions", "set-a", "set-a-calculated"],
