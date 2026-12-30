@@ -31,6 +31,9 @@ const TYPES: Record<string, string> = {
   ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8",
 };
 
+/** The built app sits beside the built server. From source, it is in dist. */
+export const webDirectory = join(import.meta.dir, import.meta.url.endsWith(".ts") ? "../dist/web" : "../web");
+
 /** The built app, read once. Only files found here can ever be served. */
 export function readAssets(directory: string): Map<string, Response> {
   const assets = new Map<string, Response>();

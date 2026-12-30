@@ -1,9 +1,8 @@
 /** Procyon Explorer for a real deployment. Every setting is described in docs/deploy.md. */
-import { join } from "node:path";
 import { CatalogFile, Everyone, PermissionService, type AccessProvider } from "./access.ts";
 import { application, listen } from "./app.ts";
 import { BadSettings, hostConfig, type HostConfig } from "./config.ts";
-import { readAssets } from "./http.ts";
+import { readAssets, webDirectory } from "./http.ts";
 import { deployLive } from "./live.ts";
 import { report, whereabouts } from "./log.ts";
 import { Pool } from "./pool.ts";
@@ -12,9 +11,6 @@ import { Sessions } from "./sessions.ts";
 import { providerSignIn } from "./signin.ts";
 import { SparqlPool } from "./sparql.ts";
 import { PostgresViews } from "./views.ts";
-
-/** The built app sits beside the built server. From source, it is in dist. */
-export const webDirectory = join(import.meta.dir, import.meta.url.endsWith(".ts") ? "../dist/web" : "../web");
 
 /** What there is to read, and who answers. */
 async function sources({ releases: directory, live, pins, policy: file }: HostConfig) {

@@ -8,7 +8,7 @@ import type { Policy } from "../contract/release.ts";
 import type { AccessCatalog } from "../contract/session.ts";
 import { resolve, type AccessProvider } from "./access.ts";
 import { application, listen } from "./app.ts";
-import { readAssets } from "./http.ts";
+import { readAssets, webDirectory } from "./http.ts";
 import { report, whereabouts, type Report } from "./log.ts";
 import { Pool } from "./pool.ts";
 import { ReleaseDirectory, Unusable, type ReleaseSource } from "./releases.ts";
@@ -16,7 +16,6 @@ import { Sessions } from "./sessions.ts";
 import { codeSignIn, type CodeSignIn } from "./signin.ts";
 import { SparqlPool } from "./sparql.ts";
 import { MemoryViews } from "./views.ts";
-import { webDirectory } from "./host.ts";
 
 const ISSUER = "urn:procyon:demo";
 const PORT = 8061;

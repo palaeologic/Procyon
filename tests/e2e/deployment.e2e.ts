@@ -208,6 +208,13 @@ test("without access rules everyone who signs in sees everything, and the log sa
   expect(log).toContain("No access rules: everyone who signs in can read every graph");
 });
 
+test("the built demo starts itself and not the server for deployments beside it", () => {
+  const { NODE_ENV: _, ...env } = process.env;
+  const { status, stderr } = spawnSync("bun", ["dist/server/demo.js", "--container"], { env, encoding: "utf8" });
+  expect(status).toBe(1);
+  expect(stderr.trim()).toBe("--container only works inside a container");
+});
+
 test("a wrong setting stops the start, by name and without its value", () => {
   const { status, stderr } = spawnSync("bun", ["dist/server/host.js"], { env: { ...settings(), PROCYON_ORIGIN: "http://wrong.example.org", PROCYON_ISOLATON: "workers" }, encoding: "utf8" });
   expect(status).toBe(1);
