@@ -135,7 +135,7 @@ Give the data of each source a graph of its own. Then every fact names its sourc
 
 ### Versions
 
-A graph whose content, `origin`, `sourceAt` or any other setting changed must get a new `version`. Release refuses it otherwise. The version of a graph of conclusions is made from those of everything it rests on: `2+1` was calculated from version 2 of the records and version 1 of the ontology. With several record graphs, their versions come first, in the order of their `id`. If that is longer than 64 characters, a digest of 16 takes its place. `sourceAt` is the latest of theirs.
+A graph whose content, `origin`, `sourceAt` or any other setting changed must get a new `version`. Release refuses it otherwise. The version of a graph of conclusions is made from those of everything it rests on: `2+1` was calculated from version 2 of the records and version 1 of the ontology. With several record graphs, their versions come first, in the order of their `id`. If that is longer than 64 characters, a digest of 16 takes its place. If it isn't new although something is, for example when one source took the place of another, it gets a number: `2+1-2`. `sourceAt` is the latest of theirs.
 
 A graph that did not change keeps its version, release time, stale time and file, so its readers see no trace of an update to some other graph. If only its ontology changed, one digest in `requires` changes and nothing else.
 

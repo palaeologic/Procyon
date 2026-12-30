@@ -138,12 +138,36 @@ class Build:
         entries, contents = zip(*records)
         sources = [*entries, definitions.entry]
         graph = replace(graph, source_at=max(entry["sourceAt"] for entry in entries),
-                        version=joint_version(source["version"] for source in sources))
+                        version=self._version(graph, sources))
         conclusions, evidence = conclude(
             contents, definitions.ontology, references(graph.id, graph.version, sources),
             self._config.mapping)
         self._policy.check_texts(graph.id, _texts(conclusions))
         return self._release(graph, conclusions, sources, evidence)
+
+    def _version(self, graph: GraphConfig, sources: list[Entry]) -> str:
+        """Conclusions change with their sources, so nobody has to state a version for them."""
+        version = joint_version(source["version"] for source in sources)
+        live = self._live.get(graph.id)
+        if not live:
+            return version
+        now = [(source["id"], source["version"]) for source in sources]
+        then = [(one["id"], self._live[one["id"]]["version"]) for one in live["requires"]]
+        # Versions alone don't tell: another source can have the same one, and so can the same
+        # sources with another reasoner.
+        if now == then and _is_part({"origin": graph.origin, "mapping": self._config.mapping,
+                                     "reasoner": VERSION}, live):
+            return live["version"]
+        return self._new_version(version, live)
+
+    def _new_version(self, wanted: str, live: Entry) -> str:
+        """The wanted version, or one made from it when it isn't new: 1.0, 1.0-2, …"""
+        # Whoever states versions may also go back to an earlier one.
+        known = [entry["version"] for entry in (
+            live, live.get("before", live) if self._renew else live)]
+        made = [re.fullmatch(re.escape(wanted[:56]) + r"-(\d+)", version) for version in known]
+        numbers = [1] * (wanted in known) + [int(found[1]) for found in made if found]
+        return f"{wanted[:56]}-{max(numbers) + 1}" if numbers else wanted
 
     def _screened(self, graph: GraphConfig,
                   problems: Problems) -> Iterator[tuple[str, Iterator[Quad]]]:
@@ -178,7 +202,7 @@ class Build:
                     graph, version=live["version"], source_at=live["sourceAt"]))
             if not entry or not _is_part(entry, live):
                 entry = None
-                graph = replace(graph, version=_new_version(graph.version, live))
+                graph = replace(graph, version=self._new_version(graph.version, live))
         entry = entry or describe(graph)
         if live and live["version"] == entry["version"]:
             if not _is_part(entry, live):
@@ -199,17 +223,7 @@ def _is_part(entry: Entry, live: Entry) -> bool:
     return all(live.get(name) == value for name, value in entry.items())
 
 
-def _new_version(wanted: str, live: Entry) -> str:
-    """The version that a source states, or one made from it when that isn't new: 1.0, 1.0-2, …"""
-    wanted = wanted[:56]
-    used = [re.fullmatch(re.escape(wanted) + r"(?:-(\d+))?", entry["version"])
-            for entry in (live, live.get("before", live))]
-    numbers = [int(found[1] or 1) for found in used if found]
-    return f"{wanted}-{max(numbers) + 1}" if numbers else wanted
-
-
 def joint_version(versions: Iterable[str]) -> str:
-    """Conclusions change with each of their sources, so their version names all of them."""
     version = "+".join(versions)
     return version if len(version) <= 64 else sha256(version.encode()).hexdigest()[:16]
 

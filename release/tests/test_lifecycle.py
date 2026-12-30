@@ -106,9 +106,10 @@ class PublishTests(ReleaseCase):
             "words": "3.0", "one": "1-3", "one-c": "1-3+3.0", "two": "1", "two-c": "1+3.0"})
         self.assertEqual({**third["two"], "requires": first["two"]["requires"]}, first["two"])
         self.config["graphs"][2]["origin"] = "Renamed"
-        self.assertEqual(self.renew(LATER, two="x" * 64)["two"]["version"], "x" * 56)
-        self.config["graphs"][2]["origin"] = "Again"
-        self.assertEqual(self.renew(LATER)["two"]["version"], "x" * 56 + "-2")
+        self.assertEqual(self.renew(LATER, two="x" * 64)["two"]["version"], "x" * 64)
+        for number in (2, 3):
+            self.config["graphs"][2]["origin"] = f"Name {number}"
+            self.assertEqual(self.renew(LATER)["two"]["version"], "x" * 56 + f"-{number}")
 
     def test_only_two_earlier_releases_and_their_files_stay(self) -> None:
         for n in range(1, 6):

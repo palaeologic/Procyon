@@ -2,6 +2,7 @@
 
 from typing import Any
 import unittest
+from unittest.mock import patch
 
 from release.content import canonical
 from release.errors import ReleaseError
@@ -138,6 +139,26 @@ class JointTests(SourceCase):
         rollback(self.store)
         self.assertEqual(self.live(), first)
         self.assertEqual(verify(self.store), 4)
+
+    def test_a_version_is_new_even_if_those_of_the_sources_stay_the_same(self) -> None:
+        first = self.publish()
+        self.assertEqual(first["joint"]["version"], "1+1+1")
+        # Another source takes the place of one, with the same version.
+        self.write("more.ttl", CELLS.replace("T cell", "B cell"))
+        self.config["graphs"][2].update(id="more", files=[{"path": "more.ttl"}])
+        self.joint["from"] = ["lab", "more"]
+        second = self.publish(at=LATER)
+        self.assertEqual(second["joint"]["version"], "1+1+1-2")
+        self.assertEqual((second["joint"]["before"], second["lab"]), (first["joint"], first["lab"]))
+        self.assertEqual(self.publish(at="2027-02-01T09:00:00Z"), second)
+        self.assertEqual(verify(self.store), 4 + 2)
+        # Another reasoner can make something else of the same sources.
+        with (patch("release.build.VERSION", "1.1"), patch("release.rdf.VERSION", "1.1"),
+              patch("release.reasoner.VERSION", "1.1"), patch("release.verify.VERSION", "1.1")):
+            third = self.publish(at="2027-03-01T09:00:00Z")
+            self.assertEqual({key for key in third if third[key] != second[key]}, {"joint"})
+            self.assertEqual(third["joint"]["version"], "1+1+1-3")
+            self.assertEqual(self.publish(at="2027-04-01T09:00:00Z"), third)
 
     def test_a_long_version_becomes_a_digest_that_changes_with_each_source(self) -> None:
         found = {self.publish(lab=lab, cells="c" * 40)["joint"]["version"]
