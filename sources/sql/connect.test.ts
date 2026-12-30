@@ -102,7 +102,9 @@ describe.each(KINDS)("a connection to %s", kind => {
 
   test("really ends a statement when nobody waits for it any more", async () => {
     const { connection } = await made;
-    const slow = sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900000000) SELECT count(*) FROM n`;
+    // MySQL ends a recursive statement after 1,000 rounds, but goes through billions of rows if it has to.
+    const slow = kind === "mysql" ? sql`SELECT count(*) FROM information_schema.COLLATIONS a, information_schema.COLLATIONS b, information_schema.COLLATIONS c, information_schema.COLLATIONS d`
+      : sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900000000) SELECT count(*) FROM n`;
     const start = performance.now();
     await expect(connection.rows(slow, AbortSignal.timeout(200))).rejects.toThrow("timed out");
     expect(performance.now() - start).toBeLessThan(2000);
