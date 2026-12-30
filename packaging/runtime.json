@@ -1,0 +1,89 @@
+{
+  "bun": {
+    "name": "Bun",
+    "version": "1.5.0",
+    "licence": "MIT",
+    "source": "https://github.com/oven-sh/bun/tree/bun-v1.5.0",
+    "texts": [
+      "bun/LICENSE.md",
+      "bun/MIT.txt"
+    ],
+    "note": "Bun's repository says that Bun itself is MIT-licensed and holds no separate MIT text, so the standard terms are added here. The parts inside Bun are listed below.",
+    "downloads": {
+      "arm64": {
+        "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-aarch64-musl.zip",
+        "sha256": "b5f0ded586b0df8b01e6ed6747c7e34fe3deed2f3e2a5600c5c43172b2af2d43"
+      },
+      "amd64": {
+        "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64-musl.zip",
+        "sha256": "f8fbc2b0bdb495733e70306a627e4ea86d82ae6d4193b7f0a1c941a7c33f7d71"
+      }
+    }
+  },
+  "musl": {
+    "name": "musl",
+    "version": "1.2.5-r25",
+    "licence": "MIT",
+    "source": "https://github.com/alpinelinux/aports/tree/0792e2389e1ab4afe2d114bcc3daabcafe0931c3/main/musl",
+    "texts": [
+      "container/musl-COPYRIGHT.txt"
+    ],
+    "note": "Container only. Built by Alpine Linux, unmodified.",
+    "downloads": {
+      "arm64": {
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/main/aarch64/musl-1.2.5-r25.apk",
+        "sha256": "201a82c6ed67d63f2f266a58508ad1f6735da2019f1b63fdd2e5fc26483ec030"
+      },
+      "amd64": {
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/musl-1.2.5-r25.apk",
+        "sha256": "adfba4e6a8026180c4acbdb154eb1b03b85249e8daf65737d4678bb5cacb0a00"
+      }
+    }
+  },
+  "libgcc": {
+    "name": "libgcc_s",
+    "version": "15.2.0-r2",
+    "licence": "GPL-3.0-or-later WITH GCC-exception-3.1",
+    "source": "https://github.com/alpinelinux/aports/tree/7fa6e7fd3465c5ff89cc33a56d20bf4d59105aaf/main/gcc",
+    "texts": [
+      "container/gcc-COPYING3.txt",
+      "container/gcc-COPYING.RUNTIME.txt",
+      "container/gcc-COPYING.txt",
+      "container/gcc-COPYING.LIB.txt"
+    ],
+    "note": "Container only. Built by Alpine Linux, unmodified.",
+    "downloads": {
+      "arm64": {
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/main/aarch64/libgcc-15.2.0-r2.apk",
+        "sha256": "eaaafda78fde1c904e1741680ddea91649f051e29a343152c8a4327605704b0f"
+      },
+      "amd64": {
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/libgcc-15.2.0-r2.apk",
+        "sha256": "4279d14cbf43311312d3a7d43619f4c15ede2e46d5608ba421ed157ded57c700"
+      }
+    }
+  },
+  "libstdc++": {
+    "name": "libstdc++",
+    "version": "15.2.0-r2",
+    "licence": "GPL-3.0-or-later WITH GCC-exception-3.1",
+    "source": "https://github.com/alpinelinux/aports/tree/7fa6e7fd3465c5ff89cc33a56d20bf4d59105aaf/main/gcc",
+    "texts": [
+      "container/gcc-COPYING3.txt",
+      "container/gcc-COPYING.RUNTIME.txt",
+      "container/gcc-COPYING.txt",
+      "container/gcc-COPYING.LIB.txt"
+    ],
+    "note": "Container only. Built by Alpine Linux, unmodified.",
+    "downloads": {
+      "arm64": {
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/main/aarch64/libstdc%2B%2B-15.2.0-r2.apk",
+        "sha256": "10d72e25f6fcc0f3d9fdd801c9bdaed81d6e836aa2b65b63f25d2d97f860a7d1"
+      },
+      "amd64": {
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/libstdc%2B%2B-15.2.0-r2.apk",
+        "sha256": "d4be2967a06d78b499f5e136323f4ebe51ad367b381933b3369539499c4f5752"
+      }
+    }
+  }
+}
