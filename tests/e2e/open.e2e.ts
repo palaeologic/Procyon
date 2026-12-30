@@ -158,11 +158,7 @@ test("a live database is asked for every answer, so a new row is there at once",
   await ask.press("Enter");
   await expect(answer.getByRole("button", { name: "1 record, CD4" })).toBeVisible();
   write("INSERT INTO antibody VALUES (3, 'Another one', 2)");
-  await ask.press("Enter");
-  await expect(answer.getByRole("button", { name: "1 record, CD4" })).toBeVisible();
-  await page.reload();
-  await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Ask" }).click();
-  await ask.fill("How many antibodies per marker?");
+  // The same question again gets the answer of now.
   await ask.press("Enter");
   await answer.getByRole("button", { name: "2 records, CD4" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Another one" })).toBeVisible();

@@ -45,6 +45,8 @@ export function Ask(props: Props) {
 function Builder({ schema, state, change, open, dark }: Props & { schema: Schema }) {
   const { text, question = emptyQuestion(schema), asked, names } = state;
   const [problem, setProblem] = useState<Problem>();
+  // A live source can have another answer to the same question by now.
+  const live = useData().graphs.some(graph => graph.live);
   const edit = (next: Question) => { change({ question: next }); setProblem(undefined); };
   // What was counted for one class means nothing for another.
   const put = (next: Question | Counted, show?: Show) => {
@@ -84,7 +86,7 @@ function Builder({ schema, state, change, open, dark }: Props & { schema: Schema
       <div className="row"><Button kind="main" icon="search" label="Find records" disabled={incomplete} onClick={() => put(question)}/>
         <details><summary>Show the request</summary><pre>{JSON.stringify({ v: 1, op: "pattern", input: question }, null, 2)}</pre></details></div>
     </section>
-    {asked && <Answer key={JSON.stringify(asked)} question={asked} schema={schema} state={state} change={change} open={open} dark={dark}/>}
+    {asked && <Answer key={JSON.stringify([asked, live && state.round])} question={asked} schema={schema} state={state} change={change} open={open} dark={dark}/>}
   </>;
 }
 
