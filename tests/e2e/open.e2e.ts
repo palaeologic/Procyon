@@ -187,6 +187,40 @@ test("tables from a spreadsheet and a database open the same way, linked to each
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
 });
 
+test("a rule brings a table and an ontology together, and each fact still names its own source", async ({ page }) => {
+  writeFileSync(join(folder, "markers.csv"), "id,name,gene\n1,CD3 epsilon,CD3E\n2,CD4,CD4\n");
+  writeFileSync(join(folder, "cells.ttl"), `@prefix : <https://example.org/cells#> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    <https://example.org/cells> a owl:Ontology ; rdfs:label "Cells of a textbook" ; owl:versionInfo "3" . :expresses a owl:ObjectProperty ; rdfs:label "Expresses" .
+    :T a :Cell ; rdfs:label "T cell" ; :expresses :Epsilon . :Epsilon a :Molecule ; rdfs:label "Epsilon chain" ; :symbol "CD3E" .`);
+  writeFileSync(join(folder, "both.rules"), `PREFIX : <https://example.org/cells#> PREFIX table: <https://example.org/tables/terms#>
+    RULE "Cells that carry a marker" "A cell that expresses a molecule carries each marker with the same gene."
+    IF { ?cell :expresses ?molecule . ?molecule :symbol ?gene . ?marker table:markers_gene ?gene } THEN { ?cell :expresses ?marker }`);
+  const opened = new Opened(...["markers.csv", "cells.ttl", "both.rules"].map(name => join(folder, name)));
+  await page.goto(await opened.first());
+  await expect(page.getByRole("banner")).toContainText("markers and 1 more");
+
+  await find(page, "t cell", /^T cell/);
+  await page.getByRole("main").getByRole("button", { name: /Expresses/ }).click();
+  await expect(page.locator(".detail-line")).toContainText("3 records, 2 links");
+  await page.getByRole("button", { name: "Table" }).click();
+  const row = (name: string) => page.getByRole("row", { name: new RegExp(`^T cell Expresses ${name}`) });
+  await expect(row("Epsilon chain")).toContainText(/Original\s*Cells of a textbook, version 3$/);
+  await expect(row("CD3 epsilon")).toContainText(/Calculated\s*Why\?\s*Calculated by Procyon$/);
+  await row("CD3 epsilon").getByRole("button", { name: "Why?" }).click();
+  await expect(details(page).getByRole("listitem")).toContainText([/^T cell\s+Expresses\s+Epsilon chain.*Cells of a textbook, version 3/, /^Epsilon chain\s+Symbol\s+CD3E.*Cells of a textbook, version 3/, /^CD3 epsilon\s+Gene\s+CD3E.*markers, version 20/]);
+
+  // Whoever wants to see one source finds what it says, and not what only links to it.
+  const search = page.getByRole("complementary", { name: "Search" });
+  await page.getByLabel("Search records, classes and relationships").fill("");
+  await search.getByRole("button", { name: "Filters" }).click();
+  await search.getByLabel("Source").selectOption("markers");
+  await expect(search.getByRole("status").first()).toHaveText("2 results");
+  await search.getByLabel("Source").selectOption("Cells of a textbook");
+  await expect(search.getByRole("status").first()).toHaveText("2 results");
+  await page.getByTitle("About this data").click();
+  await expect(page.getByRole("dialog").getByRole("heading", { level: 3 })).toHaveText(["Definitions", "Cells of a textbook", "markers", "Calculated by Procyon"]);
+});
+
 test("what is read again shows up by itself, and a mistake in a file changes nothing", async ({ page }) => {
   const save = (...rows: string[]) => { writeFileSync(join(folder, "cells.csv"), ["name,origin", ...rows, ""].join("\n")); };
   save("Th1 cell,Blood", "Mast cell,Skin");

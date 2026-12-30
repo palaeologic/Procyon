@@ -8,9 +8,10 @@ export const day = (time: string) => new Date(time).toLocaleDateString("en-GB", 
 export const moment = (time: string) =>
   new Date(time).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 export const sentence = ({ subject, predicate, object }: Fact) => `${subject.label} → ${predicate.label} → ${nameOf(object)}`;
+/** The version of conclusions is made from the versions of all they rest on. "Why?" lists those, so it isn't here. */
 export const from = (graphs: Graph[], id: string) => {
   const graph = graphs.find(one => one.id === id);
-  return !graph ? "Unknown source" : graph.live ? `${graph.origin}, live` : `${graph.origin}, version ${graph.version}`;
+  return !graph ? "Unknown source" : graph.live ? `${graph.origin}, live` : graph.role === "conclusions" ? graph.origin : `${graph.origin}, version ${graph.version}`;
 };
 /** Which live sources are missing from an answer, or nothing when all of them are in it. */
 export const absent = (graphs: Graph[]) => {
