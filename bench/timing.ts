@@ -14,7 +14,7 @@ import { application, listen } from "../server/app.ts";
 import { Pool } from "../server/pool.ts";
 import { ReleaseDirectory } from "../server/releases.ts";
 import { Sessions } from "../server/sessions.ts";
-import { demoSignIn } from "../server/signin.ts";
+import { codeSignIn } from "../server/signin.ts";
 import { MemoryViews } from "../server/views.ts";
 import { writeRelease } from "./release.ts";
 import { synthetic } from "./synthetic.ts";
@@ -32,7 +32,7 @@ const releases = new ReleaseDirectory(root, report);
 const pool = new Pool({ file: name => releases.file(name), policy: openPolicy, report });
 const codes = new Map<string, string>();
 const server = listen(application({
-  origins: [ORIGIN], signIn: demoSignIn("urn:bench", ["Reader", "Reviewer"], (person, code) => codes.set(person, code)), releases, pool, report,
+  origins: [ORIGIN], signIn: codeSignIn("demo", "urn:bench", ["Reader", "Reviewer"], (person, code) => codes.set(person, code)), releases, pool, report,
   access: { decide: async ({ subject }) => ({ graphs: subject === "Reader" ? ["terms", "a"] : ["terms", "a", "b"], capabilities: ["read", "save", "share"], revision: subject }) },
   sessions: new Sessions(600), views: new MemoryViews(), assets: new Map(), title: "Bench", isolation: "workers",
 }), "127.0.0.1", PORT);

@@ -51,7 +51,7 @@ export function application(options: Options) {
   const { signIn, access, releases, pool, sessions, views, report, title } = options;
   const secure = options.origins.every(origin => origin.startsWith("https:"));
   const hosts = new Map(options.origins.map(origin => [new URL(origin).host, origin]));
-  const cookie = cookies(secure);
+  const cookie = cookies(options.origins[0]);
   const strict: HeadersInit = secure ? { "strict-transport-security": "max-age=31536000" } : {};
   const waiting = new Map<string, number>();
   const signedOut = () => json({ mode: signIn.mode, title } satisfies SignedOut, 401);
@@ -94,7 +94,7 @@ export function application(options: Options) {
     const input = await read(request);
     if (input === undefined) return path === "/rpc" ? failed("invalid") : json({ error: "Not a valid request" }, 400);
     const id = cookie.get(request, "session");
-    if (path === "/sign-in" && signIn.mode === "demo") {
+    if (path === "/sign-in" && signIn.mode !== "oidc") {
       return open(signIn.redeem(input.code), headers => empty(204, headers), signedOut);
     }
     if (path === "/sign-out") {
@@ -118,7 +118,7 @@ export function application(options: Options) {
     if (path === "/session") {
       pool.prepare(plan);
       return json({
-        mode: signIn.mode, name: signIn.mode === "demo" ? who.subject : "Signed in", title, notice: options.notice, start: options.start,
+        mode: signIn.mode, name: signIn.mode === "oidc" ? "Signed in" : who.subject, title, notice: options.notice, start: options.start,
         capabilities: decision.capabilities.filter(one => views || one !== "save" && one !== "share"),
         revision: digest([keyOf(who), decision.revision, ...plan.graphs.map(graph => graph.id)].join("\n")).slice(0, 32), until: who.until,
       } satisfies Session);
