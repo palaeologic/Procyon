@@ -119,6 +119,7 @@ python -m release publish lab-release/release.json
 | `This project has no lab.Antibdy` | Check the spelling. Apps go by their label, which is the last part of their name in `INSTALLED_APPS` unless they set another one |
 | `lab.Antibody can't be read (ProgrammingError)` | The table doesn't fit the model. Run `python manage.py migrate`, or leave the model out with `--exclude` |
 | Many records are called "Sample 1", "Sample 2" | The command says why. Often `str()` uses a model that you haven't exported. Name that model too |
+| Procyon shows your models instead of your records | That happens when there are many more models than records. Add `--show instances` to `bun run open` |
 | Links are missing | The other model isn't exported, or the record at the other end is missing or hidden. The command lists both |
 
 If you can't run commands in the project, but it has a GraphQL API, Procyon can [read that instead](graphql-import.md). It gets less that way.

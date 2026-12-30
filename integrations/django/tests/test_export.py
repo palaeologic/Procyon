@@ -102,6 +102,8 @@ class Definitions(TestCase):
             "rdf:type": "owl:ObjectProperty", "rdfs:label": "Bottles",
             "rdfs:comment": "What was bought.", "rdfs:domain": "Order", "rdfs:range": "Bottle"})
         self.assertNotIn("rdfs:comment", found.of("Dye"), "Django's own docstring says nothing")
+        self.assertEqual(found.of("Room")["rdfs:comment"], "Where shelves stand.")
+        self.assertEqual(found.of("Room_code")["rdfs:comment"], "Painted on the door.")
 
     def test_inheritance_becomes_a_broader_class_and_abstract_parents_and_proxies_vanish(self):
         found = Exported("tests")

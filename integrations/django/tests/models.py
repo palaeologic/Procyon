@@ -47,7 +47,10 @@ class CheapReagent(Reagent):
 
 
 class Room(models.Model):
-    code = models.CharField(max_length=20, primary_key=True)
+    code = models.CharField(max_length=20, primary_key=True, db_comment="Painted on the door.")
+
+    class Meta:
+        db_table_comment = "Where shelves stand."
 
 
 class Shelf(models.Model):
