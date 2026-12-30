@@ -169,6 +169,8 @@ Rules work on tables and databases too. The file that `bun run import` writes ha
 bun run open staining.csv extra.ttl my.rules
 ```
 
+**A rule can bring two sources together** when both hold the same value, such as the symbol of a gene. It can conclude `owl:sameAs`, which needs no declaration. [This example](../examples/django-lab/README.md#6-bring-in-an-ontology) links the markers in the database of a lab with an ontology about immune cells.
+
 Readers see the name and the sentence with every conclusion, so write them for people. The patterns look like those of SPARQL:
 
 - **IF** holds links and classes, separated by a dot. `a` stands for "belongs to the class". The order you write them in is the order in which "Why?" shows the facts.

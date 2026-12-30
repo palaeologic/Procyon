@@ -117,6 +117,8 @@ In the example, a sample of Th1 cells is also a sample of T cells, because of [t
 - `:Sample` is the model `Sample`, and `:Sample_cell_type` its field `cell_type`. If another app has a model of the same name, they are called `:lab_Sample` and `:lab_Sample_cell_type`.
 - A field that a model inherits from another one with a table goes by the name of that other model.
 
+You can open an ontology together with the export, so that your records meet what is known about them. The example does this with [an ontology about immune cells](../examples/django-lab/README.md#6-bring-in-an-ontology).
+
 ## Size and speed
 
 The export reads one record after another and doesn't keep them, so memory stays the same however many there are. The number of queries depends on your models and never on the number of records. If `str()` follows foreign keys, the export joins those tables. A name that needs a query of its own, for example because it counts something, isn't used.

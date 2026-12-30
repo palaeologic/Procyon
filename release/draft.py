@@ -105,14 +105,15 @@ class Draft:
         self._policy = policy
         # Everything the files say: subject, predicate, objects.
         self._about: dict[str, dict[str, list[Term]]] = defaultdict(lambda: defaultdict(list))
-        self._files: list[Path] = []
+        # Each file, with the ontologies that it describes.
+        self._files: list[tuple[Path, list[str]]] = []
         self._statements = 0
         self._allowed: dict[str, bool] = {}
         self._imports: set[str] = set()
         self._left: Counter[str] = Counter()
         self._classes: set[str] = set()
         self._properties: set[str] = set()
-        # Ontologies that the files describe, in order, with every other term that is no record.
+        # Ontologies, and every other term that is no record.
         self._others: dict[str, None] = {}
         self._axioms: set[str] = set()
         self._defined: set[str] = set()
@@ -127,7 +128,8 @@ class Draft:
 
     def read(self, path: Path) -> None:
         number = len(self._files)
-        self._files.append(path)
+        described: list[str] = []
+        self._files.append((path, described))
         for quad in read_any(path):
             self._statements += 1
             subject, predicate = _plain(quad.subject, number), intern(quad.predicate.value)
@@ -140,6 +142,8 @@ class Draft:
                 self._left["statements that the policy prohibits, such as sequences"] += 1
             else:
                 self._about[subject][predicate].append(target)
+                if predicate == TYPE and target == OWL + "Ontology":
+                    described.append(subject)
         if not self._statements:
             raise ReleaseError(f"{path.name}: holds no statements")
 
@@ -627,20 +631,20 @@ class Draft:
         return {"title": title, "start": Names(namespaces).id(self._start())}
 
     def _title(self) -> tuple[str, str]:
-        """What the source calls itself and its version, or the name of the file."""
-        title = " and ".join(path.stem for path in self._files[:2]) if (
-            len(self._files) < 3) else f"{len(self._files)} files"
-        version = "1"
-        for term in self._others:
-            said = self._about.get(term, {})
-            if names := self._choose(said, NAMES):
-                title = names[0][1].value
-                for value in said.get(OWL + "versionInfo", ()):
-                    if isinstance(value, Literal) and VERSION.fullmatch(value.value):
-                        version = value.value
-                break
-        title = " ".join(title.split())[:80].strip()
-        return title if is_origin(title) else "Your data", version
+        """What each source calls itself, or the name of its file, and the first version."""
+        titles: dict[str, None] = {}
+        versions: list[str] = []
+        for path, described in self._files:
+            said = [self._about[ontology] for ontology in described]
+            names = [name.value for one in said for _, name in self._choose(one, NAMES)[:1]]
+            versions += [value.value for one in said for value in one.get(OWL + "versionInfo", ())
+                         if isinstance(value, Literal) and VERSION.fullmatch(value.value)]
+            title = " ".join((names[0] if names else path.stem).split())
+            titles[title if len(title) < 58 else title[:56].rstrip() + "…"] = None
+        first, *others = titles
+        title = " and ".join((first, *others)) if len(others) < 2 else (
+            f"{first} and {len(others)} more")
+        return title if is_origin(title) else "Your data", versions[0] if versions else "1"
 
     def _namespaces(self) -> dict[str, str]:
         """Those whose terms keep a readable identifier. In any other, each gets a digest."""

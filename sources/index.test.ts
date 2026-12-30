@@ -27,7 +27,7 @@ test("databases and tables become one file, and everything else is passed on as 
   const [into, mapping] = [file("all.nt"), file("mapping.json")];
   expect(await gather(["ontology.ttl", address, "--show", "classes", table, "--write-mapping", mapping], into)).toEqual([into, "ontology.ttl", "--show", "classes"]);
   const holds = (part: string) => readFileSync(into, "utf8").includes(part);
-  for (const part of ["/id/Antibody-4>", '"First note"', "owl#versionInfo>", 'title> "Gather"']) expect(holds(part)).toBe(true);
+  for (const part of ["/id/Antibody-4>", '"First note"', "owl#versionInfo>", 'title> "Gather and notes"']) expect(holds(part)).toBe(true);
   expect(output()).toContain("Read 9 classes, 154 records and 245 links.\nLeft out:\n        4 tables that a framework such as Django keeps for itself");
   expect(output()).not.toContain(address);
   expect(await gather(["ontology.ttl", "--show", "classes"], file("none.nt"))).toEqual(["ontology.ttl", "--show", "classes"]);

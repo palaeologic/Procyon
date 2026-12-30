@@ -98,7 +98,24 @@ bun run open examples/django-lab/lab.nt examples/django-lab/lab.rules
 
 Search for `S-0401` and follow "Cell type". Two of the three links are dashed, because Procyon calculated them. Choose the one to "T cell" and then **Why?** to see which records and which rule it follows from. [Your own rules](../../docs/reasoning.md#your-own-rules) explains how to write one.
 
-## 6. Read the API instead
+## 6. Bring in an ontology
+
+Where do the cells mature that an antibody finds? The database doesn't say. The ontology in [immunology.ttl](../immunology.ttl) does, but it knows nothing about your antibodies. Both name the gene of each molecule, so a rule can tell when they mean the same one:
+
+```
+IF   { ?marker lab:Marker_gene_symbol ?gene . ?molecule :geneSymbol ?gene }
+THEN { ?marker owl:sameAs ?molecule }
+```
+
+[immunology.rules](immunology.rules) has this rule, and a second one that says which cells carry the marker. Open the three files together:
+
+```sh
+bun run open examples/django-lab/lab.nt examples/immunology.ttl examples/django-lab/immunology.rules
+```
+
+Search for `Anti-CD3 Q3-17`, choose **Find a path**, and then "Thymus". The antibody finds CD3, naive CD4 T cells express CD3, and they mature in the thymus. The link in the middle is dashed, because it follows from both sources. **Why?** shows how.
+
+## 7. Read the API instead
 
 If you could reach only the API and not the project, Procyon would still get nearly all of it. With `runserver` running in the other terminal:
 
@@ -108,7 +125,7 @@ bun run open http://127.0.0.1:8000/graphql
 
 [docs/graphql-import.md](../../docs/graphql-import.md) explains what it reads and how to sign in.
 
-## 7. See a change at once
+## 8. See a change at once
 
 Procyon can also look into the database itself. With `--live` it keeps no copy and asks the database for every answer:
 
@@ -127,7 +144,7 @@ createdb lab
 export LAB_DATABASE_URL=postgres://localhost/lab
 ```
 
-In step 7, use this address in place of the one that starts with `sqlite:`. If the server wants a password, Procyon takes it from the environment variable `PGPASSWORD`.
+In step 8, use this address in place of the one that starts with `sqlite:`. If the server wants a password, Procyon takes it from the environment variable `PGPASSWORD`.
 
 In general the address is `postgres://user:password@host:5432/name`. Leave the password out if it is in your [`~/.pgpass`](https://www.postgresql.org/docs/current/libpq-pgpass.html). For a server on another computer, add `?sslmode=verify-full`.
 
@@ -141,8 +158,8 @@ The PostgreSQL driver, psycopg, needs `libpq`, which comes with PostgreSQL. If i
 | [lab/schema.py](lab/schema.py) | The API: queries with filters and pages, and two mutations that check what they are given |
 | [lab/views.py](lab/views.py) | Why this API is safe without CSRF tokens |
 | [lab/example.py](lab/example.py) | The records |
-| [lab.rules](lab.rules) | The rule |
-| [lab/tests](lab/tests) | Tests for the API, the export, the rule and the records |
+| [lab.rules](lab.rules), [immunology.rules](immunology.rules) | The rules |
+| [lab/tests](lab/tests) | Tests for the API, the export, the rules and the records |
 
 The API has no sign-in, so keep it on your own computer, where `runserver` puts it. It also leaves out GraphiQL, Graphene's page for writing queries, because that page loads its code from other servers.
 
