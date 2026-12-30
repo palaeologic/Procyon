@@ -82,6 +82,8 @@ These fields have a place of their own:
 
 You get the records that the model's default manager shows, as `dumpdata` does. If a manager hides deleted records, they stay out, and so do links to them.
 
+If you know GraphQL, you can use it in Procyon too. [Its names](query.md#names) come from your models: `CellType` becomes `cellTypes`, and `catalogue_number` becomes `catalogueNumber`.
+
 The better your models explain themselves, the more people see in Procyon. A `help_text` that says what a field means helps them as much as it helps in Django's admin.
 
 ## Addresses that stay the same

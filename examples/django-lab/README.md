@@ -77,6 +77,7 @@ Open the link that it prints. Then:
 - **Search** for `LAB-4`. That is your new antibody. Follow its link to the marker, and from there to the cells that carry it.
 - **Explore** from "Th1 cell". It secretes interferon gamma, which acts on macrophages, which secrete interleukin 12, which acts on helper T cells.
 - **Ask** "Which Marker records have no antibody?" Before your mutation there were four. Another one that works is "Which experiments have at least 4 antibodies?"
+- **Query** the same data in GraphQL, with the names you know from the models: `{ antibodies(search: "LAB") { records { label target { records { label } } } } }`
 
 When the data changes, export and open it again. [docs/django.md](../../docs/django.md) explains how to do this with a project of your own.
 
