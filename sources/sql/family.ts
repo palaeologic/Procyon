@@ -32,6 +32,8 @@ export class Guard {
 }
 /** The opposite, also where a condition is neither true nor false because a column is empty. */
 export const not = (condition: Sql) => sql`NOT COALESCE(${condition}, ${NOTHING})`;
+/** Several texts as one, the way that the digest of a key covers it. */
+export const oneText = (parts: readonly Sql[], kind: Kind) => concat(parts.flatMap((part, i) => i ? [sql`${SEPARATOR}`, part] : [part]), kind);
 
 /**
  * The records of a broadest class: a row of its table each, beside the rows of narrower classes
@@ -75,14 +77,15 @@ export class Family {
   get code() { return this.root.code && this.bare(this.root.code); }
 
   keys = () => this.root.key.map(column => this.text(this.root, column));
+  /** The key as one text, so that a record can be counted once. */
+  whole = () => oneText(this.keys(), this.kind);
 
   /** The records that some identifiers were written for. */
   has(...refs: Ref[]): Sql {
     const [keys, digests] = [refs.flatMap(ref => "key" in ref ? [ref.key] : []), refs.flatMap(ref => "digest" in ref ? [ref.digest] : [])];
-    const whole = concat(this.keys().flatMap((part, i) => i ? [sql`${SEPARATOR}`, part] : [part]), this.kind);
     return any([
       ...keys.length ? [holds(this.alias, this.root.key, keys, this.kind)] : [],
-      ...digests.length ? [sql`substr(${digestOf(whole, this.kind)}, 1, ${number(DIGEST)}) IN (${list(digests)})`] : [],
+      ...digests.length ? [sql`substr(${digestOf(this.whole(), this.kind)}, 1, ${number(DIGEST)}) IN (${list(digests)})`] : [],
     ]);
   }
 

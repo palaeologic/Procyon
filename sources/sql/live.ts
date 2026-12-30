@@ -134,17 +134,30 @@ export class LiveEngine {
     return new Map([...counts].map(([{ id }, count]) => [id, count ?? UNCOUNTED]));
   }
 
-  /** Every link counts once, however often a joining table repeats it. Nobody counts links from one database to another. */
+  /** Every link counts once, however often a joining table repeats it. */
   private async countLinks(ask: Asking): Promise<Map<string, number>> {
-    const inside = [...this.links.values()].filter(({ from, to }) => from.source === to.source);
-    const counts = await ask.each(new Set(inside.map(({ from }) => from.source)), source => Promise.all(inside.filter(({ from }) => from.source === source).map(async link => {
-      const kind = this.records.kindOf(source);
-      const { tables, where } = tablesOf(link, kind, "JOIN");
-      const pairs = link.through ? sql`(SELECT DISTINCT ${select([...texts("a", link.from.key, kind), ...texts("b", link.to.key, kind)])} FROM ${tables} WHERE ${where}) AS pairs` : sql`${tables} WHERE ${where}`;
-      return [link.id, await ask.count(source, sql`SELECT count(*) FROM ${pairs}`) ?? UNCOUNTED] as const;
-    })));
+    const counts = await ask.each(this.sources.keys(), source => Promise.all([...this.links.values()].filter(({ from }) => from.source === source).map(async link =>
+      [link.id, await (link.to.source === source ? this.countInside(ask, link) : this.countAcross(ask, link)) ?? UNCOUNTED] as const)));
     return new Map([...[...this.links.keys()].map(id => [id, UNCOUNTED] as const), ...counts.flat()]);
   }
+
+  private countInside(ask: Asking, link: Link) {
+    const { from, to, through } = link, kind = this.records.kindOf(from.source);
+    const { tables, where } = tablesOf(link, kind, "JOIN");
+    const pairs = through ? sql`(SELECT DISTINCT ${select([...texts("a", from.key, kind), ...texts("b", to.key, kind)])} FROM ${tables} WHERE ${where}) AS pairs` : sql`${tables} WHERE ${where}`;
+    return ask.count(from.source, sql`SELECT count(*) FROM ${pairs}`);
+  }
+
+  /** Links into another database, unless there are too many to follow, or it doesn't answer. */
+  private countAcross(ask: Asking, { id, from }: Link) {
+    const family = this.records.of(from);
+    return ask.briefly(async ask => {
+      const number = await this.conditions(ask).neighbours(family, { predicate: id, direction: "out" });
+      return ask.count(from.source, sql`SELECT COALESCE(sum(${number}), 0) FROM ${family.from} WHERE ${all([family.is(family.root), family.is(from)])}`);
+    }).catch((error: unknown) => { if (error instanceof Stopped || error instanceof Unusable) return undefined; throw error; });
+  }
+
+  private conditions = (ask: Asking) => new Conditions(ask, this.records, this.guard, this.links, this.attributes);
 
   /** Records of a class are those of its narrower classes too. */
   private withNarrower(own: ReadonlyMap<string, number>): Map<string, number> {
@@ -216,7 +229,7 @@ export class LiveEngine {
     const one = this.records.classes.get(type);
     if (!one) throw new Stopped("not-found");
     const family = this.records.of(one);
-    const conditions = new Conditions(ask, this.records, this.guard, this.links, this.attributes);
+    const conditions = this.conditions(ask);
     const selection = { family, where: all([family.is(family.root), family.is(one), await conditions.all(family, where)]) };
     const { rows, hasMore, total } = await this.list(request, ask, [selection]);
     const items = await this.items(ask, rows);

@@ -18,10 +18,9 @@ const COUNTING = 1500, WAITING = 2000;
 
 /** One question: when it has to end, and which databases haven't answered it. */
 export class Asking {
-  readonly missing = new Set<string>();
   private readonly started = performance.now();
 
-  constructor(private readonly sources: ReadonlyMap<string, Source>, private readonly signal: AbortSignal) {}
+  constructor(private readonly sources: ReadonlyMap<string, Source>, private readonly signal: AbortSignal, readonly missing = new Set<string>()) {}
 
   /** Without an answer from this database there is no answer at all. */
   async rows(source: string, statement: Sql, signal = this.signal): Promise<Row[]> {
@@ -50,15 +49,21 @@ export class Asking {
     return results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
   }
 
-  /** Exact, or undefined when counting takes too long. */
-  async count(source: string, statement: Sql): Promise<number | undefined> {
+  /** For what an answer can do without. Undefined when it takes too long. */
+  async briefly<T>(work: (ask: Asking) => Promise<T>): Promise<T | undefined> {
     const limit = AbortSignal.timeout(COUNTING);
     try {
-      return Number((await this.rows(source, statement, AbortSignal.any([this.signal, limit])))[0][0]);
+      return await work(new Asking(this.sources, AbortSignal.any([this.signal, limit]), this.missing));
     } catch (error) {
       if (this.signal.aborted || !limit.aborted) throw error;
       return undefined;
     }
+  }
+
+  /** The number that a statement counts, which is exact. */
+  async count(source: string, statement: Sql): Promise<number | undefined> {
+    const rows = await this.briefly(ask => ask.rows(source, statement));
+    return rows && Number(rows[0][0]);
   }
 }
 
