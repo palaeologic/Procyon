@@ -186,7 +186,7 @@ export class LiveEngine {
           // Few of the first records say anything, so others have to be looked for.
           if (known.length < ENOUGH && rows.length === 2 * ENOUGH) {
             const text = family.text(one.one, one.attribute.column);
-            const more = await looking.briefly(ask => ask.rows(source, sql`SELECT ${select([text])} FROM ${from} WHERE ${all([family.is(root), this.guard.shown(text, family.kind)])} LIMIT ${ENOUGH}`));
+            const more = await looking.briefly(ask => ask.rows(source, sql`SELECT ${select([text])} FROM ${from} WHERE ${all([family.is(root), this.guard.shown(text, family.kind, one.attribute.column.type)])} LIMIT ${ENOUGH}`));
             if (more) known = values(one, more.map(([text]) => text));
           }
           return known.length ? [one.attribute.id, mostly(known)] : undefined;
@@ -331,7 +331,7 @@ export class LiveEngine {
   private async places(request: Request<"places">, ask: Asking): Promise<Partial<Reply<"places">>> {
     const { input } = request;
     const { places, ...counts } = await this.kept(request, async () => "ids" in input ? this.whereabouts.named(ask, await this.namedIn(ask, input.ids))
-      : this.whereabouts.all(ask, await this.matching(this.conditions(ask), input.type, input.where), this.most));
+      : this.whereabouts.all(ask, await this.matching(this.conditions(ask), input.type, input.where), this.most, family => this.mayBeNameless(family)));
     const part = this.cut(request, places.map(place => ({ place, id: place.spot.join("_"), label: "" })));
     const items = await this.records.read(ask, part.rows.flatMap(({ place: { of, first } }) => [of.ref, first.ref]));
     const item = ({ id }: { id: string }) => {

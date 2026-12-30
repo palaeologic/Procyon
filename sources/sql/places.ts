@@ -6,12 +6,12 @@ import { Stopped } from "../../engine/run.ts";
 import { sortKey } from "../../engine/text.ts";
 import { concat, degrees, inOrder } from "./dialect.ts";
 import { not, number, type Family, type Guard } from "./family.ts";
-import { step, type Conditions } from "./links.ts";
+import { bracketed, step, type Conditions, type Step } from "./links.ts";
 import type { Attribute, Class, Link, Model } from "./mapping.ts";
 import { pairsOf } from "./paths.ts";
 import { at, select } from "./query.ts";
 import type { Asking, Records, Selection } from "./records.ts";
-import { all, any, join, NOTHING, sql, type Sql } from "./statement.ts";
+import { all, any, join, name, NOTHING, sql, type Sql } from "./statement.ts";
 import { asText, identify, nameless, SEPARATOR, type Ref } from "./values.ts";
 
 interface Held { one: Class; attribute: Attribute }
@@ -71,9 +71,9 @@ export class Whereabouts {
   }
 
   /** Places of any number of records. Up to `most` are looked at one by one, and more than that are grouped by the database. */
-  async all(ask: Asking, selection: Selection, most: number): Promise<Placed> {
+  async all(ask: Asking, selection: Selection, most: number, mayBeNameless: (family: Family) => Promise<boolean>): Promise<Placed> {
     const found = await this.each(ask, selection, most);
-    return found ? gather(found, false) : this.grouped(ask, selection);
+    return found ? gather(found, false) : this.grouped(ask, selection, mayBeNameless);
   }
 
   private stated(family: Family): Stated | undefined {
@@ -82,7 +82,7 @@ export class Whereabouts {
     const said: Sql[] = [];
     const [latitude, longitude] = ([["latitude", 90], ["longitude", 180]] as const).map(([side, most]) => {
       const values = known[side].map(({ one, attribute: { column } }) => {
-        const text = family.text(one, column), shown = this.guard.shown(text, kind);
+        const text = family.text(one, column), shown = this.guard.shown(text, kind, column.type);
         said.push(shown);
         return { shown, degrees: sql`CASE WHEN ${shown} THEN ${degrees(text, most, kind)} END` };
       });
@@ -105,11 +105,11 @@ export class Whereabouts {
     return rows.map(row => {
       const key = row.slice(0, root.key.length) as string[], [name, said, latitude, longitude] = row.slice(root.key.length);
       const isSet = latitude !== null && longitude !== null;
-      return { ...this.called(root, key, name), said: !!Number(said), ...(isSet ? { spot: [Number(latitude), Number(longitude)] } : {}) };
+      return { ...this.nameOf(root, key, name), said: !!Number(said), ...(isSet ? { spot: [Number(latitude), Number(longitude)] } : {}) };
     });
   }
 
-  private called = (root: Class, key: string[], name: unknown): Named => ({ id: identify(root, key), ref: { root, key }, order: sortKey(this.guard.visible(name) ?? nameless(root, key)) });
+  private nameOf = (root: Class, key: string[], name: unknown): Named => ({ id: identify(root, key), ref: { root, key }, order: sortKey(this.guard.visible(name) ?? nameless(root, key)) });
 
   /** Records with the places that they stand at. Undefined when there are more than `most`. */
   private async each(ask: Asking, { family, where }: Selection, most: number): Promise<{ record: Standing; stops: Stop[] }[] | undefined> {
@@ -133,48 +133,84 @@ export class Whereabouts {
   }
 
   /** The same, worked out in the database. The first by name is then the first in its own order. */
-  private async grouped(ask: Asking, { family, where }: Selection): Promise<Placed> {
-    const { root, kind } = family, { source } = root, own = this.stated(family), leads = this.leads(family);
+  private async grouped(ask: Asking, { family, where }: Selection, mayBeNameless: (family: Family) => Promise<boolean>): Promise<Placed> {
+    const { root } = family, { source } = root, own = this.stated(family), leads = this.leads(family);
     // Too many values would have to travel.
     if (leads.some(({ to }) => to.source !== source)) throw new Stopped("budget");
     const steps = leads.map((link, i) => step(this.records, link, "out", family, i + 1)), isSingle = steps.length < 2 && steps.every(one => one.isSingle);
-    const record = root.key.length > 1 ? family.whole() : at(family.place(root), root.key[0]);
-    /** Name and key as one text, with what has no name at the end. */
-    const called = (one: Family) => inOrder(concat([one.name ? sql`CASE WHEN ${this.guard.shown(one.name, kind)} THEN ${concat([sql`'0'`, sql`lower(${one.name})`], kind)} ELSE '1' END` : sql`'1'`, ...one.keys().flatMap(key => [sql`${SEPARATOR}`, key])], kind), kind);
-    // The number of the link stands behind the name of an owner, to say what kind of record it is.
-    const stop = (owner: Family, { latitude, longitude }: Stated, link: number) => sql`${record} AS record, ${latitude} AS latitude, ${longitude} AS longitude, ${owner.whole()} AS owner,
-      ${inOrder(concat([called(owner), sql`${SEPARATOR + link}`], kind), kind)} AS owned, ${called(family)} AS title, ${number(link)} AS link`;
-    const parts = [
-      ...own ? [sql`SELECT ${stop(family, own, -1)} FROM ${family.from} WHERE ${all([where, own.isSet])}`] : [],
-      ...steps.map(({ tables, on, far }, i) => {
-        const there = this.stated(far)!;
-        return sql`SELECT ${stop(far, there, i)} FROM ${family.from} JOIN ${tables} ON ${on} WHERE ${all([where, there.isSet, ...own ? [not(own.said)] : []])}`;
+    const nowhere = all([where, ...own ? [not(own.said)] : []]), title = this.called(family, await mayBeNameless(family));
+    const [stated, ...linked] = await Promise.all([
+      ask.rows(source, own ? sql`SELECT said, latitude, longitude, count(*), min(title) FROM (SELECT CASE WHEN ${own.said} THEN 1 ELSE 0 END AS said, ${own.latitude} AS latitude, ${own.longitude} AS longitude, ${title} AS title FROM ${family.from} WHERE ${where}) AS every GROUP BY 1, 2, 3 LIMIT ${LIMITS.groups + 1}`
+        : sql`SELECT 0, NULL, NULL, count(*), NULL FROM ${family.from} WHERE ${where}`),
+      // Each owner is looked at once, however many records link to it.
+      ...steps.map(({ tables, on, far }) => {
+        const there = this.stated(far)!, keys = far.root.key.map((column, i) => ({ found: at(far.place(far.root), column), name: name("k" + i) }));
+        const found = sql`SELECT ${join(keys.map(one => sql`${one.found} AS ${one.name}`), ", ")}, count(*) AS records, min(${title}) AS title FROM ${family.from} JOIN ${tables} ON ${on} WHERE ${nowhere} GROUP BY ${join(keys.map(one => one.found), ", ")}`;
+        return ask.rows(source, sql`SELECT ${there.latitude}, ${there.longitude}, records, title, ${this.called(far, true)} FROM (${found}) AS found JOIN ${bracketed(far.from, far.members.length > 1)} ON ${all(keys.map(one => sql`${one.found} = found.${one.name}`))} WHERE ${there.isSet} LIMIT ${LIMITS.groups + 1}`);
       }),
-    ];
-    const count = (one: Sql) => isSingle ? sql`count(${one})` : sql`count(DISTINCT ${one})`;
-    const [all_, rows, several] = await Promise.all([
-      ask.rows(source, sql`SELECT count(*), sum(CASE WHEN ${own?.said ?? NOTHING} THEN 1 ELSE 0 END), sum(CASE WHEN ${own?.isSet ?? NOTHING} THEN 1 ELSE 0 END) FROM ${family.from} WHERE ${where}`),
-      !parts.length ? [] : ask.rows(source, sql`SELECT ${join([sql`latitude`, sql`longitude`, count(sql`record`), count(sql`CASE WHEN link >= 0 THEN record END`), sql`count(DISTINCT owner)`, sql`min(owned)`, sql`min(title)`,
-        ...leads.map((_, i) => sql`max(CASE WHEN link = ${number(i)} THEN 1 ELSE 0 END)`)], ", ")} FROM (${join(parts, " UNION ALL ")}) AS stops GROUP BY latitude, longitude LIMIT ${LIMITS.groups + 1}`),
-      isSingle || !parts.length ? undefined : ask.rows(source, sql`SELECT sum(CASE WHEN way >= 0 THEN 1 ELSE 0 END), sum(CASE WHEN south < north OR west < east THEN 1 ELSE 0 END) FROM (SELECT min(link) AS way, min(latitude) AS south, max(latitude) AS north, min(longitude) AS west, max(longitude) AS east FROM (${join(parts, " UNION ALL ")}) AS stops GROUP BY record) AS every`),
     ]);
-    if (rows.length > LIMITS.groups) throw new Stopped("budget");
-    const read = (text: unknown, one: Class): Named => {
-      const words = String(text).split(SEPARATOR), key = words.slice(-one.key.length);
-      return { id: identify(one, key), ref: { root: one, key }, order: String(text) };
+    const several = isSingle ? undefined : await this.several(ask, family, steps, nowhere);
+    if ([stated, ...linked].some(rows => rows.length > LIMITS.groups)) throw new Stopped("budget");
+
+    const places = new Map<string, Place>(), counts = { own: 0, linked: 0, unusable: 0, missing: 0, repeated: several?.repeated ?? 0 };
+    const add = (latitude: unknown, longitude: unknown, count: number, first: Named, of: Named, link?: Link) => {
+      const spot: Spot = [Number(latitude), Number(longitude)], known = places.get(spot.join());
+      if (!known) return void places.set(spot.join(), { spot, of, owners: link ? 1 : count, count, first, linked: link ? count : 0, by: link ? [link] : [] });
+      known.count += count;
+      if (byName(first, known.first) < 0) known.first = first;
+      if (byName(of, known.of) < 0) known.of = of;
+      if (!link) return;
+      known.owners++;
+      known.linked += count;
+      if (!known.by.includes(link)) known.by.push(link);
     };
-    const places = rows.map(([latitude, longitude, count, linked, owners, owned, title, ...ways]): Place => {
-      const end = String(owned).lastIndexOf(SEPARATOR), name = String(owned).slice(0, end), link = Number(String(owned).slice(end + 1));
-      return {
-        spot: [Number(latitude), Number(longitude)], of: read(name, leads[link]?.to.root ?? root), owners: Number(owners), count: Number(count), first: read(title, root), linked: Number(linked),
-        by: leads.filter((_, i) => Number(ways[i])),
-      };
-    }).sort(byCount);
-    const [total, said, isSet] = all_[0].map(Number), linked = several ? Number(several[0][0]) : places.reduce((sum, place) => sum + place.linked, 0);
-    return { places, own: isSet, linked, unusable: said - isSet, missing: total - said - linked, repeated: several ? Number(several[0][1]) : 0 };
+    for (const [said, latitude, longitude, records, title] of stated) {
+      const count = Number(records);
+      if (!Number(said)) counts.missing += count;
+      else if (latitude === null || longitude === null) counts.unusable += count;
+      else add(latitude, longitude, count, nameIn(title, root), nameIn(title, root));
+    }
+    linked.forEach((rows, i) => { for (const [latitude, longitude, records, title, owner] of rows) add(latitude, longitude, Number(records), nameIn(title, root), nameIn(owner, leads[i].to.root), leads[i]); });
+    // A record that several ways lead to is counted once.
+    for (const [spot, count] of several?.counts ?? []) {
+      const place = places.get(spot)!;
+      place.count += count - place.linked;
+      place.linked = count;
+    }
+    const found = [...places.values()].sort(byCount);
+    counts.own = found.reduce((sum, { count, linked }) => sum + count - linked, 0);
+    counts.linked = several?.linked ?? found.reduce((sum, { linked }) => sum + linked, 0);
+    counts.missing -= counts.linked;
+    return { places: found, ...counts };
+  }
+
+  /** How many records link to each place, however many ways lead there, and how many link to more than one. */
+  private async several(ask: Asking, family: Family, steps: Step[], where: Sql) {
+    const { root } = family, record = root.key.length > 1 ? family.whole() : at(family.place(root), root.key[0]);
+    const stops = join(steps.map(({ tables, on, far }) => {
+      const there = this.stated(far)!;
+      return sql`SELECT ${record} AS record, ${there.latitude} AS latitude, ${there.longitude} AS longitude FROM ${family.from} JOIN ${tables} ON ${on} WHERE ${all([where, there.isSet])}`;
+    }), " UNION ALL ");
+    const [rows, [[linked, repeated]]] = await Promise.all([
+      ask.rows(root.source, sql`SELECT latitude, longitude, count(DISTINCT record) FROM (${stops}) AS stops GROUP BY latitude, longitude`),
+      ask.rows(root.source, sql`SELECT count(*), sum(CASE WHEN south < north OR west < east THEN 1 ELSE 0 END) FROM (SELECT min(latitude) AS south, max(latitude) AS north, min(longitude) AS west, max(longitude) AS east FROM (${stops}) AS stops GROUP BY record) AS every`),
+    ]);
+    return { counts: new Map(rows.map(([latitude, longitude, count]) => [[latitude, longitude].map(Number).join(), Number(count)])), linked: Number(linked), repeated: Number(repeated ?? 0) };
+  }
+
+  /** Name and key of a record as one text to be put in order. What has no name comes at the end, so that its place gives nothing away. */
+  private called(family: Family, mayBeNameless: boolean): Sql {
+    const { kind, name: title } = family, named = title && concat([sql`'0'`, sql`lower(${title})`], kind);
+    const start = !named ? sql`'1'` : mayBeNameless ? sql`CASE WHEN ${this.guard.shown(title, kind)} THEN ${named} ELSE '1' END` : named;
+    return inOrder(concat([start, ...family.keys().flatMap(key => [sql`${SEPARATOR}`, key])], kind), kind);
   }
 }
 
+/** The record that such a text is about. */
+function nameIn(text: unknown, root: Class): Named {
+  const key = String(text).split(SEPARATOR).slice(-root.key.length);
+  return { id: identify(root, key), ref: { root, key }, order: String(text) };
+}
 const byName = (a: Named, b: Named) => a.order < b.order ? -1 : a.order > b.order ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 const byCount = (a: Place, b: Place) => b.count - a.count || byName(a.of, b.of) || byName(a.first, b.first);
 

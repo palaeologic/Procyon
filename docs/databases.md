@@ -1,6 +1,6 @@
 # Databases
 
-Procyon can show the tables of a SQL database as a graph. A row becomes a record, a column becomes an attribute, and a foreign key becomes a link. It reads PostgreSQL (13 or newer) and SQLite. The code for MySQL and MariaDB is written, but **nobody has run it yet**.
+Procyon can show the tables of a SQL database as a graph. A row becomes a record, a column becomes an attribute, and a foreign key becomes a link. It reads PostgreSQL (13 or newer), MySQL (8 or newer) and SQLite. MariaDB should work like MySQL, but **we haven't tried it**.
 
 There are two ways:
 
@@ -11,16 +11,20 @@ There are two ways:
 | Checked before anyone sees it | Yes | No |
 | "What changed", and going back to an earlier version | Yes | No |
 | Conclusions, and "Why?" | Yes | No |
+| [SPARQL and GraphQL](query.md) | Yes | No |
+| Questions, numbers, paths and the map | Yes | Yes |
 | The database has to run | While it is read | All the time |
 
 Use a snapshot for data that people rely on. Use a live view to look at what is there right now.
 
 ## Look at your own database
 
+A snapshot, a live view, and a live view of two databases as one graph:
+
 ```sh
-bun run open postgres://reader@localhost/lab                         # a snapshot
-bun run open --live postgres://reader@localhost/lab                  # live
-bun run open --live postgres://reader@localhost/lab sqlite:genes.db  # two databases, one graph
+bun run open postgres://reader@localhost/lab
+bun run open --live postgres://reader@localhost/lab
+bun run open --live postgres://reader@localhost/lab sqlite:genes.db
 ```
 
 Only you can open the page, and only on this computer.
@@ -83,7 +87,7 @@ The terminal says what the guess leaves out, and how often:
 - tables that a framework keeps for itself, such as `django_*`, `auth_*`, sessions and migrations
 - tables and views without a key, because nothing can point at one of their rows
 - columns with files, images or other content that isn't text
-- columns whose names sound private, such as a password, a token or an e-mail address
+- columns whose names [sound private](private-fields.md), such as a password, a token or an e-mail address
 
 **Read the mapping before you show the data to others.** Names don't say everything. A column called `notes` can hold anything.
 
@@ -175,11 +179,11 @@ Readers see `origin` as the source. `mapping` is a path from this file, and the 
 ## What a live view can't do
 
 - **Nothing in it was checked.** It can hold mistakes that a release would have refused, and two answers can differ because someone changed a row in between.
-- **There are no conclusions**, so there is no "Why?", and no "What changed".
-- **Some questions need a snapshot.** Asking for a text "from" or "to" something is one of them. Procyon then says that a live source can't answer.
-- **Numbers can be missing.** A number is exact or not there. Procyon gives up counting after 1.5 seconds. The numbers in the overview can be a minute old.
+- **There are no conclusions**, so there is no "Why?", no "What changed", and no rules.
+- **Some answers take too long.** Procyon then stops and says so. It never shows a part as if it were the whole.
+- **Totals can be missing.** A number is exact or not there. Procyon gives up counting a list after 1.5 seconds. The numbers in the overview can be a minute old.
 - **Long lists are in the order of the database.** With more than 5,000 records, "Sample 10" comes before "Sample 9".
-- **Questions about links between databases** work with up to 10,000 different values. A search for a path gives up when one step has more than 20,000 links.
+- **Links between databases have limits.** A question follows up to 10,000 different values. Counting in groups of another database, and the places of records in another one, work for up to 5,000 records. A search for a path gives up when one step has more than 20,000 links.
 - **Time can give something away.** Answers hold no trace of hidden data. But the databases are shared, so how long an answer takes can depend on what others do.
 
 ## How long an answer takes
@@ -188,21 +192,32 @@ An answer that isn't there after three seconds is given up, in the database too.
 
 | Question | PostgreSQL, only primary keys | with indexes | SQLite, only primary keys | with indexes |
 |---|---|---|---|---|
-| Open a record | 0.3 ms | 0.3 ms | 0.2 ms | 0.1 ms |
-| Count its links | 29 ms | 0.4 ms | 58 ms | 0.2 ms |
-| Follow 1,000 links | 31 ms | 3 ms | 61 ms | 3 ms |
-| Follow a million links | 380 ms | 24 ms | 380 ms | 390 ms |
-| List all records by name | 390 ms | 45 ms | 380 ms | 42 ms |
-| Search for what isn't there | 120 ms | 29 ms | 370 ms | 370 ms |
-| Search for a part of 280 names | 230 ms | 230 ms | 590 ms | 590 ms |
-| Search for a word that is in every name | 1,020 ms | 1,050 ms | 1,580 ms | 1,580 ms |
-| The same, the next page | 1,200 ms | 1,290 ms | 2,350 ms | 2,350 ms |
-| Ask for a text in an attribute | 390 ms | 410 ms | 240 ms | 240 ms |
-| Ask for records with at least 900 links | 680 ms | 550 ms | 580 ms | 300 ms |
-| Ask for records without a link | 760 ms | 260 ms | 740 ms | 360 ms |
-| Find a path of up to 4 links | 65 ms | 1 ms | 150 ms | 1 ms |
+| Open a record | 0.3 ms | 0.3 ms | 0.1 ms | 0.1 ms |
+| Count its links | 31 ms | 0.4 ms | 63 ms | 0.2 ms |
+| Follow 1,000 links | 33 ms | 3 ms | 65 ms | 3 ms |
+| Follow a million links | 370 ms | 22 ms | 380 ms | 400 ms |
+| List all records by name | 390 ms | 43 ms | 380 ms | 41 ms |
+| Search for what isn't there | 130 ms | 43 ms | 380 ms | 370 ms |
+| Search for a part of 280 names | 140 ms | 45 ms | 380 ms | 380 ms |
+| Search for a word that is in every name | 990 ms | 980 ms | 1,560 ms | 1,570 ms |
+| The same, the next page | 1,160 ms | 1,150 ms | 2,330 ms | 2,340 ms |
+| Ask for a text in an attribute | 380 ms | 380 ms | 240 ms | 240 ms |
+| Ask for records with at least 900 links | 680 ms | 540 ms | 590 ms | 300 ms |
+| Ask for records without a link | 760 ms | 230 ms | 760 ms | 350 ms |
+| Count records per site | 130 ms | 130 ms | 550 ms | 550 ms |
+| Average of a number, per month | 440 ms | 440 ms | 1,670 ms | 1,660 ms |
+| The same, per site and month | 720 ms | 730 ms | 2,280 ms | 2,210 ms |
+| Show all records on the map | 140 ms | 130 ms | 510 ms | 520 ms |
+| Find a path of up to 4 links | 70 ms | 1 ms | 160 ms | 1 ms |
 
-A snapshot of the same database, with three million links, took 8 seconds from PostgreSQL and 10 from SQLite. It needed about 30 MB of memory and wrote a file of 1 GB.
+A snapshot of the same database, with four million links, took 10 seconds from PostgreSQL and 12 from SQLite. It needed about 50 MB of memory and wrote a file of 1.3 GB.
+
+**Many people at once.** Fifty people asked without a pause, with the indexes below. They opened records, followed links, searched for names and listed records.
+
+| Rows | PostgreSQL, 95% within | SQLite, 95% within |
+|---|---|---|
+| 100,000 | 0.3 s | 0.5 s |
+| 1,000,000 | 1.2 s | Nearly every search ran out of time |
 
 `bun bench/databases.ts` measures SQLite on your own computer, and `sh packaging/ci/postgres.sh bun bench/databases.ts` PostgreSQL as well.
 
@@ -234,6 +249,8 @@ Run `ANALYZE` afterwards. SQLite has no index that helps to search inside a name
 
 ## What we tested
 
-A live view and a release of the same data get the same questions, and have to give the same answers: every record, link, count, search, path and definition, and thousands of questions with conditions. The databases are a lab as Django would make it, one with composite keys, reserved words and circular links, and two databases that are linked. Other tests try to write, to find prohibited text and hidden databases, and to smuggle in SQL. They ran on PostgreSQL 16 and SQLite 3.51.
+A live view and a release of the same data get the same questions, and have to give the same answers: every record, link, search, path and definition, thousands of questions with conditions, and numbers and places with the records behind each. The databases are a lab as Django would make it, one with composite keys, reserved words and circular links, one with classes within classes, one with coordinates and words among numbers, and two that are linked.
 
-Not tested: MySQL and MariaDB, other versions of PostgreSQL, and many people asking a live view at once.
+Other tests try to write, to find prohibited text and hidden databases, and to smuggle in SQL. All of them run on PostgreSQL 16, MySQL 8 and SQLite 3.51 whenever something changes.
+
+Not tested: MariaDB, and other versions of PostgreSQL and MySQL.

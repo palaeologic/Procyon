@@ -166,5 +166,5 @@ If you can't run commands in the project, or want to see every change at once, P
 | Read | With | What you get |
 |---|---|---|
 | The database | `bun run open postgres://localhost/lab` | The same records, but with the words of the tables. A record is called by one of its columns, and an isotype is `igg2a` and not "IgG2a" |
-| The database, live | `bun run open --live postgres://localhost/lab` | The same, without a copy. Procyon asks the database for every answer, so a change is there at once. Rules don't apply |
+| The database, live | `bun run open --live postgres://localhost/lab` | The same, without a copy. Procyon asks the database for every answer, so a change is there at once. Rules don't apply. [More about both](databases.md) |
 | The GraphQL API | `bun run open https://lab.example.org/graphql` | What the API shows. [More about this](graphql-import.md) |

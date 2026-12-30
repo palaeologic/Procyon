@@ -17,7 +17,7 @@ Questions in plain words are understood by a small set of rules in the browser, 
 ## Before anyone relies on it
 
 1. **Build and run the container.** The recipe is checked, but no image has been built yet.
-2. **Try MySQL and MariaDB with real data.** They are tested far less than PostgreSQL and SQLite. [Databases](databases.md) says what was tried.
+2. **Try MariaDB, and MySQL with real data.** MySQL 8 passes the same tests as PostgreSQL and SQLite with every change. Nobody has tried MariaDB yet. [Databases](databases.md#what-we-tested) says what was tested.
 3. **Watch people use it.** Tests show that explaining a calculated link and finding a definition take at most 8 steps, and answering a question at most 12. How long people need, whether they get it right and how clear they find it can only be measured with people, and compared with the tools they use now.
 4. **Try it with assistive technology.** See [Accessibility](accessibility.md#known-gaps).
 5. **Register the vocabulary's namespace** at [w3id.org](https://w3id.org/). Until then its addresses lead nowhere.
