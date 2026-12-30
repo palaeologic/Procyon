@@ -7,6 +7,7 @@ from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
+from django.db.models.fields.related import RelatedField
 
 
 class Dated(models.Model):
@@ -90,11 +91,52 @@ class Scan(models.Model):
     title = models.CharField(max_length=20)
 
 
+class Tags(RelatedField):
+    """Looks like a many-to-many field and isn't one, as in django-taggit."""
+
+    many_to_many, many_to_one, one_to_many, one_to_one = True, False, False, False
+
+    def __init__(self, **_):
+        super().__init__(rel=models.ManyToManyRel(self, "tests.Reagent", through="tests.OrderLine"))
+
+    def contribute_to_class(self, cls, *args, **options):
+        super().contribute_to_class(cls, *args, **options)
+        # Django also copies its models, and wants names instead of classes in a copy.
+        if cls.__module__ != "__fake__":
+            self.remote_field.through = OrderLine
+
+    def contribute_to_related_class(self, *_):
+        pass
+
+    def m2m_db_table(self):
+        return OrderLine._meta.db_table
+
+
 class Remark(models.Model):
     text = models.TextField()
+    tags = Tags()
     about_type = models.ForeignKey(ContentType, models.CASCADE, null=True)
     about_key = models.CharField(max_length=40, null=True)
     about = GenericForeignKey("about_type", "about_key")
+
+
+class Amount:
+    """What packages for money hand out. It can't be written like a number."""
+
+    def __init__(self, number):
+        self.number = number
+
+    def __str__(self):
+        return f"€{self.number}"
+
+
+class MoneyField(models.DecimalField):
+    def from_db_value(self, value, *_):
+        return value and Amount(value)
+
+
+class EncryptedField(models.TextField):
+    """What packages call a column whose content they encrypt."""
 
 
 class Everything(models.Model):
@@ -118,6 +160,8 @@ class Everything(models.Model):
     picture = models.FileField(null=True)
     raw = models.BinaryField(null=True)
     address = models.GenericIPAddressField(null=True)
+    price = MoneyField(max_digits=8, decimal_places=2, null=True)
+    diagnosis = EncryptedField(blank=True)
 
 
 class Group(models.Model):

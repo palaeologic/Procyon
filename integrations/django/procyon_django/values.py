@@ -40,8 +40,14 @@ def literals(field: Any) -> Callable[[Any], Iterator[str]]:
         if isinstance(value, (list, tuple)):
             for entry in value:
                 yield from write(entry)
-        elif value is not None and (text := form(value)).strip():
-            yield quoted(text) + ending
+        elif value is not None:
+            try:
+                text, end = form(value), ending
+            except (AttributeError, TypeError, ValueError):
+                # Packages have values of their own, such as an amount with its currency.
+                text, end = str(value), ""
+            if text.strip():
+                yield quoted(text) + end
 
     return write
 

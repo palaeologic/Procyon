@@ -79,7 +79,8 @@ class Choice:
         for field in (*model._meta.fields, *model._meta.many_to_many):
             if _is_private_field(field) and field not in named and field not in self.hidden:
                 self.hidden.add(field)
-                self.leave_out(BY_NAME, label(field))
+                kind = f" ({type(field).__name__})" if not is_private(field.name) else ""
+                self.leave_out(BY_NAME, label(field) + kind)
 
 
 def is_private(name: str) -> bool:
@@ -87,7 +88,9 @@ def is_private(name: str) -> bool:
 
 
 def _is_private_field(field: Any) -> bool:
-    return isinstance(field, models.EmailField) or is_private(field.name)
+    """Nobody keeps a column encrypted that everyone may read."""
+    return (is_private(field.name) or isinstance(field, models.EmailField)
+            or "encrypted" in type(field).__name__.lower())
 
 
 def snake(name: str) -> str:

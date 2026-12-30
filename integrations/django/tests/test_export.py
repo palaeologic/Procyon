@@ -129,7 +129,7 @@ class Records(TestCase):
             day=date(2026, 3, 29), moment=datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc),
             clock=time(0, 0), lasted=timedelta(0), level=2, picture="scans/7.png", raw=b"\x00",
             details={"buffer": "PBS", "api_key": "K1", "steps": [{"password": "K2", "at": 4}]},
-            address="192.0.2.1")
+            address="192.0.2.1", price=Decimal("12.50"), diagnosis="K4")
         empty = Everything.objects.create(code="nothing", description=" ", details={"token": "K3"})
         found = Exported("tests.Everything")
         facts = found.of(full)
@@ -143,7 +143,7 @@ class Records(TestCase):
             "Everything_clock": ("00:00:00", "xsd:time"), "Everything_lasted": "0:00:00",
             "Everything_level": "High", "Everything_picture": "scans/7.png",
             "Everything_details": '{"buffer": "PBS", "steps": [{"at": 4}]}',
-            "Everything_address": "192.0.2.1"})
+            "Everything_address": "192.0.2.1", "Everything_price": "€12.50"})
         self.assertEqual(facts["dct:description"], "Two\nlines, \"quotes\" and a \\")
         self.assertEqual(facts["skos:altLabel"], ["One", "Zwei ß"])
         self.assertEqual(facts["dct:identifier"], "all-of-it")
@@ -151,6 +151,7 @@ class Records(TestCase):
             "rdf:type": "Everything", "rdfs:label": "nothing", "dct:identifier": "nothing",
             "Everything_code": "nothing"})
         self.assertIn("they hold binary data:\n  tests.Everything.raw (BinaryField)\n", found.said)
+        self.assertIn("  tests.Everything.diagnosis (EncryptedField)\n", found.said)
         self.assertNotRegex(found.text + found.said, r"K\d")
 
     @override_settings(USE_TZ=False)
@@ -207,6 +208,7 @@ class Records(TestCase):
         self.assertEqual(found.of("Remark_about"), {
             "rdf:type": "owl:ObjectProperty", "rdfs:label": "About", "rdfs:domain": "Remark"})
         self.assertEqual(found.of("Remark_about_key"), {})
+        self.assertIn("no form for this kind of field:\n  tests.Remark.tags (Tags)\n", found.said)
         self.assertIn("missing or hidden:\n  2 links of tests.Remark.about\n", found.said)
 
     @skipIf(django.VERSION < (5, 2), "Django 5.2 introduced them")

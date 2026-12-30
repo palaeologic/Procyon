@@ -84,8 +84,13 @@ class Kind:
             else:
                 self.attributes.append(field)
         for field in options.many_to_many:
-            if field not in choice.hidden and self.owns(field):
+            if field in choice.hidden or not self.owns(field):
+                continue
+            # Packages such as django-taggit have fields that only look like one.
+            if isinstance(field, models.ManyToManyField):
                 self._add_link(field, self.many, choice)
+            else:
+                choice.leave_out(UNFIT, f"{label(field)} ({type(field).__name__})")
         codes = [field for field in self.attributes if isinstance(field, TEXT)
                  and _is_unique(field) and (CODES.search(field.name)
                                             or isinstance(field, models.SlugField))]

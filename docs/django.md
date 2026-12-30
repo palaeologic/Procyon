@@ -3,7 +3,7 @@
 One command turns the models and records of a Django project into a file, and Procyon opens that file as a graph. You don't have to know anything about graph formats, and nothing in your project changes.
 
 ```sh
-python manage.py procyon_export lab > lab.nt
+python manage.py procyon_export lab --output lab.nt
 bun run open lab.nt
 ```
 
@@ -26,7 +26,7 @@ INSTALLED_APPS = [
 ]
 ```
 
-It needs nothing besides Django, and it brings no models and no migrations. Tested with Django 4.2, 5.2 and 6.1 on PostgreSQL 16 and SQLite.
+It needs Python 3.10 or newer and nothing besides Django, and it brings no models and no migrations. Tested with Django 4.2, 5.2 and 6.1 on SQLite and on PostgreSQL 16 with psycopg 3.
 
 ## Choose what to export
 
@@ -39,11 +39,11 @@ It needs nothing besides Django, and it brings no models and no migrations. Test
 
 Nothing is exported unless you name it, so nobody exports the user accounts in `auth` by accident. At the end the command says how many records it wrote, what it left out, and why.
 
-`--output FILE` writes to a file that appears only when everything is in it. `--title TEXT` sets what Procyon calls the data. [`--base`](#addresses-that-stay-the-same) sets the addresses.
+The file appears only when everything is in it. Without `--output`, the command writes to the terminal or wherever you send that. `--title TEXT` sets what Procyon calls the data, and [`--base`](#addresses-that-stay-the-same) sets the addresses.
 
 ## What stays private
 
-**A field or model is left out when its name says that it holds a password, a secret, a token, a key, a session or an e-mail address, until you name it.** [The same rule](private-fields.md) applies to databases and APIs.
+**A field or model is left out when its name says that it holds a password, a secret, a token, a key, a session or an e-mail address, until you name it.** [The same rule](private-fields.md) applies to databases and APIs. Fields that a package keeps encrypted stay out in the same way.
 
 - What was left out doesn't get into the file in some other way. A record is called what `str()` makes of it. If that would use a field or a model that was left out, the record gets a plain name instead, such as "Sample 42". The command doesn't even read those fields.
 - The command only reads. On PostgreSQL the database enforces this, because everything happens in one read-only transaction.
@@ -68,7 +68,7 @@ Look at your models before you give the file to anyone, and use `--exclude` for 
 | `DurationField` | Text, such as "1 day, 2:00:00" |
 | File or image | Its name, not its content |
 | Empty value, automatic key | Nothing |
-| `BinaryField`, and kinds of fields that Procyon has no form for | Left out, and the command says so |
+| `BinaryField`, and kinds of fields that Procyon has no form for | Left out, and the command says so. Tags of django-taggit come along if you export the app `taggit` too |
 
 These fields have a place of their own:
 
