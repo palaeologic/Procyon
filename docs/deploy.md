@@ -114,7 +114,7 @@ A JSON file that you keep outside the repository:
 | `export` | Export what they see |
 | `history` | See what changed between versions |
 | `propose` | Write change proposals |
-| `query` | Ask in [SPARQL and GraphQL](query.md), and create tokens for programs that do. They see the addresses (IRIs) of the records they may read, which the app doesn't show |
+| `query` | Ask in [SPARQL and GraphQL](query.md), and create tokens for programs that do. They see the addresses (IRIs) of the records and graphs they may read, which the app doesn't show |
 
 ### Permission service
 

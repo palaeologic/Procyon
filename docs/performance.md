@@ -35,6 +35,30 @@ There is one index for each exact set of graphs that people use, and a second on
 bun bench/memory.ts     # records and links can be given as numbers
 ```
 
+## SPARQL and GraphQL
+
+One person asks one question after another, over HTTP. The larger release holds 100,000 records and 200,000 links with their proofs, which makes 3.1 million statements. Other work was going on at the same time.
+
+| | Demo | 100,000 records |
+|---|---|---|
+| SPARQL, first answer, which loads the data | 0.1 s | 11 s |
+| Memory of its process | 57 MB | 1,050 MB |
+| Everything about one record | 0.6 ms | 0.6 ms |
+| The 20 targets with the most receptors | 0.8 ms | 38 ms |
+| Count all statements | 1.8 ms | 570 ms |
+| A query that would never end | stopped after 10 s | stopped after 1 s, for its memory |
+| The next answer after that | 0.1 s | 11 s |
+| GraphQL, one record with its links | 0.8 ms | 0.8 ms |
+| GraphQL, 20 targets with at least 10 receptors | 0.9 ms | 5.5 ms |
+| GraphQL, a search | 0.5 ms | 5.2 ms |
+
+A stopped query holds up only SPARQL, and only for people with exactly the same access. GraphQL uses the index that the app uses.
+
+```sh
+bun bench/query.ts     # the demo
+python bench/release.py --records 100000 --links 200000 --keep DIR && bun bench/query.ts DIR/releases
+```
+
 ## The graph
 
 The budget, for 2,000 records on one graph: at least 30 frames a second while moving and zooming, and at most 100 ms from a key press or click to the screen in 95% of cases. Measured at 1440 by 900 on a screen with double resolution:
@@ -58,10 +82,13 @@ Could someone tell from the time an answer takes whether a hidden record exists?
 
 **We found no difference.** The median times were equal to within 1 microsecond. A rank-sum test gave values between -2.0 and 1.0 for six of the questions, where values beyond 3 are unlikely to be chance. Finding a path gave 3.5. We repeated that one three times with 30,000 answers for each side and got -0.4, -1.1 and -0.2, so it was chance. As a control we compared a *visible* record with an invented one: 10 microseconds and a value of 17, so the method does notice small differences.
 
+SPARQL, GraphQL and opening an address from an answer gave no difference either. Seven kinds of question, with 4,000 answers for each side, gave values between -0.9 and 1.7. The control gave 14.5.
+
 This says nothing about readers of *different* sets of graphs who share a computer. They can notice that it is busy. [SECURITY.md](../SECURITY.md#what-it-cannot-protect-against) says what to do if that matters.
 
 ```sh
 bun bench/timing.ts
+bun bench/query.ts     # SPARQL and GraphQL
 ```
 
 ## Releases

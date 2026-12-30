@@ -269,6 +269,7 @@ A program needs a **token**. Open **Query** in the app and choose **Create a tok
 
 - With it, a program asks as you, and gets what you can see at that moment. If your access changes, the next answer follows.
 - It works for `/sparql` and `/graphql` only. It can't sign in, open saved views, or make another token.
+- It is for programs that run outside a browser, such as a notebook or the server of another web application. A page on another site can't ask Procyon, because browsers only allow that where a site agrees, and Procyon never does.
 - It ends after 8 hours, when you sign out, or when the server restarts. A session that ends by itself leaves your tokens working, so sign out if you want them gone.
 - You can have five. One more ends the oldest.
 
@@ -374,4 +375,4 @@ Do two answers fit together? SPARQL names the version of your data in the header
 
 GraphQL works out before it starts how much a question could bring back at most. Lists inside lists multiply, so `first: 100` inside `first: 100` counts as 10,000 records. If that is too much, the answer says which list to shorten.
 
-SPARQL loads your data when the first query comes, and lets go of it after five minutes without one. So the first answer takes longer, about 9 seconds for 100,000 records with their proofs.
+SPARQL loads your data when the first query comes, and lets go of it after five minutes without one. So the first answer takes longer, about 11 seconds for 100,000 records with their proofs. [Performance](performance.md#sparql-and-graphql) has more numbers.
