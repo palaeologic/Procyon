@@ -11,15 +11,22 @@ export const texts = (alias: string, columns: readonly Column[], kind: Kind) => 
 /** Each expression under a name of its own: c0, c1 and so on. */
 export const select = (expressions: readonly Sql[]) => join(expressions.map((one, i) => sql`${one} AS ${name("c" + i)}`), ", ");
 
+/** Two columns, ready to be compared. What looks the same is the same, also when one is a number and the other text. */
+export function sides(alias: string, column: Column, other: string, second: Column, kind: Kind): [Sql, Sql] {
+  const sort = ({ type }: Column) => ["small", "integer", "big"].includes(type) ? "integer" : type;
+  if (sort(column) === sort(second)) return [at(alias, column), at(other, second)];
+  return [asText(at(alias, column), column, kind), asText(at(other, second), second, kind)];
+}
+
 /** Whether columns of one table hold the same as columns of another. */
-export const match = (alias: string, columns: readonly Column[], other: string, others: readonly Column[]) =>
-  all(columns.map((column, i) => sql`${at(alias, column)} = ${at(other, others[i])}`));
+export const match = (alias: string, columns: readonly Column[], other: string, others: readonly Column[], kind: Kind) =>
+  all(columns.map((column, i) => join(sides(alias, column, other, others[i], kind), " = ")));
 
 export const filled = (alias: string, columns: readonly Column[]) => all(columns.filter(({ nullable }) => nullable).map(column => sql`${at(alias, column)} IS NOT NULL`));
 
 /** A row of a narrower class only is a record if the broadest class has one too, which has its name. */
-export const isRecord = (one: Class, alias: string) => one.root === one ? filled(alias, one.key)
-  : sql`EXISTS (SELECT 1 FROM ${one.root.table} AS root WHERE ${match("root", one.root.key, alias, one.key)})`;
+export const isRecord = (one: Class, alias: string, kind: Kind) => one.root === one ? filled(alias, one.key)
+  : sql`EXISTS (SELECT 1 FROM ${one.root.table} AS root WHERE ${match("root", one.root.key, alias, one.key, kind)})`;
 
 const RANGES: Partial<Record<Column["type"], bigint>> = { small: 2n ** 15n, integer: 2n ** 31n, big: 2n ** 63n };
 const FORMS: Partial<Record<Column["type"], RegExp>> = {

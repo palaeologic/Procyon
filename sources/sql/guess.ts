@@ -170,7 +170,7 @@ const stem = (column: string) => column.replace(/([_-](id|ptr|fk|key|code)|(?<=[
 const squash = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 /** "added_on", "addedOn" and "ADDED_ON" all become "Added on". Shorter words in capitals stay, such as DNA. */
-function words(name: string): string {
+export function words(name: string): string {
   const calm = name === name.toUpperCase() && name.length > 5 ? name.toLowerCase() : name;
   const parts = calm.replace(/(?<=[\p{Ll}\p{N}])(?=\p{Lu}\p{Ll})|(?<=\p{Ll})(?=\p{Lu})/gu, " ").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const text = parts.map((part, i) => i && /^\p{Lu}\p{Ll}+$/u.test(part) ? part.toLowerCase() : part).join(" ").slice(0, 256);

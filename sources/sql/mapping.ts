@@ -179,10 +179,11 @@ export function bind(mapping: Mapping, structures: ReadonlyMap<string, Structure
   const links = mapping.links.map(({ id, label, description, from, to, columns = [], toColumns, through }, i): Link => {
     const where = `links[${i}]`;
     const [start, end] = [mapping.classes.find(one => one.id === from)!, mapping.classes.find(one => one.id === to)!];
-    const target = finder(where, end.source, end.schema, end.table);
+    const target = classes.get(to)!;
     const between = through && finder(`${where}.through`, start.source, through.schema, through.table);
     return {
-      id, label, description, from: classes.get(from)!, to: classes.get(to)!, columns: columns.map(finder(where, start.source, start.schema, start.table)), toColumns: (toColumns ?? end.key).map(target),
+      id, label, description, from: classes.get(from)!, to: target, columns: columns.map(finder(where, start.source, start.schema, start.table)),
+      toColumns: toColumns ? toColumns.map(finder(where, end.source, end.schema, end.table)) : target.key,
       ...(through && between ? { through: { table: through.schema === undefined ? name(through.table) : name(through.schema, through.table), from: through.from.map(between), to: through.to.map(between) } } : {}),
     };
   });

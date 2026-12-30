@@ -33,8 +33,8 @@ export function readMapping(path: string): Mapping {
 }
 
 /** Uses the mapping in a file, or guesses one. If one database can't be used, all are closed again. */
-export async function openDatabases(texts: string[], file?: string): Promise<Opened> {
-  const databases = parseAddresses(texts).map(connect);
+export async function openDatabases(texts: string[], file?: string, longest?: number): Promise<Opened> {
+  const databases = parseAddresses(texts).map(address => connect(address, longest));
   try {
     const structures = new Map(await Promise.all(databases.map(async one => [one.id, await readStructure(one)] as const)));
     const { mapping, leftOut } = file === undefined ? guess([...structures].map(([id, structure]) => ({ id, structure }))) : { mapping: readMapping(file), leftOut: new Map<string, number>() };
