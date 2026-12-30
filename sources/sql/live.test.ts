@@ -153,12 +153,10 @@ describe.each(KINDS)("a live %s database", kind => {
         [...from === type ? [{ hop: { predicate, direction: "out" }, to } as const] : [], ...to === type ? [{ hop: { predicate, direction: "in" }, to: from } as const] : []]);
       const groupings = (type: string, along: Hop[]): Grouping[] => [{ by: "class", along }, ...along.length ? [{ by: "record", along } as const] : [],
         ...values.filter(({ from }) => from[0] === type).flatMap(({ item: { id: predicate }, holds }): Grouping[] => [{ by: "value", along, predicate }, ...holds === "dates" ? (["year", "month"] as const).map(per => ({ by: "value", along, predicate, per }) as const) : []])];
-      let asked = 0, refused = 0;
+      let asked = 0;
       const compare = async (input: Inputs["totals"], behind: boolean) => {
         const answer = copy.answer({ v: 1, op: "totals", input }) as Reply<"totals">, own = await ask(live, "totals", input);
         asked++;
-        // Records of another database can't be groups. That is said, and never left out.
-        if (own.reason === "unsupported" && made.length > 1) return void refused++;
         expect({ input, ...said(own) as object }).toEqual({ input, ...said(answer) as object });
         for (const { key } of behind ? answer.data!.rows : []) {
           await same("pattern", { type: input.type, where: input.where, limit: 500, within: { by: input.by, key: key.map(one => "item" in one ? { item: one.item.id } : one), of: input.of } });
@@ -178,7 +176,6 @@ describe.each(KINDS)("a live %s database", kind => {
         await compare({ type, where: [{ predicate: values[0].item.id, test: "present" }], by: [{ by: "class" }], limit: 500 }, true);
       }
       expect(asked).toBeGreaterThan(100);
-      expect(refused > 0).toBe(made.length > 1);
     }, 120_000);
 
     test("finds the same places, and the same records at each", async () => {
@@ -395,6 +392,9 @@ describe("several databases", () => {
     expect(labels((await found("Panel", { count: "none" })).data!.matches.map(({ item }) => item))).toEqual(["Fourth", "Third"]);
     expect((await found("Probe", { item: "Gene-G5" })).data!.matches).toMatchObject([{ item: { id: "Probe-5" }, counts: [1] }]);
     expect(await found("Probe", {})).toMatchObject({ reason: "budget", graphs: [{ id: "genes" }, { id: "probes" }] });
+    const perGene = (type: string) => ask(engine, "totals", { type, where: [], by: [{ by: "record", along: [{ predicate: `${type}_gene`, direction: "out" }] }] });
+    expect((await perGene("Panel")).data!.rows.map(({ key: [key], totals }) => ["item" in key ? key.item.label : "", totals.records])).toEqual([["Gene 1", 1], ["Gene 12000", 1], ["", 2]]);
+    expect((await perGene("Probe")).reason).toBe("budget");
     expect((await ask(engine, "schema", {})).data!.relationships.filter(({ literal }) => !literal).map(({ item, links }) => [item.id, links])).toEqual([["Panel_gene", 2], ["Probe_gene", UNCOUNTED]]);
   });
 
@@ -462,12 +462,7 @@ test("numbers from before a database went away don't hide that it is away", asyn
 
 describe("a live source", () => {
   test("gives a reason of its own for what it can't answer, and no wrong or empty answer", async () => {
-    const [own, other] = await Promise.all([make("sqlite", "unsupported", lab("sqlite")), make("sqlite", "genes", reference)]);
-    const { engine } = await engineOf([own.connection, other.connection], { change: ({ links }) => { links.push({ id: "Marker_gene", label: "Gene", from: "Marker", to: "Gene", columns: ["gene_symbol"] }); } });
-    // No statement can group by what is in another database. Finding the same records works.
-    const along: Hop[] = [{ predicate: "Marker_gene", direction: "out" }];
-    expect((await ask(engine, "totals", { type: "Marker", where: [], by: [{ by: "record", along }] })).reason).toBe("unsupported");
-    expect((await ask(engine, "pattern", { type: "Marker", where: [], within: { by: [{ by: "record", along }], key: [{ item: "Gene-CD4" }] } })).data!.matches.map(({ item }) => item.id)).toEqual(["Marker-2"]);
+    const { engine } = await engineOf([(await make("sqlite", "unsupported", lab("sqlite"))).connection]);
     expect((await ask(engine, "explain", { id: "unsupported/Antibody-1/Antibody_target/Marker-1" })).reason).toBe("not-found");
     expect(await ask(engine, "changes", {})).toMatchObject({ data: { before: [], changes: [] }, complete: true });
     for (const request of [null, {}, { v: 1, op: "sql", input: {} }, { v: 1, op: "search", input: { text: "x", sql: "SELECT 1" } }]) expect((await engine.answer(request, AbortSignal.timeout(1000))).reason).toBe("invalid");

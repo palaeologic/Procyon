@@ -1,4 +1,4 @@
-/** Live databases as a reader sees them: two that are linked, one that stops answering, and what can't be asked. */
+/** Live databases as a reader sees them: two that are linked, and one that stops answering. */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,7 +19,8 @@ test.beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), "procyon-live-test-"));
   write("lab.db", `CREATE TABLE marker (id INTEGER PRIMARY KEY, name TEXT NOT NULL, gene TEXT); INSERT INTO marker VALUES (1, 'CD3', 'CD3E'), (2, 'CD4', 'CD4'), (3, 'CD56', NULL);
     CREATE TABLE antibody (id INTEGER PRIMARY KEY, name TEXT NOT NULL, clone TEXT, marker_id INTEGER REFERENCES marker (id)); INSERT INTO antibody VALUES (1, 'Anti-CD4', 'EX-1', 2), (2, 'Anti-CD3', 'EX-2', 1)`);
-  write("reference.db", "CREATE TABLE gene (symbol TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL); INSERT INTO gene VALUES ('CD3E', 'CD3 epsilon'), ('CD4', 'CD4 molecule')");
+  write("reference.db", `CREATE TABLE gene (symbol TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, found_at INTEGER REFERENCES site (id)); INSERT INTO gene VALUES ('CD3E', 'CD3 epsilon', 1), ('CD4', 'CD4 molecule', 2);
+    CREATE TABLE site (id INTEGER PRIMARY KEY, name TEXT NOT NULL, latitude REAL, longitude REAL); INSERT INTO site VALUES (1, 'Basel', 47.5596, 7.5886), (2, 'Porto', 41.1579, -8.6291)`);
   const addresses = ["lab.db", "reference.db"].map(name => "sqlite:" + file(name));
   bun("sources/index.ts", ...addresses, "--write-mapping", file("mapping.json"));
   // The symbol of a gene becomes a link to it, in the other database.
@@ -64,10 +65,20 @@ test("two live databases are one graph, and everything in it says that it is liv
   await page.getByRole("main").getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByRole("region", { name: "Answer" })).toContainText("1 record");
   await expect(page.getByRole("region", { name: "Answer" }).getByRole("table")).toContainText("CD56");
-  // Text has no size, so a database would have to guess. A release can tell.
-  await page.getByLabel("In your own words").fill("Which Antibody records have clone above EX-1?");
+
+  // Numbers and places work across both databases too.
+  await page.getByLabel("In your own words").fill("How many markers per gene?");
   await page.getByRole("main").getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(page.getByText("That can't be asked of a live source. A released snapshot of the same data can answer it.")).toBeVisible();
+  const answer = page.getByRole("region", { name: "Answer" });
+  await expect(answer.getByRole("row")).toHaveCount(4);
+  await answer.getByRole("button", { name: "1 record, CD4 molecule" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "CD4", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await check(page, "numbers from live databases");
+  await page.getByLabel("In your own words").fill("Where are the genes?");
+  await page.getByRole("main").getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByRole("application", { name: "Map of 2 places" })).toBeVisible();
+  await check(page, "a map of live records");
 });
 
 test("a database that stops answering is named, and the other one goes on", async ({ page }) => {

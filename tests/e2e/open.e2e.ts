@@ -151,20 +151,25 @@ test("a live database is asked for every answer, so a new row is there at once",
   await find(page, "anti-cd4 ", /^Anti-CD4/);
   await expect(details(page).getByRole("heading", { name: "Anti-CD4" })).toBeVisible();
 
-  // It can't be asked for numbers or places yet. Nothing leads there, and someone who does ask is told.
+  // Numbers come from the database as well, and each opens the records behind it.
   await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Ask" }).click();
   const ask = page.getByLabel("In your own words"), answer = page.getByRole("region", { name: "Answer" });
-  await expect(page.getByRole("button", { name: /^Which Antibody records/ }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /^(How many|Where are)/ })).toHaveCount(0);
-  for (const question of ["How many antibodies per marker?", "Where are the markers?"]) {
-    await ask.fill(question);
-    await ask.press("Enter");
-    await expect(page.getByRole("alert")).toContainText("can't be asked of a live source");
-  }
-  await ask.fill("How many antibodies are there?");
+  await ask.fill("How many antibodies per marker?");
   await ask.press("Enter");
-  await expect(answer.getByRole("heading")).toHaveText("2 records");
-  await expect(answer.getByRole("button", { name: "Count and compare" })).toHaveCount(0);
+  await expect(answer.getByRole("button", { name: "1 record, CD4" })).toBeVisible();
+  write("INSERT INTO antibody VALUES (3, 'Another one', 2)");
+  await ask.press("Enter");
+  await expect(answer.getByRole("button", { name: "1 record, CD4" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Ask" }).click();
+  await ask.fill("How many antibodies per marker?");
+  await ask.press("Enter");
+  await answer.getByRole("button", { name: "2 records, CD4" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Another one" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await ask.fill("Where are the markers?");
+  await ask.press("Enter");
+  await expect(answer).toContainText("There is no map, because these records have no coordinates and link to none that have.");
   // Nothing was copied, so there is nothing to delete.
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
   expect(await opened.stop()).toBe(0);
