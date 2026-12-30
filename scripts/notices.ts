@@ -272,6 +272,8 @@ function parts(root: string, components: Component[], problems: string[]): Compo
   });
 }
 
+const digests = (component: Component) => component.texts.map(digest).join(" or ") || "(no text)";
+
 export function inventory(root: string): { components: Component[]; policy: Policy; problems: string[] } {
   const problems: string[] = [];
   const policy = Bun.TOML.parse(readFileSync(join(root, "notices/approvals.toml"), "utf8")) as unknown as Policy;
@@ -291,7 +293,7 @@ export function inventory(root: string): { components: Component[]; policy: Poli
     const stated = policy.stated?.find(entry => entry.package === component.id);
     if (stated) {
       if (component.texts.some(value => digest(value) === stated.sha256)) component.licence = stated.licence;
-      else problems.push(`${component.id}: its licence text changed since someone read it. Read it again and update approvals.toml`);
+      else problems.push(`${component.id}: its licence text changed since someone read it. Read it again and update approvals.toml with ${digests(component)}`);
     }
   }
   for (const entry of [...policy.stated ?? [], ...policy.supplied ?? []])
@@ -303,7 +305,7 @@ export function inventory(root: string): { components: Component[]; policy: Poli
     if (!component.texts.length) problems.push(`${component.id}: no licence text found`);
     const verdict = assess(component, policy);
     if (verdict.kind === "copyleft") problems.push(`${component.id}: ${verdict.licences.join(", ")} is copyleft and has no recorded approval`);
-    if (verdict.kind === "unknown") problems.push(`${component.id}: licence ${verdict.licences.join(", ")} is not on the allow list`);
+    if (verdict.kind === "unknown") problems.push(`${component.id}: licence ${verdict.licences.join(", ")} is not on the allow list. Its text has the SHA-256 ${digests(component)}`);
   }
   return { components, policy, problems };
 }
