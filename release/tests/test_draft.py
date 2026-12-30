@@ -124,6 +124,14 @@ class InstanceTests(DraftCase):
                           "mRNALevel": "mRNA level"})
         self.assertEqual(records.types, {"a": "HelperTCell", "b": None})
 
+    def test_names_from_identifiers_keep_the_names_of_molecules_whole(self) -> None:
+        names = {"hasCountryOfOrigin": "Has country of origin", "IgG1Isotype": "IgG1 isotype",
+                 "CD4PositiveTCell": "CD4 positive T cell", "hasMyD88Level": "Has MyD88 level",
+                 "IFNgammaResponse": "IFNgamma response", "bindsIgG": "Binds IgG",
+                 "TNFalpha": "TNFalpha", "IL2Ralpha": "IL2Ralpha"}
+        definitions, _, _ = self.open(" ".join(f":a a :{name} ." for name in names))
+        self.assertEqual({key: definitions.labels[key] for key in names}, names)
+
     def test_a_source_without_any_names_is_reported_once(self) -> None:
         _, records, report = self.open(":oak_1 a :Tree ; :near :oak_2 . :oak_2 a :Tree .")
         self.assertEqual(sorted(records.labels.values()), ["oak 1", "oak 2"])

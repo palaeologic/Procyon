@@ -755,9 +755,14 @@ def _vocabulary(iri: str) -> tuple[str, str]:
     return namespace, re.sub(r"\.\w+$", "", _last_part(namespace)) or "Class"
 
 
+# Where a word starts in hasTargetCell, mRNALevel and CD4Positive, but not in IgG or TNFalpha.
+NEW_WORD = re.compile(r"(?<=[a-z]{2})(?=[A-Z])|(?<=[A-Z][a-z])(?=[A-Z][a-z]{2})|(?<=[A-Z0-9])"
+                      r"(?=[A-Z][a-z]{3})(?!.(?:alpha|beta|gamma|delta|kappa|lambda))")
+
+
 def _sentence(name: str) -> str:
-    """hasTargetCell becomes "Has target cell", and names such as mRNA stay as they are."""
-    words = re.sub(r"(?<=[a-z]{2})(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]{3})", " ", name).split()
+    """hasTargetCell becomes "Has target cell"."""
+    words = NEW_WORD.sub(" ", name).split()
     lower = [word.lower() if re.fullmatch(r"[A-Z][a-z]+", word) else word for word in words[1:]]
     first = words[0][0].upper() + words[0][1:] if words and words[0][1:].islower() else (
         words[0] if words else "")
