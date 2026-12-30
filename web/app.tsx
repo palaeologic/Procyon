@@ -9,7 +9,7 @@ import { AboutData } from "./dialogs";
 import { Explore, type Panel } from "./explore";
 import { ExplorerContext, useExplorerState } from "./explorer";
 import { Button, Icon, Logo, type IconName } from "./parts";
-import { fetchView, Saved, viewInAddress } from "./saved";
+import { fetchView, Saved, takeView } from "./saved";
 import type { SearchState } from "./search";
 import { day } from "./words";
 
@@ -50,10 +50,8 @@ function Shell({ signOut }: { signOut: () => void }) {
   useEffect(() => {
     if (!snapshot) return;
     const follow = () => {
-      const id = viewInAddress();
-      if (!id) return;
-      history.replaceState(null, "", "/");
-      fetchView(id).then(openSaved, () => setMissing(true));
+      const id = takeView();
+      if (id) fetchView(id).then(openSaved, () => setMissing(true));
     };
     follow();
     window.addEventListener("hashchange", follow);
@@ -74,6 +72,7 @@ function Shell({ signOut }: { signOut: () => void }) {
         <span className="person">{session.name}</span>
         <Button icon="leave" label="Sign out" hideLabel kind="quiet" onClick={signOut}/>
       </header>
+      <Ending/>
       {outdated && work && <div className="banner" role="status"><span>Your data has been updated since you opened it.</span><Button label="Update" onClick={update}/></div>}
       {missing && <div className="banner" role="alert"><span>That view isn't available. It may have been deleted, or it starts from something you can't see.</span><Button label="Close" onClick={() => setMissing(false)}/></div>}
       {section === "explore" && <nav className="panels" aria-label="Panels">{PANELS.map(([key, label, icon]) =>
@@ -86,6 +85,25 @@ function Shell({ signOut }: { signOut: () => void }) {
     </div>
     {about && <AboutData close={() => setAbout(false)}/>}
   </ExplorerContext>;
+}
+
+const WARN = 5 * 60_000;
+
+/** Says in time that the session ends. Signing in again in another tab renews it here too, with everything still on screen. */
+function Ending() {
+  const { session: { until, mode } } = useData();
+  const [soon, setSoon] = useState(false);
+  useEffect(() => {
+    setSoon(false);
+    const timer = setTimeout(() => setSoon(true), Math.max(until - Date.now() - WARN, 0));
+    return () => clearTimeout(timer);
+  }, [until]);
+  if (!soon) return null;
+  const time = new Date(until).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return <div className="banner" role="alert">
+    <span>You will be signed out at {time}, and what is on screen goes with it. {mode === "demo" && "To go on, open the next sign-in link from the terminal."}</span>
+    {mode === "oidc" && <a className="button" href="/sign-in" target="_blank" rel="noreferrer">Stay signed in</a>}
+  </div>;
 }
 
 /** Always visible: how fresh the data on screen is. */

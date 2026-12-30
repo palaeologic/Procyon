@@ -81,7 +81,7 @@ test("the whole journey works without a mouse", async ({ page, as }) => {
       await page.keyboard.press("Tab");
       const label = await page.evaluate(() => {
         const element = document.activeElement as HTMLElement;
-        return element.getAttribute("aria-label") ?? element.innerText;
+        return element === document.body ? "" : element.getAttribute("aria-label") ?? element.innerText;
       });
       if (name.test(label)) return;
     }
@@ -89,6 +89,7 @@ test("the whole journey works without a mouse", async ({ page, as }) => {
   };
   await reach(/^Target 014/);
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("main").getByRole("button", { name: /Recorded association/ })).toBeVisible();
   await reach(/Recorded association/);
   await page.keyboard.press("Enter");
   await expect(page.locator(".detail-line")).toContainText("26 records, 25 links");

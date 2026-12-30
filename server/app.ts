@@ -118,7 +118,7 @@ export function application(options: Options) {
     if (path === "/session") {
       pool.prepare(plan);
       return json({
-        name: signIn.mode === "demo" ? who.subject : "Signed in", title, notice: options.notice, start: options.start,
+        mode: signIn.mode, name: signIn.mode === "demo" ? who.subject : "Signed in", title, notice: options.notice, start: options.start,
         capabilities: decision.capabilities.filter(one => views || one !== "save" && one !== "share"),
         revision: digest([keyOf(who), decision.revision, ...plan.graphs.map(graph => graph.id)].join("\n")).slice(0, 32), until: who.until,
       } satisfies Session);

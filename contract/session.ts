@@ -6,6 +6,7 @@ export const CAPABILITIES = ["read", "save", "share", "export", "history", "prop
 export type Capability = (typeof CAPABILITIES)[number];
 
 export interface Session {
+  mode: "demo" | "oidc";
   name: string;
   title: string;
   /** Interpretation note the deployment wants beside every link. */
@@ -15,9 +16,10 @@ export interface Session {
   start?: string;
   /** Changes whenever this person's access changes. */
   revision: string;
+  /** When this session ends, however active the reader is. */
   until: number;
 }
-export interface SignedOut { mode: "demo" | "oidc"; title: string }
+export interface SignedOut { mode: Session["mode"]; title: string }
 
 /**
  * A saved view is a list of instructions. It holds no results, labels, counts or access,

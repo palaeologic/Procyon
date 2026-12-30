@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { Session, SignedOut } from "../contract/session";
 import { ACCESS_CHANGED, Failed, post } from "./api";
 import { Button, Logo } from "./parts";
+import { keepViewForSignIn } from "./saved";
 
 const CHECK_EVERY = 60_000;
 /** Longest that data stays on screen while access can't be confirmed. Well inside five minutes. */
@@ -97,7 +98,7 @@ function SignIn({ how, problem, retry }: { how: SignedOut; problem?: string; ret
     return <Welcome>
       <h1>{how.title}</h1><p>Sign in to search and explore the data you have access to.</p>
       {failed && <p role="alert" className="problem">{failed}</p>}
-      <a className="button main" href="/sign-in">Sign in</a>
+      <a className="button main" href="/sign-in" onClick={keepViewForSignIn}>Sign in</a>
     </Welcome>;
   }
   return <Welcome>

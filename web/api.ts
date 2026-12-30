@@ -42,6 +42,8 @@ const RETRY = 1200;
 export async function ask<K extends Op>(op: K, input: Inputs[K], snapshot?: string, signal?: AbortSignal): Promise<Reply<K>> {
   for (let attempt = 0; ; attempt++) {
     const reply = await post<Reply<K>>("/rpc", { v: 1, op, input, snapshot }, signal);
+    // Either the data has changed or this reader's access has. Asking who they are tells which.
+    if (reply.reason === "expired") window.dispatchEvent(new Event(ACCESS_CHANGED));
     if (reply.reason !== "starting" && reply.reason !== "busy" || attempt >= 20) return reply;
     await new Promise(resolve => setTimeout(resolve, RETRY));
     signal?.throwIfAborted();

@@ -7,7 +7,20 @@ import { moment, plural } from "./words";
 
 /** The identifier is the part after #, which browsers never send to a server or to another site. */
 export const linkTo = (id: string) => `${location.origin}/#view=${id}`;
-export const viewInAddress = () => /^#view=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
+const viewInAddress = () => /^#view=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
+const WAITING = "procyon-view";
+/** Signing in leads through another site and back, which loses that part. This tab keeps it meanwhile. */
+export function keepViewForSignIn() {
+  const id = viewInAddress();
+  if (id) sessionStorage.setItem(WAITING, id);
+}
+/** The shared view this reader came for, once. */
+export function takeView(): string | undefined {
+  const id = viewInAddress() ?? sessionStorage.getItem(WAITING) ?? undefined;
+  sessionStorage.removeItem(WAITING);
+  if (viewInAddress()) history.replaceState(null, "", "/");
+  return id;
+}
 export const fetchView = (id: string) => post<View>("/views/open", { id });
 
 export function Saved({ open }: { open: (view: View) => void }) {
