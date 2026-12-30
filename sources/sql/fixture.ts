@@ -179,3 +179,27 @@ export function awkward(kind: Kind): string {
     rows("loose", [["nobody can point at this row", 1]]),
   ].join("");
 }
+
+/** Classes within classes, three deep and side by side, with links to and from each of them. */
+export function nested(kind: Kind): string {
+  const numbers = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
+  return typed(kind, `
+    CREATE TABLE shelf (id ID, name varchar(40) NOT NULL);
+    CREATE TABLE vessel (id ID, name varchar(40) NOT NULL, colour varchar(20) NULL, shelf_id bigint NULL, FOREIGN KEY (shelf_id) REFERENCES shelf (id));
+    CREATE TABLE dish (vessel_ptr_id bigint NOT NULL PRIMARY KEY, wells integer NOT NULL, FOREIGN KEY (vessel_ptr_id) REFERENCES vessel (id));
+    CREATE TABLE flask (vessel_ptr_id bigint NOT NULL PRIMARY KEY, volume integer NOT NULL, lid_shelf_id bigint NULL, FOREIGN KEY (vessel_ptr_id) REFERENCES vessel (id), FOREIGN KEY (lid_shelf_id) REFERENCES shelf (id));
+    CREATE TABLE spinner (flask_ptr_id bigint NOT NULL PRIMARY KEY, speed integer NULL, FOREIGN KEY (flask_ptr_id) REFERENCES flask (vessel_ptr_id));
+    CREATE TABLE step (id ID, title varchar(40) NOT NULL, vessel_id bigint NULL, flask_id bigint NULL, spinner_id bigint NULL,
+      FOREIGN KEY (vessel_id) REFERENCES vessel (id), FOREIGN KEY (flask_id) REFERENCES flask (vessel_ptr_id), FOREIGN KEY (spinner_id) REFERENCES spinner (flask_ptr_id));
+    CREATE TABLE step_spares (step_id bigint NOT NULL, flask_id bigint NOT NULL, FOREIGN KEY (step_id) REFERENCES step (id), FOREIGN KEY (flask_id) REFERENCES flask (vessel_ptr_id));
+  `) + [
+    rows("shelf", [[1, "Top"], [2, "Middle"], [3, "Bottom"]]),
+    rows("vessel", numbers(20).map(i => [i, `Vessel ${i}`, i % 3 ? "clear" : null, i % 4 ? i % 3 + 1 : null])),
+    rows("dish", [[1, 6], [2, 96], [3, 24]]),
+    rows("flask", numbers(10).map(i => [i + 5, i * 25, i % 2 ? i % 3 + 1 : null])),
+    rows("spinner", [[6, 60], [7, null], [8, 90]]),
+    // Some steps lead to one kind of vessel only, and some to several.
+    rows("step", numbers(12).map(i => [i, `Step ${i}`, i % 5 ? i % 4 + 1 : i + 4, i % 3 ? i % 8 + 6 : null, i % 2 ? i % 3 + 6 : null])),
+    rows("step_spares", numbers(18).map(i => [i % 6 + 1, i % 7 + 6])),
+  ].join("");
+}

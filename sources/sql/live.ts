@@ -356,10 +356,16 @@ export class LiveEngine {
     const groups = await Promise.all(sides.map(async ({ link, direction }): Promise<Group[]> => {
       try {
         const [selection] = await this.along(ask, near, link, direction, request.input);
-        const count = selection && await ask.count(selection.family.root.source, sql`SELECT count(*) FROM ${selection.family.from} WHERE ${selection.where}`);
-        if (!selection || count === 0) return [];
-        const { members: [only, ...others] } = selection.family;
-        return [{ predicate: this.terms.item(link.id), direction, count: count ?? UNCOUNTED, kinds: ["Original"], ...(others.length ? {} : { type: this.terms.item(only.id) }) }];
+        if (!selection) return [];
+        const { family: { root, from, type, members }, where } = selection;
+        // By class, so that the one they all share can be named.
+        const counts = await ask.briefly(ask => ask.rows(root.source, sql`SELECT ${type}, count(*) FROM ${from} WHERE ${where} GROUP BY 1`));
+        if (counts?.length === 0) return [];
+        const [shared, ...others] = counts?.map(([member]) => members[Number(member)]) ?? [];
+        return [{
+          predicate: this.terms.item(link.id), direction, count: counts?.reduce((sum, [, count]) => sum + Number(count), 0) ?? UNCOUNTED, kinds: ["Original"],
+          ...(shared && !others.length ? { type: this.terms.item(shared.id) } : {}),
+        }];
       } catch (error) {
         // The other end may be in a database that doesn't answer. The rest of the links still counts.
         if (error instanceof Unusable && ends(link, direction).far.source !== near.family.root.source) return [];

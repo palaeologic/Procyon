@@ -15,7 +15,7 @@ import { Stopped } from "../../engine/run.ts";
 import { ReleaseDirectory, Unusable } from "../../server/releases.ts";
 import { gather } from "../index.ts";
 import type { Database } from "./connect.ts";
-import { awkward, clean, KINDS, lab, make, type Made } from "./fixture.ts";
+import { awkward, clean, KINDS, lab, make, nested, type Made } from "./fixture.ts";
 import { guess } from "./guess.ts";
 import { LiveEngine } from "./live.ts";
 import { bind, type Mapping } from "./mapping.ts";
@@ -83,6 +83,7 @@ describe.each(KINDS)("a live %s database", kind => {
   describe.each([
     ["a lab", () => Promise.all([make(kind, "live_lab", lab(kind))])],
     ["an awkward one", () => Promise.all([make(kind, "live_awkward", awkward(kind))])],
+    ["one with classes within classes", () => Promise.all([make(kind, "live_nested", nested(kind))])],
     ["a lab, linked to a file", () => Promise.all([make(kind, "live_own", lab(kind) + signature), make("sqlite", "reference", reference)])],
   ] as const)("that is %s", (_, create) => {
     let live: LiveEngine, copy: Engine, made: Made[], everything: Item[];
