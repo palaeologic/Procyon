@@ -14,7 +14,7 @@
     "demo:data": "bun scripts/demo-data.ts",
     "start": "bun dist/server/host.js",
     "check": "tsc --noEmit",
-    "lint": "bun lint contract engine server web scripts tests bench",
+    "lint": "bun lint contract engine server sources web scripts tests bench",
     "test": "bun test",
     "test:e2e": "playwright test",
     "notices": "bun scripts/notices.ts"
