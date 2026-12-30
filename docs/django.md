@@ -127,6 +127,16 @@ With PostgreSQL on an Apple silicon laptop, 200,000 samples of the example lab t
 
 On PostgreSQL and SQLite the file shows your data at one moment, even if others change it meanwhile. We haven't tried other databases. If your settings contain `DISABLE_SERVER_SIDE_CURSORS`, Django loads each table at once, and memory grows with it.
 
+## Keep it up to date
+
+Start Procyon with `--every`, and it looks at the file again that often:
+
+```sh
+bun run open lab.nt lab.rules --every 10s
+```
+
+Whenever you have exported again, the page says so and offers to show what is new, and each record can tell you what changed. If a file can't be read, the terminal says why and everything stays as it was.
+
 ## Share it with others
 
 `bun run open` is for you alone, on your own computer. To publish the data for others, turn the file into a release:

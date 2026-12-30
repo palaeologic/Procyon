@@ -1,5 +1,5 @@
 /** Opens someone's own files or databases on their own computer, for them alone, and keeps nothing afterwards. */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AccessProvider } from "./access.ts";
@@ -9,12 +9,12 @@ import { readAssets, webDirectory } from "./http.ts";
 import { openLive } from "./live.ts";
 import { whereabouts, type Report } from "./log.ts";
 import { Pool, Refused } from "./pool.ts";
-import { release } from "./release.ts";
+import { problemOf, release } from "./release.ts";
 import { readPolicy, ReleaseDirectory, Unusable } from "./releases.ts";
 import { Sessions } from "./sessions.ts";
 import { codeSignIn } from "./signin.ts";
 import { SparqlPool } from "./sparql.ts";
-import { gather, isSafe } from "../sources/index.ts";
+import { gather, isSafe, sort } from "../sources/index.ts";
 import type { Policy } from "../contract/release.ts";
 import sequences from "../release/sequences.json";
 
@@ -22,19 +22,34 @@ const HOURS = 12;
 /** One for each of several ontologies that are open at the same time. */
 const PORTS = Array.from({ length: 10 }, (_, i) => 8062 + i);
 const PERSON = "On this computer";
-const report: Report = (event, detail) => console.error(detail ?? event);
+const report: Report = (event, detail) => { if (event !== "release-changed") console.error(detail ?? event); };
 
 type Data = Pick<Options, "releases" | "pool" | "sparql" | "title" | "start">;
 
-/** Reads everything into a checked release of its own. "Why?" works, and nothing changes until the next start. */
-async function snapshot(args: string[]): Promise<Data> {
+/** Reads everything into a checked release of its own, so that "Why?" works. With `every`, does so again and again. */
+async function snapshot(args: string[], every?: number): Promise<{ data: Data; follow?: () => Promise<never> }> {
   const folder = mkdtempSync(join(tmpdir(), "procyon-open-"));
   process.on("exit", () => rmSync(folder, { recursive: true, force: true }));
   const imported = join(folder, "sources.nt"), sources = join(folder, "sources"), directory = join(folder, "releases");
-  const files = await gather(args, imported);
-  // The rows of a table are what someone wants to see, however few there are.
-  if (files.includes(imported) && !args.includes("--show")) files.push("--show", "instances");
-  if (!await release("draft", ...files, "--into", sources, "--to", directory)) throw new Unusable("Nothing was opened.");
+  const read = async (again = false) => {
+    rmSync(sources, { recursive: true, force: true });
+    try {
+      const files = await gather(args, imported, again ? () => {} : undefined);
+      // The rows of a table are what someone wants to see, however few there are.
+      if (files.includes(imported) && !args.includes("--show")) files.push("--show", "instances");
+      const command = ["draft", ...files, "--into", sources, "--to", directory];
+      const problem = again ? await problemOf(...command) : await release(...command) ? undefined : "Nothing was opened.";
+      if (problem) throw new Unusable(problem);
+    } finally {
+      rmSync(imported, { force: true });
+    }
+  };
+  const { databases, apis } = sort(args);
+  /** Changes when someone saves one of the files. Databases and APIs don't say when they change. */
+  const mark = () => databases.length + apis.length ? undefined
+    : args.filter(existsSync).map(file => { const { mtimeMs, size } = statSync(file); return `${mtimeMs} ${size}`; }).join();
+  const first = mark();
+  await read();
   const { title, start } = JSON.parse(readFileSync(join(sources, "open.json"), "utf8")) as { title: string; start: string };
   const releases = new ReleaseDirectory(directory, report);
   const policy = await readPolicy(join(sources, "policy.json"));
@@ -42,14 +57,41 @@ async function snapshot(args: string[]): Promise<Data> {
   const sparql = new SparqlPool({ file: digest => releases.rdf(digest), policy, report });
   const { graphs } = await releases.live();
   await ready(() => pool.run({ graphs, late: [] }, { kind: "ask", request: { v: 1, op: "catalog", input: { limit: 1 } } }));
-  return { releases, pool, sparql, title, start };
+  const version = async () => (await releases.live()).graphs.map(graph => graph.sha256).join();
+  const again = async () => {
+    const before = await version();
+    await read(true);
+    return await version() !== before;
+  };
+  return { data: { releases, pool, sparql, title, start }, ...(every ? { follow: () => follow(every, first, mark, again) } : {}) };
+}
+
+/** Calls `read`, which says whether there is something new, unless the `mark` is still the same. A problem is reported once, and changes nothing. */
+async function follow(every: number, known: string | undefined, mark: () => string | undefined, read: () => Promise<boolean>): Promise<never> {
+  const say = (text: string) => { console.log(`${new Date().toLocaleTimeString("en-GB")}  ${text}`); };
+  let problem = "";
+  for (;;) {
+    await Bun.sleep(every);
+    try {
+      const now = mark();
+      if (now !== undefined && now === known) continue;
+      known = now;
+      if (await read()) say("There is something new. The page offers to show it.");
+      else if (problem) say("Everything can be read again, and nothing is new.");
+      problem = "";
+    } catch (error) {
+      const found = (isSafe(error) ? error.message : whereabouts(error)).replace(/\.?$/, ".");
+      if (found !== problem) say(`${found} What was read before stays.`);
+      problem = found;
+    }
+  }
 }
 
 /** Asks the databases for every answer, and copies nothing. */
-async function live(args: string[]): Promise<Data> {
+async function live(args: string[]): Promise<{ data: Data; follow?: undefined }> {
   const [rest, policy] = option(args, "--policy");
   const databases = await openLive(rest, { policy: policy ? await readPolicy(policy) : sequences as Policy, report });
-  return { releases: databases, pool: databases, title: databases.title };
+  return { data: { releases: databases, pool: databases, title: databases.title } };
 }
 
 function option(args: string[], name: string): [rest: string[], value?: string] {
@@ -57,13 +99,25 @@ function option(args: string[], name: string): [rest: string[], value?: string] 
   return place < 0 ? [args] : [args.toSpliced(place, 2), args[place + 1]];
 }
 
-async function start(args: string[]) {
+/** A time such as 30s, 5m or 2h, in milliseconds. */
+function duration(text = ""): number {
+  const [, number, unit] = /^(\d{1,3})([smh])$/.exec(text) ?? [], units: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000 };
+  if (!Number(number)) throw new Unusable("--every needs a time, such as 30s, 5m or 2h");
+  // No timer waits longer than that.
+  return Math.min(Number(number) * units[unit], 2 ** 31 - 1);
+}
+
+async function start(given: string[]) {
   onlyHere(process.env);
+  const [args, time] = option(given, "--every"), every = given.includes("--every") ? duration(time) : undefined;
   if (!args.some(arg => !arg.startsWith("-"))) throw new Unusable("Name at least one file or database, for example: bun run open examples/immunology.ttl");
+  if (every && args.includes("--live")) throw new Unusable("--live already asks for every answer, so leave out --every");
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(0));
-  const data = args.includes("--live") ? await live(args.filter(arg => arg !== "--live")) : await snapshot(args);
-  const { graphs } = await data.releases.live();
-  const access: AccessProvider = { decide: () => Promise.resolve({ graphs: graphs.map(graph => graph.id), capabilities: ["read", "export", "query"], revision: "own" }) };
+  const { data, follow } = args.includes("--live") ? await live(args.filter(arg => arg !== "--live")) : await snapshot(args, every);
+  // Only what is read again has earlier versions.
+  const access: AccessProvider = { decide: async () => ({
+    graphs: (await data.releases.live()).graphs.map(graph => graph.id), capabilities: ["read", "export", "query", ...every ? ["history" as const] : []], revision: "own",
+  }) };
   const codes: string[] = [];
   let address: string | undefined;
   const signIn = codeSignIn("local", "urn:procyon:local", [PERSON], (_, code) => {
@@ -86,6 +140,7 @@ async function start(args: string[]) {
   }
   if (!address) throw new Unusable(`Every port from ${PORTS[0]} to ${PORTS.at(-1)} is in use. Stop another Procyon first`);
   console.log(`\nOpen this link. It works once, and only on this computer.\n\n  ${address}/#code=${codes[0]}\n\nPress Ctrl+C to stop. Nothing is kept after that.\n`);
+  void follow?.();
 }
 
 /** A large index takes longer to load than anyone should wait for one answer. */

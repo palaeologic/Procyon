@@ -187,6 +187,36 @@ test("tables from a spreadsheet and a database open the same way, linked to each
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
 });
 
+test("what is read again shows up by itself, and a mistake in a file changes nothing", async ({ page }) => {
+  const save = (...rows: string[]) => { writeFileSync(join(folder, "cells.csv"), ["name,origin", ...rows, ""].join("\n")); };
+  save("Th1 cell,Blood", "Mast cell,Skin");
+  const opened = new Opened(join(folder, "cells.csv"), "--every", "1s");
+  await page.goto(await opened.first());
+  await find(page, "mast", /^Mast cell/);
+  const news = page.getByText("Your data has been updated since you opened it.");
+
+  save("Th1 cell,Blood", "Mast cell,Gut", "Plasma cell,Bone marrow");
+  await expect.poll(() => opened.output, { timeout: 20_000 }).toContain("There is something new.");
+  // The page looks once a minute, and notices sooner when someone does anything.
+  await find(page, "th1", /^Th1 cell/);
+  await expect(news).toBeVisible();
+  await page.getByRole("button", { name: "Update" }).click();
+  await expect(news).toHaveCount(0);
+  await find(page, "mast", /^Mast cell/);
+  await expect(details(page)).toContainText("Gut");
+  await details(page).getByText("What changed since the last version").click();
+  await expect(details(page).locator(".changes")).toContainText("Skin");
+  await find(page, "plasma", /^Plasma cell/);
+
+  // A file that can't be read is reported once, and readers never notice.
+  save("Th1 cell,Blood", "\"Mast cell");
+  await expect.poll(() => opened.output, { timeout: 20_000 }).toContain("cells.csv: a quotation mark is never closed. What was read before stays.");
+  await expect(details(page)).toContainText("Bone marrow");
+  await expect(news).toHaveCount(0);
+  save("Th1 cell,Blood", "Mast cell,Gut", "Plasma cell,Bone marrow");
+  await expect.poll(() => opened.output, { timeout: 20_000 }).toContain("Everything can be read again, and nothing is new.");
+});
+
 test("two ontologies can be open at once, and neither signs the other out", async ({ page }) => {
   const file = join(folder, "classes.ttl");
   writeFileSync(file, `@prefix : <https://example.org/x#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
@@ -213,6 +243,8 @@ test("what can't be opened says why, without a server and without files", () => 
     [[], {}, "Name at least one file or database"], [["package.json"], {}, "package.json: holds no statements"], [["missing.owl"], {}, "missing.owl: cannot be read"],
     [["examples/immunology.ttl"], { PROCYON_ORIGIN: "https://explorer.example.org" }, "beside settings for a real deployment"],
     [["examples/immunology.ttl"], { NODE_ENV: "production" }, "in production"],
+    [["examples/immunology.ttl", "--every"], {}, "--every needs a time, such as 30s, 5m or 2h"], [["--every", "0m", "examples/immunology.ttl"], {}, "--every needs a time"],
+    [["--live", "sqlite:lab.db", "--every", "5m"], {}, "--live already asks for every answer"],
   ] as const) {
     const { status, stderr, stdout } = run([...args], more);
     expect(status).toBe(1);

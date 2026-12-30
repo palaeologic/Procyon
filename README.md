@@ -35,7 +35,7 @@ One command opens it on your own computer. The terminal shows a link that works 
 | A database | `bun run open postgres://reader@localhost/lab` | [Databases](docs/databases.md) |
 | A database that changes all the time | `bun run open --live postgres://reader@localhost/lab` | [Live databases](docs/databases.md) |
 
-Several of these can go into one command. Procyon only ever reads, and databases make sure of that themselves. Fields whose names sound private, such as `password_hash`, [stay out](docs/private-fields.md).
+Several of these can go into one command. With `--every 5m` at the end, Procyon reads them again every five minutes, and the page tells you when there is something new. It only ever reads, and databases make sure of that themselves. Fields whose names sound private, such as `password_hash`, [stay out](docs/private-fields.md).
 
 Nothing of your own at hand? Try a small ontology about the immune system with `bun run open examples/immunology.ttl`, or the [example lab](examples/django-lab) with Django, PostgreSQL and Graphene.
 

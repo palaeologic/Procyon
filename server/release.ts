@@ -8,3 +8,10 @@ export async function release(...args: string[]): Promise<boolean> {
   const { exited } = Bun.spawn([python, "-m", "release", ...args], { stdio: ["ignore", "inherit", "inherit"] });
   return await exited === 0;
 }
+
+/** Prints nothing, and returns what went wrong. */
+export async function problemOf(...args: string[]): Promise<string | undefined> {
+  const { exited, stderr } = Bun.spawn([python, "-m", "release", ...args], { stdio: ["ignore", "ignore", "pipe"] });
+  const [code, said] = await Promise.all([exited, new Response(stderr).text()]);
+  return code === 0 ? undefined : said.trim().replace(/^Refused\. /, "") || "The release step stopped";
+}
