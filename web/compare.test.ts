@@ -17,7 +17,7 @@ const schema: Schema = {
     term("Volume", ["Sample"], [], "numbers"), term("Taken on", ["Sample"], [], "dates"), term("Status", ["Sample"], [], "text"), term("Isotype", ["Antibody"], [], "text"),
     term("Dilution", ["Staining"], [], "numbers"), term("Name", ["Country"], [], "text", "Country_name"), term("Name", ["Antibody"], [], "text", "Antibody_name"), term("Seen by", [], ["Site"]),
   ],
-  rules: [], places: 0,
+  places: 0,
 };
 const read = (text: string) => {
   const reading = readCount(text, schema);

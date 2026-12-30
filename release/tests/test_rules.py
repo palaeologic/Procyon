@@ -53,9 +53,25 @@ class OwnRuleTests(unittest.TestCase):
         self.assertIn(f"FILTER(?x1 IN (<{T}a>, <{T}b>))", text)
         self.assertEqual(Reader("text", text).one_rule(), rule.rule._replace(key=""))
 
+    def test_two_variables_that_have_to_be_equal_are_one(self) -> None:
+        for when, then in (
+                ("?x lab:size ?a . ?y lab:size ?b . FILTER(?b = ?a)", "?x lab:influences ?y"),
+                ("?x lab:size ?a . ?z lab:size ?a . FILTER(?y = ?z) . ?y lab:size ?c . "
+                 "FILTER(?a = ?c && ?a = ?a)", "?x lab:influences ?z")):
+            rule, = rules(simple(when, then))
+            self.assertEqual(text_of(rule.rule), (
+                f"IF {{ ?x1 <{T}size> ?x2 . ?x3 <{T}size> ?x2 }} "
+                f"THEN {{ ?x1 <{T}influences> ?x3 }}"))
+        rule, = rules(simple("?x lab:size ?a . FILTER(?a = 5)"))
+        self.assertIn("FILTER(?x2 = ", text_of(rule.rule))
+
     def test_the_type_can_be_written_out(self) -> None:
         one, = rules(simple(f"?x <{RDF}type> lab:Cell", f"?x <{RDF}type> lab:Strong"))
         self.assertEqual(one.rule, rules(simple("?x a lab:Cell"))[0].rule)
+
+    def test_tabs_and_spaces_in_a_name_dont_matter(self) -> None:
+        rule, = rules(simple('?x lab:size "a\tb"').replace("Name", "The\t name "))
+        self.assertEqual((rule.label, rule.rule.when[0][2][0]), ("The name", "a\tb"))
 
     def test_nothing_is_a_class_that_only_rules_can_name(self) -> None:
         rule, = rules(simple("?x lab:activates ?x", f"?x a <{OWL}Nothing>"))

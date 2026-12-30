@@ -473,6 +473,8 @@ class Axioms:
         label, sentence = (next((shorten(" ".join(text.value.split()), 200) for name in names
                                  for text in said.get(name, ()) if text.value.strip()), "")
                            for names in (sorted(LABELS), sorted(DESCRIPTIONS)))
+        if sentence and sentence[-1] not in ".!?…":
+            sentence += "."
         head = self._only(said, SWRL + "head")
         for atom in self._list(head):
             self._attempt(lambda one: self._imply(
@@ -550,7 +552,7 @@ class Axioms:
             for way in ways:
                 part = way + more
                 name = label or f"{prefix} {self._name(self._subject(about, then))}"
-                found |= self._add(self._needed(then, needs), name, part, then, sentence)
+                found |= self._add(needs, name, part, then, sentence)
         return found
 
     def _never(self, about: Any, ways: Iterable[_Part], record: Term = 0) -> bool:
@@ -577,7 +579,8 @@ class Axioms:
             raise _Unused(SWITCHED_OFF)
 
     def _add(self, needs: str, label: str, part: _Part, then: Pattern, sentence: str = "") -> bool:
-        self._require(needs)
+        switch = self._needed(then, needs)
+        self._require(switch)
         when = tuple(dict.fromkeys(part.when))
         tests = tuple(dict.fromkeys(test for test in part.tests if not _is_settled(test)))
         if any(_is_settled(test) is False for test in part.tests):
@@ -599,9 +602,11 @@ class Axioms:
             return True
         if len(when) == 1 and not tests and self._is_plain(when[0], then):
             return True
-        written = write(label, sentence, when, then, tests, f"the rule {_switch(needs)}")
-        if not sentence:
-            written = written._replace(sentence=self._wording.sentence(written.rule))
+        written = write(label, sentence, when, then, tests, f"the rule {_switch(switch)}")
+        if needs == "swrl" or not sentence:
+            # What someone wrote about a SWRL rule may not say what it does.
+            said = self._wording.sentence(written.rule)
+            written = written._replace(sentence=f"{sentence} {said}".strip())
         known = self.rules.get(written.rule.key)
         # Two axioms can say the same. The words must not depend on which one comes first.
         self.rules[written.rule.key] = min(filter(None, (known, written)), key=lambda one: one[:2])

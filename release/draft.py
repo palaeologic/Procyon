@@ -114,6 +114,7 @@ class Draft:
         self._properties: set[str] = set()
         # Ontologies that the files describe, in order, with every other term that is no record.
         self._others: dict[str, None] = {}
+        self._axioms: set[str] = set()
         self._defined: set[str] = set()
         # Classes that are records here, with the vocabulary that each one comes from.
         self._kinds: dict[str, str] = {}
@@ -156,9 +157,11 @@ class Draft:
         """Decide what to show. `show` is "classes", "instances" or None to choose what fits."""
         self._name_blank_nodes()
         self._sort_out()
+        self._axioms = self._of_kind(WHOLE_AXIOMS)
         instances = {term for term in self._about if not term.startswith((BLANK, *BUILT_IN))}
         instances -= {*self._others, *self._classes, *self._properties, *STANDARD_IRIS}
-        instances -= {term for term in instances if VARIABLE in self._about[term].get(TYPE, ())}
+        # Rules, their variables and other axioms can have an address, like a record.
+        instances -= self._axioms | self._of_kind((SWRL,))
         self._counts = len(self._classes), len(self._properties), len(instances)
         if not self._classes and not instances:
             raise ReleaseError("There are no classes and no instances, so there is nothing to show")
@@ -182,6 +185,11 @@ class Draft:
             self._state(record, PROCYON + "note", Literal(MENTIONED))
         self._define_classes()
         self._define_properties()
+
+    def _of_kind(self, kinds: tuple[str, ...]) -> set[str]:
+        """Everything with a class that starts with one of these."""
+        return {term for term, said in self._about.items()
+                if any(str(kind).startswith(kinds) for kind in said.get(TYPE, ()))}
 
     def _name_blank_nodes(self) -> None:
         """Give an address to each blank node that stands for a thing and not for OWL grammar."""
@@ -460,11 +468,10 @@ class Draft:
                 if same in self._defined and same != term:
                     self._define_as(same, SUBCLASS_OF, term)
             self._copy_axioms(term)
-        if self._shows_classes:
-            return
-        for node, said in self._about.items():
-            if node.startswith(BLANK) and any(
-                    str(kind).startswith(WHOLE_AXIOMS) for kind in said.get(TYPE, ())):
+        for node in sorted(self._axioms):
+            if self._shows_classes:
+                self._left_owl()
+            else:
                 self._copy(node)
 
     def _define_properties(self) -> None:
@@ -519,7 +526,7 @@ class Draft:
                     self._copy(target)
 
     def _copy(self, node: Term) -> None:
-        """A blank node, and everything that hangs on it. Records only give their names."""
+        """An axiom or a blank node, and all that hangs on it. Records only give their names."""
         queue, seen = [node], set()
         while queue:
             node = queue.pop()
@@ -527,7 +534,8 @@ class Draft:
                 self._define_as(node, TYPE, VARIABLE)
             elif isinstance(node, str) and node in self._records:
                 self._define_as(node, RDFS + "label", Literal(self._name(node)))
-            if node in seen or not isinstance(node, str) or not node.startswith(BLANK):
+            if node in seen or not isinstance(node, str) or not (
+                    node.startswith(BLANK) or node in self._axioms):
                 continue
             seen.add(node)
             for predicate, targets in self._about.get(node, {}).items():

@@ -86,7 +86,6 @@ export class Terms {
     return {
       classes: this.classes.map(({ id, broader }) => ({ item: this.item(id), broader: broader ? [broader.id] : [], records: records.get(id) ?? 0 })),
       relationships: this.relationships.map(({ id, from, to, literal }) => ({ item: this.item(id), broader: [], from, to, links: links.get(id) ?? 0, literal })),
-      rules: [],
     };
   }
 

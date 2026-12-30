@@ -9,6 +9,8 @@ bun run open my-ontology.ttl my.rules   # with rules of your own
 
 Conclusions are calculated once, when data is released. [Release](release.md#reasoning) explains how that fits together with versions and access.
 
+Rules are about instances. An ontology with hardly any is shown with its classes as records, and then most rules have nothing to work with. `--show instances` shows the instances instead.
+
 ## What it looks like
 
 This ontology defines two classes. The records say that a cell expresses CD3 and CD4, and nothing else:
@@ -150,6 +152,12 @@ Name the file in the entry of the ontology, or give it to `bun run open` with th
 { "id": "definitions", "role": "ontology", "ownRules": "own.rules", … }
 ```
 
+Rules work on tables and databases too. The file that `bun run import` writes has the names to use. If a rule concludes a class that your data doesn't have, such as "Weak staining", declare the class in a small Turtle file and open that as well:
+
+```sh
+bun run open staining.csv extra.ttl my.rules
+```
+
 Readers see the name and the sentence with every conclusion, so write them for people. The patterns look like those of SPARQL:
 
 - **IF** holds links and classes, separated by a dot. `a` stands for "belongs to the class". The order you write them in is the order in which "Why?" shows the facts.
@@ -166,7 +174,7 @@ Your rules become part of the ontology graph. Everyone who can read that graph s
 
 ### SWRL
 
-SWRL rules in the ontology file work if they use classes, relationships, attributes as conditions, "same as", "different from", and the comparisons `equal`, `notEqual`, `lessThan`, `lessThanOrEqual`, `greaterThan` and `greaterThanOrEqual` between a variable and a value or another variable. "Different from" needs a statement that says so, as OWL asks for. A rule with several conclusions becomes several rules. Its `rdfs:label` and `rdfs:comment` are what readers see. Rules with other parts, and disabled ones, are counted.
+SWRL rules in the ontology file work if they use classes, relationships, attributes as conditions, "same as", "different from", and the comparisons `equal`, `notEqual`, `lessThan`, `lessThanOrEqual`, `greaterThan` and `greaterThanOrEqual` between a variable and a value or another variable. "Different from" needs a statement that says so, as OWL asks for. A rule with several conclusions becomes several rules. Readers see its `rdfs:label`, its `rdfs:comment`, and a sentence that says what it does. Rules with other parts, and disabled ones, are counted.
 
 ## Contradictions
 
