@@ -7,6 +7,7 @@ allowed = [
   "MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "Zlib", "PSF-2.0",
   # Similar: permissive, or a dedication to the public domain.
   "MIT-0", "0BSD", "Unlicense", "CC0-1.0", "blessing", "Python-2.0", "Unicode-3.0", "IJG", "W3C-20150513",
+  "CDLA-Permissive-2.0",
 ]
 
 # Copyleft components the project owner has approved. Only he adds to this list.
