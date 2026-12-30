@@ -92,11 +92,35 @@ test("an ontology with instances opens with one command, for one person, and lea
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
 });
 
+/** Runs SQL on a database file in the test's folder, as another program would. */
+function write(sql: string) {
+  const { status, stderr } = spawnSync("bun", ["-e", `new (require("bun:sqlite").Database)(process.argv[1]).run(process.argv[2])`, join(folder, "lab.db"), sql], { encoding: "utf8" });
+  expect(status, stderr).toBe(0);
+}
+
+test("a live database is asked for every answer, so a new row is there at once", async ({ page }) => {
+  write(`CREATE TABLE marker (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE antibody (id INTEGER PRIMARY KEY, name TEXT, target_id INTEGER REFERENCES marker(id));
+    INSERT INTO marker VALUES (1, 'CD3'), (2, 'CD4'); INSERT INTO antibody VALUES (1, 'Anti-CD3', 1)`);
+  const opened = new Opened("--live", "sqlite:" + join(folder, "lab.db"));
+  await page.goto(await opened.first());
+  await expect(page.getByRole("button", { name: /^Live/ })).toBeVisible();
+  await find(page, "anti-cd3", /^Anti-CD3/);
+  await page.getByRole("main").getByRole("button", { name: /Target/ }).click();
+  await expect(page.locator(".detail-line")).toContainText("2 records, 1 link");
+  await page.getByLabel("Search records, classes and relationships").fill("anti-cd4");
+  await expect(page.getByText("Nothing found.")).toBeVisible();
+  write("INSERT INTO antibody VALUES (2, 'Anti-CD4', 2)");
+  await find(page, "anti-cd4 ", /^Anti-CD4/);
+  await expect(details(page).getByRole("heading", { name: "Anti-CD4" })).toBeVisible();
+  // Nothing was copied, so there is nothing to delete.
+  expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
+  expect(await opened.stop()).toBe(0);
+});
+
 test("tables from a spreadsheet and a database open the same way, linked to each other", async ({ page }) => {
   writeFileSync(join(folder, "markers.csv"), "id,name,gene\n1,CD3,CD3E\n2,CD4,CD4\n");
   writeFileSync(join(folder, "cell_types.csv"), "id,name,markers\nCT-1,T cell,CD3\nCT-2,Helper T cell,CD3|CD4\n");
-  const make = `new (require("bun:sqlite").Database)(process.argv[1]).run("CREATE TABLE suppliers (id INTEGER PRIMARY KEY, name TEXT, password TEXT); INSERT INTO suppliers VALUES (7, 'Example Antibodies', 'hidden')")`;
-  expect(spawnSync("bun", ["-e", make, join(folder, "lab.db")]).status).toBe(0);
+  write("CREATE TABLE suppliers (id INTEGER PRIMARY KEY, name TEXT, password TEXT); INSERT INTO suppliers VALUES (7, 'Example Antibodies', 'hidden')");
   const opened = new Opened(join(folder, "markers.csv"), join(folder, "cell_types.csv"), "sqlite:" + join(folder, "lab.db"));
   await page.goto(await opened.first());
   await find(page, "helper", /^Helper T cell/);

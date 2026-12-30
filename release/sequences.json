@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "prohibited": {
+    "predicates": [],
+    "patterns": [
+      "[ACDEFGHIKLMNPQRSTVWY]{8,}",
+      "[acgtun]{12,}"
+    ]
+  }
+}
