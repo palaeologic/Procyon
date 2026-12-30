@@ -200,6 +200,19 @@ describe.each(KINDS)("a live %s database", kind => {
     }
   });
 
+  test("follows a joining table also between classes that nothing else points at", async () => {
+    const { connection } = await make(kind, "live_joined", `CREATE TABLE pen (id integer NOT NULL PRIMARY KEY, name varchar(40) NOT NULL); INSERT INTO pen VALUES (1, 'Blue'), (2, 'Red');
+      CREATE TABLE cup (id integer NOT NULL PRIMARY KEY, name varchar(40) NOT NULL); INSERT INTO cup VALUES (1, 'Big'), (2, 'Small');
+      CREATE TABLE pen_cups (pen_id integer NOT NULL, cup_id integer NOT NULL, FOREIGN KEY (pen_id) REFERENCES pen (id), FOREIGN KEY (cup_id) REFERENCES cup (id)); INSERT INTO pen_cups VALUES (1, 1), (1, 2), (2, 2), (2, 2);`);
+    const { engine } = await engineOf([connection]);
+    for (const [id, direction, count] of [["Pen-1", "out", 2], ["Pen-2", "out", 1], ["Cup-2", "in", 2]] as const) {
+      expect((await ask(engine, "relationshipCounts", { id })).data!.groups).toMatchObject([{ direction, count }]);
+      expect((await ask(engine, "expand", { id, predicate: "Pen_cups", direction })).total).toBe(count);
+    }
+    const { matches } = (await ask(engine, "pattern", { type: "Cup", where: [{ predicate: "Pen_cups", direction: "in", count: 2 }] })).data!;
+    expect(matches).toMatchObject([{ item: { id: "Cup-2" }, counts: [2] }]);
+  });
+
   test("never lets a prohibited text out, nor lets anyone find it", async () => {
     // FORBIDDEN-7 stands for something that no reader may see.
     const { connection } = await make(kind, "live_policy", `

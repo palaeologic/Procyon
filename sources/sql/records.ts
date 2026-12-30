@@ -103,8 +103,8 @@ export class Records {
       const family = this.of(one), known = this.linked.get(family) ?? [];
       this.linked.set(family, [...known, ...columns.filter(column => !known.some(other => other.one === one && other.column === column)).map(column => ({ one, column }))]);
     };
-    for (const { from, to, columns, toColumns } of model.links) {
-      add(from, columns);
+    for (const { from, to, columns, toColumns, through } of model.links) {
+      add(from, through ? from.key : columns);
       add(to, toColumns);
     }
   }
@@ -204,12 +204,9 @@ export class Records {
     return new Map(counted.flat());
   }
 
-  /** For each of some records, what a few expressions count. */
-  async neighbours(ask: Asking, family: Family, found: readonly Found[], numbers: readonly Sql[]): Promise<Map<string, number[]>> {
-    if (!found.length || !numbers.length) return new Map();
-    const { root } = family;
-    const rows = await ask.rows(root.source, sql`SELECT ${select([...family.keys(), ...numbers])} FROM ${family.from} WHERE ${family.has(...found.map(({ key }) => ({ root, key })))}`);
-    return new Map(rows.map(row => [identify(root, row.slice(0, root.key.length) as string[]), row.slice(root.key.length).map(Number)]));
+  /** The number that a statement gives beside the key of each record. */
+  async numbers(ask: Asking, root: Class, statement: Sql): Promise<Map<string, number>> {
+    return new Map((await ask.rows(root.source, statement)).map(row => [identify(root, row.slice(0, -1) as string[]), Number(row.at(-1))]));
   }
 
   /** Everything about some records. One that is gone isn't in the answer. */

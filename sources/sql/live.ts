@@ -23,7 +23,7 @@ import type { Attribute, Class, Link, Model } from "./mapping.ts";
 import { shortestPaths } from "./paths.ts";
 import { select, texts } from "./query.ts";
 import { Asking, Records, type Found, type Full, type Place, type Selection, type Source } from "./records.ts";
-import { all, sql } from "./statement.ts";
+import { all, name, sql } from "./statement.ts";
 import { byName, linkFact, Terms, valueFact } from "./terms.ts";
 import { literal } from "./values.ts";
 
@@ -154,8 +154,8 @@ export class LiveEngine {
   private countAcross(ask: Asking, { id, from }: Link) {
     const family = this.records.of(from);
     return ask.briefly(async ask => {
-      const number = await this.conditions(ask).neighbours(family, { predicate: id, direction: "out" });
-      return ask.count(from.source, sql`SELECT COALESCE(sum(${number}), 0) FROM ${family.from} WHERE ${all([family.is(family.root), family.is(from)])}`);
+      const { numbers } = await this.conditions(ask).neighbours(family, { predicate: id, direction: "out" });
+      return ask.count(from.source, sql`SELECT COALESCE(sum(${name("found", "c" + family.root.key.length)}), 0) FROM (${numbers()}) AS found`);
     }).catch((error: unknown) => { if (error instanceof Stopped || error instanceof Unusable) return undefined; throw error; });
   }
 
@@ -234,10 +234,10 @@ export class LiveEngine {
     const conditions = this.conditions(ask);
     const selection = { family, where: all([family.is(family.root), family.is(one), await conditions.all(family, where)]) };
     const { rows, hasMore, total } = await this.list(request, ask, [selection]);
-    const items = await this.items(ask, rows);
-    const links = where.filter((condition): condition is LinkCondition => "direction" in condition);
-    const counted = await this.records.neighbours(ask, family, rows.map(({ found }) => found!), await Promise.all(links.map(link => conditions.neighbours(family, link))));
-    return this.finish<"pattern">(request, rows.filter(({ id }) => items.has(id)), hasMore, total, rows => ({ matches: rows.map(({ id }) => ({ item: items.get(id)!, counts: counted.get(id) ?? [] })) }));
+    const records = await this.records.read(ask, refsOf(rows));
+    const counts = await Promise.all(where.filter((condition): condition is LinkCondition => "direction" in condition).map(async condition =>
+      condition.count === "none" || !records.size ? undefined : this.records.numbers(ask, family.root, (await conditions.neighbours(family, condition)).numbers([...records.values()]))));
+    return this.finish<"pattern">(request, rows.filter(({ id }) => records.has(id)), hasMore, total, rows => ({ matches: rows.map(({ id }) => ({ item: records.get(id)!.item, counts: counts.map(found => found?.get(id) ?? 0) })) }));
   }
 
   /** Selections, limited to a class. One that this reader has no such class of matches nothing. */
@@ -311,7 +311,7 @@ export class LiveEngine {
 
   /** What a page shows of each of its rows. A record that was deleted a moment ago isn't in it. */
   private async items(ask: Asking, rows: Row[]): Promise<Map<string, Item>> {
-    const records = await this.records.read(ask, rows.flatMap(({ found }) => found ? [{ root: found.family.root, key: found.key }] : []));
+    const records = await this.records.read(ask, refsOf(rows));
     return new Map([...rows.flatMap(({ id, found }) => found ? [] : [[id, this.terms.item(id)] as const]), ...[...records].map(([id, { item }]) => [id, item] as const)]);
   }
 
@@ -450,6 +450,8 @@ export class LiveEngine {
     });
   }
 }
+
+const refsOf = (rows: readonly Row[]) => rows.flatMap(({ found }) => found ? [{ root: found.family.root, key: found.key }] : []);
 
 function isWithin(one: Class, type: string): boolean {
   for (let next: Class | undefined = one; next; next = next.broader) if (next.id === type) return true;

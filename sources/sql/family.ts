@@ -27,7 +27,9 @@ export class Guard {
 
   /** The same question in a statement. What a reader may not see must not be found by it either. */
   shown(text: Sql, kind: Kind): Sql {
-    return all([sql`trim(${text}) <> ''`, ...this.policy.prohibited.patterns.map(pattern => sql`NOT (${matches(text, pattern, kind)})`)]);
+    const { patterns } = this.policy.prohibited;
+    // One look for all patterns takes half as long as one for each of two.
+    return all([sql`trim(${text}) <> ''`, ...patterns.length ? [sql`NOT (${matches(text, patterns.map(one => `(?:${one})`).join("|"), kind)})`] : []]);
   }
 }
 /** The opposite, also where a condition is neither true nor false because a column is empty. */
@@ -96,7 +98,7 @@ export class Family {
     const conditions = [title, code].filter(text => text !== undefined).map(text => all([found(text), guard.shown(text, kind)]));
     if (couldBeNameless(root, wanted)) {
       const given = concat([sql`${root.label + " "}`, ...this.keys().flatMap((part, i) => i ? [sql`${", "}`, part] : [part])], kind);
-      conditions.push(all([...title ? [not(guard.shown(title, kind))] : [], found(given)]));
+      conditions.push(all([found(given), ...title ? [not(guard.shown(title, kind))] : []]));
     }
     return any(conditions);
   }
