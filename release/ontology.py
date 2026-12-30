@@ -1,6 +1,6 @@
 """Read an ontology graph. What Explorer can't show is left out and counted."""
 
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 
 from pyoxigraph import NamedNode, Triple
 
@@ -39,6 +39,10 @@ ENDS = {
 ALWAYS_DECLARED = RULES.keys() - NEEDS.values() | {"rule_contradictions"}
 
 
+# Gives rules that aren't in OWL, once it is known what each term is.
+OwnRules = Callable[[Mapping[str, str]], Iterable[WrittenRule]]
+
+
 class Ontology:
     """`content` for release, plus what record graphs need in order to be read against it."""
 
@@ -60,8 +64,8 @@ class Ontology:
 
 
 def read_ontology(name: str, statements: Collection[Triple], names: Names,
-                  rules: Collection[str], own: Iterable[WrittenRule] = ()) -> Ontology:
-    """Read distinct statements. `rules` are switched on, and `own` are added to them."""
+                  rules: Collection[str], own: OwnRules = lambda kinds: ()) -> Ontology:
+    """Read distinct statements. `rules` are switched on, and `own` gives more of them."""
     problems = Problems()
     content = Content()
     declared = _categories(name, statements, problems)
@@ -85,13 +89,15 @@ def read_ontology(name: str, statements: Collection[Triple], names: Names,
         if not used:
             rest.append(statement)
     content.categories = {names.id(iri): category for iri, category in declared.items()}
+    attributes = _attributes(content, statements, names)
     axioms = Axioms(rest, known, {iri: content.labels.get(names.id(iri), "") for iri in declared},
-                    _attributes(content, statements, names), rules)
+                    attributes, rules)
     stated = {(names.id(one), key, names.id(other)) for one, key, other in axioms.facts}
     content.facts += stated.difference(content.facts)
     # The words that people give a rule count more than those made from an axiom.
-    rules_by_key = axioms.rules | {written.rule.key: written for written in own}
-    own_rules = [_add_rule(content, written, names) for written in rules_by_key.values()]
+    written = axioms.rules | {
+        one.rule.key: one for one in own(known | dict.fromkeys(attributes, "attribute"))}
+    own_rules = [_add_rule(content, one, names) for one in written.values()]
     problems.add(name, "definition without a label",
                  len(content.categories.keys() - content.labels.keys()))
     problems.add(name, "identifier shared by two IRIs", names.collisions)

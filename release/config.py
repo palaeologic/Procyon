@@ -93,6 +93,13 @@ def read_bytes(path: Path) -> bytes:
         raise ReleaseError(f"{path.name}: cannot be read") from None
 
 
+def read_text(path: Path) -> str:
+    try:
+        return read_bytes(path).decode()
+    except UnicodeDecodeError:
+        raise ReleaseError(f"{path.name}: not UTF-8 text") from None
+
+
 def read_json(path: Path) -> Any:
     def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         found = dict(pairs)

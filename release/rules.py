@@ -166,7 +166,10 @@ COMPARISONS = ("=", "!=", *BY_SIZE)
 
 
 class Reader:
-    """Reads the text of one or many rules. `kinds` says what each term of the ontology is."""
+    """Reads the text of one or many rules.
+
+    `kinds` says what each term of the ontology is: a class, a relationship or an attribute.
+    """
 
     def __init__(self, where: str, text: str, kinds: Mapping[str, str] | None = None) -> None:
         self._where = where
@@ -276,7 +279,7 @@ class Reader:
         then = self._pattern()
         self._took(".")
         self._expect("}")
-        if isinstance(then[2], tuple):
+        if isinstance(then[2], tuple) or (self._kinds or {}).get(then[1]) == "attribute":
             self._fail("a conclusion that is an attribute. Only classes and links can follow")
         if then[1] == RDF + "type" and isinstance(then[2], int):
             self._fail("a conclusion without the name of its class")
@@ -305,7 +308,9 @@ class Reader:
             self._next()
             self._fail(f"a variable where the name of a {kind} belongs")
         iri = self._iri()
-        if self._kinds is not None and self._kinds.get(iri) != kind and iri != OWL + "Nothing":
+        declared = kind if self._kinds is None else self._kinds.get(iri)
+        if declared != kind and iri != OWL + "Nothing" and (
+                (kind, declared) != ("relationship", "attribute")):
             self._fail(f"a {kind} that the ontology doesn't declare")
         return iri
 

@@ -1,8 +1,8 @@
 """Conclusions with several steps in a published release: files, RDF, fingerprints and verify."""
 
 from hashlib import sha256
-import json
 import unittest
+from unittest.mock import patch
 
 import pyoxigraph
 
@@ -156,6 +156,112 @@ class DefinitionTests(ReasoningCase):
         self.write("one.ttl", RECORDS + ':a owl:differentFrom "b" .')
         with self.assertRaisesRegex(ReleaseError, "literal where a record or class belongs"):
             self.publish(words="3", one="3")
+
+
+RULES = """PREFIX : <https://example.org/t/>
+
+RULE "Meets through a box"
+"A thing in a box meets everything near that box."
+IF   { ?thing :in ?box . ?box a :Box . ?box :near ?other }
+THEN { ?thing :meets ?other }
+
+RULE "High number"
+"A serial number above 100 marks a ball."
+IF   { ?thing :serial ?number . FILTER(?number > 100) }
+THEN { ?thing a :Ball }
+
+RULE "Never near itself"
+"Nothing is near itself."
+IF   { ?thing :near ?thing }
+THEN { ?thing a <http://www.w3.org/2002/07/owl#Nothing> }
+"""
+
+
+class OwnRuleTests(ReasoningCase):
+    rules = ["domain"]
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write("ontology.ttl", ONTOLOGY + ':meets a owl:ObjectProperty ; rdfs:label "Meets" .')
+        self.write("one.ttl", """
+            :a rdfs:label "Alpha" ; :in :b . :b rdfs:label "Beta" ; :near :c ; :holds :a .
+            :c rdfs:label "Gamma" ; :near :c ; :serial 101 .""")
+        self.write_text("own.rules", RULES)
+        self.config["graphs"][0]["ownRules"] = "own.rules"
+
+    def test_own_rules_carry_their_own_words_and_rest_on_other_conclusions(self) -> None:
+        entries = self.publish()
+        words, found = self.file(entries["words"]), self.file(entries["one-c"])
+        rules = {words.labels[key]: key for key, kind in zip(
+            words.raw["terms"], words.raw["categories"]) if kind == "rule"}
+        self.assertEqual(set(rules), {"Meets through a box", "High number", "Never near itself",
+                                      "Class from where a link starts"})
+        rule = rules["Meets through a box"]
+        self.assertEqual(words.raw["descriptions"][str(words.raw["terms"].index(rule))],
+                         "A thing in a box meets everything near that box.")
+        self.assertIn((rule, "procyon_concludes", "meets"), words.facts)
+        self.assertEqual(self.proofs()["a", "meets", "c"], (
+            rule, [("a", "in", "b"), ("b", "rdf_type", "Box"), ("b", "near", "c")], []))
+        self.assertEqual(self.proofs()["c", "rdf_type", "Ball"], (
+            rules["High number"], [("c", "serial", "101", "integer", "")], []))
+        self.assertEqual(found.notes, [("c", "contradiction", (
+            "“Gamma → Near → Gamma” can't be true. Nothing is near itself."))])
+
+    def test_verify_needs_neither_the_ontology_nor_the_file(self) -> None:
+        rdf = self.store.read("rdf", self.publish()["words"]["rdf"]).decode()
+        self.assertIn('ruleText> "IF { ?x1 <https://example.org/t/serial> ?x2 . FILTER(?x2 > '
+                      '\\"100\\"^^<http://www.w3.org/2001/XMLSchema#integer>) } THEN ', rdf)
+        for name in ("ontology.ttl", "own.rules"):
+            (self.folder / name).unlink()
+        self.assertEqual(verify(self.store), 5)
+
+    def test_a_changed_rule_needs_a_new_version_of_the_ontology(self) -> None:
+        self.publish()
+        self.write_text("own.rules", RULES.replace("> 100", "> 200"))
+        with self.assertRaisesRegex(ReleaseError, "^words: changed since the live release"):
+            self.publish()
+        self.publish(words="2")
+        self.assertNotIn(("c", "rdf_type", "Ball"), self.proofs())
+
+    def test_mistakes_stop_the_release(self) -> None:
+        for text, message in (
+                (RULES.replace(":meets", ":canary"), "own.rules line 6: a relationship that the "),
+                (RULES.replace("a :Ball", ":serial ?number"), "line 11: a conclusion that is an"),
+                (RULES.replace("Meets", "FORBIDDEN-1"), "words: prohibited pattern in generated"),
+                (RULES.replace("> 100", '= "FORBIDDEN-1"'),
+                 "words: prohibited pattern in generated text (1)")):
+            self.write_text("own.rules", text)
+            code, output = self.command("check", str(self.save()))
+            self.assertEqual(code, 1, output)
+            self.assertIn(message, output)
+            self.assertNotIn("canary", output)
+        self.write_text("own.rules", RULES)
+        self.config["graphs"][1]["ownRules"] = "own.rules"
+        with self.assertRaisesRegex(ReleaseError, r"graphs\[1\]: unknown field"):
+            self.publish()
+
+    def test_too_many_conclusions_name_the_rule_to_look_at(self) -> None:
+        self.write("one.ttl", "".join(
+            f':n{i} rdfs:label "N" ; :in :b ; :near :n{i + 1} .' for i in range(30)) + """
+            :n30 rdfs:label "N" . :b a :Box ; rdfs:label "Beta" ; :near :n1, :n2, :n3 .""")
+        with patch("release.derive.MOST_CONCLUSIONS", 40):
+            with self.assertRaisesRegex(ReleaseError, (
+                    "^one-c: more than 40 conclusions. Look at own.rules line 3$")):
+                self.publish()
+
+
+class SummaryTests(ReasoningCase):
+    def test_what_no_rule_can_use_is_counted_by_kind(self) -> None:
+        self.write("ontology.ttl", ONTOLOGY + """
+            :Box rdfs:subClassOf [ owl:onProperty :holds ; owl:someValuesFrom :Thing ],
+                [ owl:onProperty :holds ; owl:minCardinality 2 ], [ owl:onProperty :holds ;
+                owl:maxCardinality 2 ] .""")
+        code, output = self.command("check", str(self.save()))
+        self.assertEqual(code, 0, output)
+        self.assertIn("\n    ".join((
+            "left out 9 statements that Explorer can't show",
+            "no rule can use: statements that something exists, without saying what (2)",
+            "no rule can use: restrictions with a number above one (1)")), output)
 
 
 if __name__ == "__main__":

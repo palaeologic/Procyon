@@ -268,7 +268,8 @@ class Axioms:
 
     def _differs(self, one: Any, other: Any, _: Triple) -> bool:
         pair = self._individual(one), self._individual(other)
-        return self._never(None, [_Part(((a, SAME, b),)) for a, b in (pair, pair[::-1])])
+        return any([self._never(None, [_Part(((a, SAME, b),))], a)
+                    for a, b in (pair, pair[::-1])])
 
     def _note_different(self, node: Any) -> None:
         self._different += [self._individuals(head) for head in self._members_of(node)]
@@ -287,8 +288,9 @@ class Axioms:
         start, link, end = (self._only(said, OWL + name) for name in (
             "sourceIndividual", "assertionProperty", (
                 "targetValue" if OWL + "targetValue" in said else "targetIndividual")))
+        record = self._individual(start)
         return self._never(None, [_Part(nodes=(node,)) + self._link(
-            self._individual(start), link, self._end(end))])
+            record, link, self._end(end))], record)
 
     # Expressions as conditions and as consequences
 
@@ -551,9 +553,11 @@ class Axioms:
                 found |= self._add(self._needed(then, needs), name, part, then, sentence)
         return found
 
-    def _never(self, about: Any, ways: Iterable[_Part]) -> bool:
-        label = "Definition of " + self._name(about.value) if about else "Ruled out"
-        return any([self._add("rule_contradictions", label, way, (_start(way), IS_A, NOTHING))
+    def _never(self, about: Any, ways: Iterable[_Part], record: Term = 0) -> bool:
+        """Add a contradiction for each way. The note goes to `record`."""
+        label = ("Definition of " + self._name(about.value) if isinstance(about, NamedNode)
+                 else "Ruled out")
+        return any([self._add("rule_contradictions", label, way, (record, IS_A, NOTHING))
                     for way in ways])
 
     def _subject(self, about: Any, then: Pattern) -> str:
@@ -707,13 +711,6 @@ class Axioms:
 
 def _named(node: Any) -> str:
     return getattr(node, "value", "")
-
-
-def _start(part: _Part) -> Term:
-    """The record that a contradiction is about: the one that the first pattern starts from."""
-    if not part.when:
-        raise _Unused(OTHER)
-    return part.when[0][0]
 
 
 def _filled(pattern: Pattern, variable: int, term: Any) -> Pattern:

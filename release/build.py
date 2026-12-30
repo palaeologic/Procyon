@@ -1,6 +1,6 @@
 """Turn a configuration into files and a manifest. Activating them is up to the caller."""
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import chain
@@ -8,7 +8,7 @@ from typing import Any
 
 from pyoxigraph import Quad, Store as Dataset
 
-from .config import Config, GraphConfig
+from .config import Config, GraphConfig, read_text
 from .content import Content, project
 from .derive import MOST_STEPS
 from .errors import Problems, ReleaseError
@@ -18,6 +18,7 @@ from .rdf import Evidence, References, export
 from .read import read
 from .reasoner import VERSION, Proof, TooMany, fingerprint, infer
 from .records import RecordReader
+from .rules import Reader, WrittenRule, text_of
 from .sentences import contradiction, shorten, why_not
 from .shapes import Shapes
 from .terms import SWITCHES, Names
@@ -50,6 +51,7 @@ class Build:
         self._shapes = Shapes(config.shapes)
         self._names = Names(config.namespaces)
         self.left_out: dict[str, int] = {}
+        self.unused: dict[str, dict[str, int]] = {}
 
     def run(self) -> dict[str, Any]:
         """Build and write every graph, and return the manifest."""
@@ -70,18 +72,25 @@ class Build:
         statements = list(chain.from_iterable(
             quads for _, quads in self._screened(graph, problems)))
         problems.stop_if_any()
+
+        def own_rules(kinds: Mapping[str, str]) -> list[WrittenRule]:
+            path = graph.own_rules
+            return Reader(path.name, read_text(path), kinds).own_rules() if path else []
+
         ontology = read_ontology(
             graph.files[0].name if len(graph.files) == 1 else graph.id,
             list(dict.fromkeys(quad.triple for quad in statements)), self._names,
-            self._config.rules)
+            self._config.rules, own_rules)
         content, declared = ontology.content, ontology.content.labels
         for iri, message in self._shapes.missing(graph.id, _dataset(statements)):
             if (key := self._names.id(iri)) in declared:
                 content.notes.append((key, "missing", message))
         content.arrange()
         self._policy.check_texts(graph.id, chain(
-            content.labels.values(), content.descriptions.values(), _texts(content)))
+            content.labels.values(), content.descriptions.values(), _texts(content),
+            (text_of(written.rule) for written in content.rules.values())))
         self.left_out[graph.id] = ontology.left_out
+        self.unused[graph.id] = ontology.unused
         return Definitions(graph, ontology, statements, self._release(graph, content, []))
 
     def _records(self, graph: GraphConfig, definitions: Definitions,

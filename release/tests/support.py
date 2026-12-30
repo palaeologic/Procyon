@@ -82,6 +82,9 @@ class ReleaseCase(unittest.TestCase):
     def write(self, name: str, turtle: str) -> None:
         (self.folder / name).write_text(PREFIXES + turtle, encoding="utf-8")
 
+    def write_text(self, name: str, text: str) -> None:
+        (self.folder / name).write_text(text, encoding="utf-8")
+
     def save(self) -> Path:
         (self.folder / "policy.json").write_text(json.dumps(self.policy))
         path = self.folder / "config.json"

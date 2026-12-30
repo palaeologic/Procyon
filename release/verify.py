@@ -59,7 +59,7 @@ class _Rebuild:
         quads, notes = read_released(name, self._store.read("rdf", entry["rdf"]), entry["iri"])
         statements = [quad.triple for quad in quads]
         ontology = read_ontology(name, statements, self._names, enabled_rules(statements),
-                                 released_rules(name, statements))
+                                 lambda _: released_rules(name, statements))
         ontology.content.notes = [
             (self._names.id(iri), reason, text) for iri, reason, text in notes]
         ontology.content.arrange()
