@@ -1,1 +1,1 @@
-"""Offline release builder for the trusted v1 projection."""
+"""Turn RDF files and an ontology into immutable releases for Explorer. See docs/release.md."""
