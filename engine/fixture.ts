@@ -59,6 +59,7 @@ function rdf({ id, role, items = {}, facts = [], values = [], notes = [], proofs
     say(statement, RDF + "object", `<${name(o)}>`);
     say(statement, PROV + "wasGeneratedBy", `<${proof}>`);
     say(proof, PROV + "qualifiedAssociation", `<urn:procyon:association:${rule}>`);
+    say("urn:procyon:association:" + rule, PROV + "hadPlan", `<${termIri(rule)}>`);
     evidence.forEach((triples, side) => triples.forEach(triple => say(proof, PROV + "used", `<urn:procyon:statement:${at(sides[side])}:${triple.join(":")}>`)));
   });
   return [...lines].sort().join("");

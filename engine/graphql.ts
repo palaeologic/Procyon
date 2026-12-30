@@ -4,6 +4,8 @@ import {
   type DocumentNode, type ExecutionResult, type GraphQLNamedType, type OperationDefinitionNode, type SelectionSetNode, type ValueNode,
 } from "graphql";
 import { LIMITS, type Reason } from "../contract/explorer.ts";
+import type { Example } from "../contract/session.ts";
+import { examples } from "./examples.ts";
 import { makeSchema, MOST_TEXT, Use } from "./graphql-schema.ts";
 import type { Engine } from "./index.ts";
 import { Cursors } from "./request.ts";
@@ -23,6 +25,7 @@ const SAID: Partial<Record<Reason, string>> = {
   expired: "`after` doesn't fit this list any more, because the data or the question has changed. Start again without it.",
   invalid: `A question can have up to ${LIMITS.conditions} conditions, up to ${LIMITS.nesting} levels deep, with texts of up to ${LIMITS.text} characters.`,
   "not-found": "A condition names a record that isn't there.",
+  cancelled: "This question was cancelled.",
 };
 
 // Questions about the schema itself can multiply too, and are answered by functions of the library. Counting those keeps them within the same limits.
@@ -58,6 +61,11 @@ export class GraphqlEngine {
       if (said) return refuse(said);
       throw error;
     }
+  }
+
+  /** For both languages, because they need the same look at the data. */
+  examples(): Example[] {
+    return examples(this.engine.scope, this.schema);
   }
 
   private run({ query, variables, operationName }: GraphqlRequest, run: Run): ExecutionResult {

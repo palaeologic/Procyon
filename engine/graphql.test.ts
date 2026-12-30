@@ -295,9 +295,9 @@ describe("a question that can't be asked", () => {
     expect(refused(`{ targets(where: { status: { is: "${"x".repeat(97)}" } }) { total } }`)).toStartWith("A question can have up to 8 conditions");
   });
 
-  test("is stopped when its time is over, and when nobody waits any more it says nothing", () => {
+  test("is stopped when its time is over or nobody waits any more", () => {
     expect(answer("{ records { total } }", {}, new Run(performance.now() - 1)).errors![0].message).toBe("This question took too long and was stopped. Ask for less at a time.");
-    expect(() => answer("{ records { total } }", {}, new Run(Infinity, () => true))).toThrow("cancelled");
+    expect(answer("{ records { total } }", {}, new Run(Infinity, () => true)).errors![0].message).toBe("This question was cancelled.");
   });
 
   test("because of a mistake in Procyon is an error, and is never described", () => {

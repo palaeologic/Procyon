@@ -91,8 +91,7 @@ const VALUE_WHERE = new GraphQLInputObjectType({
 const required = <T extends GraphQLNullableType>(type: T) => new GraphQLNonNull(type);
 const listOf = <T extends GraphQLNullableType>(type: T) => required(new GraphQLList(required(type)));
 
-// What the cost of a question is worked out from: how many rows a list can have, and how often a field holds what is inside it.
-const rows = (most: number) => ({ extensions: { rows: most } });
+// The cost of a question is worked out from extensions: `rows` is the most that a list can have, and `times` how often a field holds what is inside it.
 const times = (count: number | "page") => ({ extensions: { times: count } });
 
 const PAGE: GraphQLFieldConfigArgumentMap = {
@@ -283,7 +282,7 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
   });
   const links = ({ relationship, way, far }: Property): GraphQLFieldConfig<number, Use> => ({
     type: required(shapes.get(far)!.links), description: (way === "in" ? "Links that lead here. " : "") + about(relationship),
-    args: { ...PAGE, ...ONLY, ...whereOf(shapes.get(far)!) }, ...rows(used.get(key(relationship, way))?.most ?? 0),
+    args: { ...PAGE, ...ONLY, ...whereOf(shapes.get(far)!) }, extensions: { rows: used.get(key(relationship, way))?.most ?? 0, relationship, way },
     resolve(item, args, use) {
       const { kind, where } = args as ListArgs, passes = filter(where, far, use);
       const items: number[] = [], facts: number[][] = [];
@@ -333,7 +332,7 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
   /** The records of a class in label order, or those that fit a search with the best ones first. */
   const everything = (shape: Shape): GraphQLFieldConfig<unknown, Use> => ({
     type: required(listType(shape, shape.name + "List")), description: shape.item === ANY ? "Every record." : about(shape.item),
-    args: { ...PAGE, ...SEARCH, ...whereOf(shape) }, ...rows(shape.total),
+    args: { ...PAGE, ...SEARCH, ...whereOf(shape) }, extensions: { rows: shape.total },
     resolve(_, args, use) {
       const { search, where } = args as ListArgs, passes = filter(where, shape.item, use), wanted = fold(search?.trim() ?? "");
       const places: number[][] = [[], [], [], []];
