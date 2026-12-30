@@ -23,7 +23,7 @@ class Marker(DjangoObjectType):
     class Meta:
         model = models.Marker
         description = models.Marker.__doc__
-        fields = ["id", "name", "gene_symbol", "other_names", "place", "description",
+        fields = ["id", "name", "gene_symbol", "other_names", "location", "description",
                   "cell_types", "antibodies"]
 
 
@@ -39,7 +39,7 @@ class Cytokine(DjangoObjectType):
     class Meta:
         model = models.Cytokine
         description = models.Cytokine.__doc__
-        fields = ["id", "name", "gene_symbol", "description", "acts_on", "sources"]
+        fields = ["id", "name", "gene_symbol", "description", "target_cells", "sources"]
 
 
 class Secretion(DjangoObjectType):
@@ -58,7 +58,7 @@ class Supplier(DjangoObjectType):
 
 
 class Antibody(DjangoObjectType):
-    host = Host(required=True)
+    host = Host(required=True, description="The animal that it comes from.")
     isotype = Isotype(required=True)
     dye = Dye(description="What makes it glow under the laser.")
 

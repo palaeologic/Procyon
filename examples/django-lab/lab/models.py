@@ -3,8 +3,9 @@
 Everything about the lab itself is made up. What it says about cells, markers and cytokines is
 textbook knowledge about people, simplified for teaching.
 
-Procyon takes its words from here. A docstring explains a class, `verbose_name` names an attribute
-or a link, and `help_text` explains it. A link reads best when its name is a verb.
+Procyon takes its words from here: the docstring of a model says what a class means, and
+`help_text` what an attribute or a link means. A `verbose_name` helps where the name of the field
+alone doesn't say enough.
 """
 
 from decimal import Decimal
@@ -17,7 +18,7 @@ from django.db import models
 class Marker(models.Model):
     """A molecule that tells one kind of cell from another."""
 
-    class Place(models.TextChoices):
+    class Location(models.TextChoices):
         SURFACE = "surface", "On the surface of the cell"
         INSIDE = "inside", "Inside the cell"
 
@@ -26,7 +27,7 @@ class Marker(models.Model):
         max_length=20, unique=True,
         help_text="Official symbol of the human gene. For a group of molecules, that of one part.")
     other_names = models.CharField(max_length=120, blank=True)
-    place = models.CharField("found", max_length=10, choices=Place, default=Place.SURFACE)
+    location = models.CharField(max_length=10, choices=Location, default=Location.SURFACE)
     description = models.TextField(blank=True)
 
     class Meta:
@@ -49,12 +50,12 @@ class CellType(models.Model):
         help_text="The branch of blood formation it comes from. Empty if that isn't one branch.")
     parent = models.ForeignKey(
         "self", models.PROTECT, null=True, blank=True, related_name="subtypes",
-        verbose_name="is a kind of", help_text="The next broader kind of cell.")
+        verbose_name="broader type", help_text="The next broader kind of cell.")
     markers = models.ManyToManyField(
-        Marker, blank=True, related_name="cell_types", verbose_name="carries",
+        Marker, blank=True, related_name="cell_types",
         help_text="A marker by which this kind of cell is usually recognised.")
     cytokines = models.ManyToManyField(
-        "Cytokine", through="Secretion", related_name="sources", verbose_name="secretes",
+        "Cytokine", through="Secretion", related_name="sources", verbose_name="secreted cytokines",
         help_text="A cytokine that this kind of cell releases when something stimulates it.")
     description = models.TextField(blank=True)
 
@@ -72,8 +73,8 @@ class Cytokine(models.Model):
     gene_symbol = models.CharField(
         max_length=20, unique=True,
         help_text="Official symbol of the human gene. For two linked chains, that of one.")
-    acts_on = models.ManyToManyField(
-        CellType, blank=True, related_name="responds_to", verbose_name="acts on",
+    target_cells = models.ManyToManyField(
+        CellType, blank=True, related_name="responds_to",
         help_text="A kind of cell that changes what it does when this cytokine reaches it.")
     description = models.TextField(blank=True)
 
@@ -137,8 +138,9 @@ class Antibody(models.Model):
     catalogue_number = models.CharField(max_length=20, unique=True)
     clone = models.CharField(max_length=20)
     target = models.ForeignKey(
-        Marker, models.PROTECT, related_name="antibodies", verbose_name="binds to")
-    host = models.CharField("made in", max_length=10, choices=Host)
+        Marker, models.PROTECT, related_name="antibodies", help_text="The marker it binds to.")
+    host = models.CharField(
+        "host species", max_length=10, choices=Host, help_text="The animal that it comes from.")
     isotype = models.CharField(max_length=10, choices=Isotype)
     dye = models.CharField(
         max_length=10, choices=Dye, blank=True, help_text="What makes it glow under the laser.")
@@ -147,7 +149,7 @@ class Antibody(models.Model):
         validators=[MinValueValidator(Decimal("0.01"))])
     supplier = models.ForeignKey(
         Supplier, models.PROTECT, null=True, blank=True, related_name="antibodies",
-        verbose_name="sold by", help_text="Empty for an antibody that the lab made itself.")
+        help_text="Empty for an antibody that the lab made itself.")
 
     class Meta:
         ordering = ["catalogue_number"]
@@ -186,8 +188,7 @@ class Team(models.Model):
     """A group that plans and runs experiments."""
 
     name = models.CharField(max_length=60, unique=True)
-    site = models.ForeignKey(
-        Site, models.PROTECT, related_name="teams", verbose_name="is based at")
+    site = models.ForeignKey(Site, models.PROTECT, related_name="teams")
 
     class Meta:
         ordering = ["name"]
@@ -207,12 +208,9 @@ class Experiment(models.Model):
     title = models.CharField(max_length=120, unique=True)
     method = models.CharField(max_length=20, choices=Method)
     started_on = models.DateField()
-    team = models.ForeignKey(
-        Team, models.PROTECT, related_name="experiments", verbose_name="is run by")
-    site = models.ForeignKey(
-        Site, models.PROTECT, related_name="experiments", verbose_name="takes place at")
-    antibodies = models.ManyToManyField(
-        Antibody, through="Staining", related_name="experiments", verbose_name="uses")
+    team = models.ForeignKey(Team, models.PROTECT, related_name="experiments")
+    site = models.ForeignKey(Site, models.PROTECT, related_name="experiments")
+    antibodies = models.ManyToManyField(Antibody, through="Staining", related_name="experiments")
     notes = models.TextField(blank=True)
 
     class Meta:
@@ -245,15 +243,12 @@ class Sample(models.Model):
     """A tube of cells that belongs to an experiment."""
 
     code = models.CharField(max_length=20, unique=True)
-    experiment = models.ForeignKey(
-        Experiment, models.CASCADE, related_name="samples", verbose_name="belongs to")
-    cell_type = models.ForeignKey(
-        CellType, models.PROTECT, related_name="samples", verbose_name="contains")
+    experiment = models.ForeignKey(Experiment, models.CASCADE, related_name="samples")
+    cell_type = models.ForeignKey(CellType, models.PROTECT, related_name="samples")
     collected_on = models.DateField()
-    million_cells = models.DecimalField("cells, in millions", max_digits=6, decimal_places=2)
-    alive = models.DecimalField("living cells, in percent", max_digits=4, decimal_places=1)
-    frozen_at = models.DateTimeField(
-        "frozen", null=True, blank=True, help_text="Empty if it was used fresh.")
+    million_cells = models.DecimalField("cells in millions", max_digits=6, decimal_places=2)
+    alive = models.DecimalField("living cells in percent", max_digits=4, decimal_places=1)
+    frozen_at = models.DateTimeField(null=True, blank=True, help_text="Empty if it was used fresh.")
 
     class Meta:
         ordering = ["code"]

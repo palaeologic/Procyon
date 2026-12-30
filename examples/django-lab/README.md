@@ -1,0 +1,108 @@
+# A Django project as a graph
+
+A small Django project to try and to learn from. It has models, a GraphQL API made with [Graphene](https://docs.graphene-python.org/projects/django/), and data in SQLite or PostgreSQL. In a few minutes you load it, change something through the API, and look at the result in Procyon.
+
+The project is about an immunology teaching lab with its cell types, markers, antibodies, experiments and samples. The lab, its suppliers and its measurements are made up. What it says about cells is textbook knowledge, simplified for teaching.
+
+You need Python 3.10 or newer on macOS or Linux, and `curl`.
+
+## 1. Set it up
+
+From the top folder of this repository:
+
+```sh
+cd examples/django-lab
+python3 -m venv .venv
+.venv/bin/pip install --require-hashes --only-binary=:all: --no-deps -r requirements.txt
+.venv/bin/pip install --require-hashes --no-deps --no-build-isolation --use-pep517 -r requirements-source.txt
+.venv/bin/python manage.py migrate
+.venv/bin/python manage.py load_example
+```
+
+The second `pip` command builds `promise`, a package that Graphene needs and that only exists as source. The data is now in the file `lab.sqlite3`. To use PostgreSQL instead, see [below](#with-postgresql).
+
+## 2. Ask the API
+
+```sh
+.venv/bin/python manage.py runserver
+```
+
+Leave that running and open a second terminal in the same folder. Is there an antibody that finds the marker CCR3?
+
+```sh
+curl http://127.0.0.1:8000/graphql --header 'Content-Type: application/json' --data '{
+  "query": "query ($name: String) { markers(search: $name) { id name antibodies { edges { node { clone } } } } }",
+  "variables": { "name": "CCR3" }
+}'
+```
+
+There is none, and the marker's `id` is 22:
+
+```json
+{"data":{"markers":[{"id":"22","name":"CCR3","antibodies":{"edges":[]}}]}}
+```
+
+## 3. Change something
+
+This mutation adds the antibody:
+
+```sh
+curl http://127.0.0.1:8000/graphql --header 'Content-Type: application/json' --data '{
+  "query": "mutation ($number: String!, $clone: String!, $target: ID!, $amount: Decimal!) { createAntibody(catalogueNumber: $number, clone: $clone, target: $target, host: MOUSE, isotype: IGG1, concentration: $amount) { antibody { id } errors { field messages } } }",
+  "variables": { "number": "LAB-4", "clone": "own-4", "target": "22", "amount": "0.50" }
+}'
+```
+
+```json
+{"data":{"createAntibody":{"antibody":{"id":"QW50aWJvZHk6MzI="},"errors":[]}}}
+```
+
+Send the same again, and the API says what is wrong and saves nothing, because each catalogue number exists once.
+
+## 4. See it as a graph
+
+```sh
+.venv/bin/python manage.py procyon_export lab --output lab.nt
+```
+
+The command only reads. It lists what it exported, and says that it left out the e-mail addresses of the suppliers. Procyon opens the file. If you haven't set up Procyon yet, [do that first](../../README.md#try-it).
+
+```sh
+cd ../..
+bun run open examples/django-lab/lab.nt
+```
+
+Open the link that it prints. Then:
+
+- **Search** for `LAB-4`. That is your new antibody. Follow its link to the marker, and from there to the cells that carry it.
+- **Explore** from "Th1 cell". It secretes interferon gamma, which acts on macrophages, which secrete interleukin 12, which acts on helper T cells.
+- **Ask** "Which Marker records have no antibody?" Before your mutation there were four. Another one that works is "Which experiments have at least 4 antibodies?"
+
+When the data changes, export and open it again. [docs/django.md](../../docs/django.md) explains how to do all this with your own project, and [docs/graphql-import.md](../../docs/graphql-import.md) how to read an API when you can't run commands in its project.
+
+## With PostgreSQL
+
+Create an empty database, and put its address into the environment before you run `migrate`, `load_example` and the other commands:
+
+```sh
+createdb lab
+export LAB_DATABASE_URL=postgres://localhost/lab
+```
+
+In general the address is `postgres://user:password@host:5432/name`. Leave the password out if it is in your [`~/.pgpass`](https://www.postgresql.org/docs/current/libpq-pgpass.html). For a server on another computer, add `?sslmode=verify-full`.
+
+The PostgreSQL driver, psycopg, needs `libpq`, which comes with PostgreSQL. If it says that `libpq` is missing, run `sudo apt install libpq5` on Debian or Ubuntu. On a Mac, add the folder that holds `pg_config` to your `PATH`.
+
+## What is where
+
+| File | Content |
+|---|---|
+| [lab/models.py](lab/models.py) | The models. Procyon takes its words from here |
+| [lab/schema.py](lab/schema.py) | The API: queries with filters and pages, and two mutations that check what they are given |
+| [lab/views.py](lab/views.py) | Why this API is safe without CSRF tokens |
+| [lab/example.py](lab/example.py) | The records |
+| [lab/tests](lab/tests) | Tests for the API, the export and the records |
+
+The API has no sign-in, so keep it on your own computer, where `runserver` puts it. It also leaves out GraphiQL, Graphene's page for writing queries, because that page loads its code from other servers.
+
+`sh test.sh` runs the tests here and those of the export itself. From the top folder, `sh packaging/ci/postgres.sh sh examples/django-lab/test.sh` runs them on a PostgreSQL that is there only for the test.

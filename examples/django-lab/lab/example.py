@@ -15,11 +15,11 @@ from .models import (
     Antibody, CellType, Cytokine, Experiment, Marker, Sample, Secretion, Site, Staining, Supplier,
     Team)
 
-SURFACE, INSIDE = Marker.Place
+SURFACE, INSIDE = Marker.Location
 LYMPHOID, MYELOID = CellType.Lineage
 CYTOMETRY, SORTING, MICROSCOPY = Experiment.Method
 
-# Name, gene, other names, where it is found, description.
+# Name, gene, other names, location, description.
 MARKERS = [
     ("CD3", "CD3E", "", SURFACE, "Belongs to the T cell receptor and passes its signal on into the cell."),
     ("CD4", "CD4", "", SURFACE, "Helps the T cell receptor to recognise peptides on MHC class II."),
@@ -88,7 +88,7 @@ CELL_TYPES = [
     ("Plasmacytoid dendritic cell", "", "Dendritic cell", "CD123 CD303", "Releases much interferon alpha when it meets a virus."),
 ]
 
-# Name, gene, the cells it acts on, description.
+# Name, gene, target cells, description.
 CYTOKINES = [
     ("Interleukin 1 beta", "IL1B", ["Helper T cell"], "Drives fever and inflammation."),
     ("Interleukin 2", "IL2", ["T cell", "Natural killer cell"], "Makes T cells multiply."),
@@ -228,9 +228,9 @@ EXPERIMENTS = [
 def load() -> int:
     """Fills an empty lab, and says how many records it made."""
     markers = {}
-    for name, gene, others, place, about in MARKERS:
+    for name, gene, others, location, about in MARKERS:
         markers[name] = Marker.objects.create(
-            name=name, gene_symbol=gene, other_names=others, place=place, description=about)
+            name=name, gene_symbol=gene, other_names=others, location=location, description=about)
 
     cells = {}
     for name, lineage, parent, carries, about in CELL_TYPES:
@@ -239,9 +239,9 @@ def load() -> int:
         cells[name].markers.set(markers[marker] for marker in carries.split())
 
     cytokines = {}
-    for name, gene, acts_on, about in CYTOKINES:
+    for name, gene, targets, about in CYTOKINES:
         cytokines[name] = Cytokine.objects.create(name=name, gene_symbol=gene, description=about)
-        cytokines[name].acts_on.set(cells[cell] for cell in acts_on)
+        cytokines[name].target_cells.set(cells[cell] for cell in targets)
     for stimulus, releases in SECRETIONS:
         for cell, names in releases.items():
             for name in names:
