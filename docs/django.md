@@ -43,13 +43,13 @@ Nothing is exported unless you name it, so nobody exports the user accounts in `
 
 ## What stays private
 
-**A field or model is left out when its name says that it holds a password, a secret, a token, a key, a session or an e-mail address, until you name it.**
+**A field or model is left out when its name says that it holds a password, a secret, a token, a key, a session or an e-mail address, until you name it.** [The same rule](private-fields.md) applies to databases.
 
 - What was left out doesn't get into the file in some other way. A record is called what `str()` makes of it. If that would use a field or a model that was left out, the record gets a plain name instead, such as "Sample 42". The command doesn't even read those fields.
 - The command only reads. On PostgreSQL the database enforces this, because everything happens in one read-only transaction.
 - Messages name models, fields and numbers, and never quote your data.
 
-The rule knows names and nothing else. It can't tell that a field called `remarks` holds something personal. Look at your models before you give the file to anyone, and use `--exclude`.
+Look at your models before you give the file to anyone, and use `--exclude` for whatever else is personal.
 
 ## What becomes what
 

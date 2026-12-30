@@ -15,7 +15,8 @@ Model = type[models.Model]
 # "secretion" is no secret.
 PRIVATE = re.compile(
     r"passw(or)?d|passphrase|credential|e_?mail|(^|_)(pwd|session)|(^|_)secrets?(_|$)"
-    r"|token(s|_|$)|(access|api|auth|encryption|private|secret|signing|ssh)_?keys?(_|$)")
+    r"|token(s|_|$)"
+    r"|(access|api|auth|encryption|licen[cs]e|private|secret|signing|ssh)_?keys?(_|$)")
 BY_NAME = "their names say that they may be private. To export one, name it as well"
 
 
@@ -90,7 +91,8 @@ def _is_private_field(field: Any) -> bool:
 
 
 def snake(name: str) -> str:
-    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "_", name).lower()
+    """The name of a model or one inside JSON, written like that of a field."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|\W+", "_", name).lower()
 
 
 def label(field: Any) -> str:

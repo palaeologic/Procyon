@@ -1,10 +1,10 @@
 /** Makes a first mapping from nothing but names, keys and comments. A person can change it afterwards. */
+import { soundsPrivate } from "../private.ts";
 import { LONGEST_CLASS, LONGEST_TERM, type AttributeMapping, type ClassMapping, type LinkMapping, type Mapping } from "./mapping.ts";
 import { datatypeOf, type Column, type ForeignKey, type Structure, type Table } from "./structure.ts";
 
 /** Tables that a web framework or a migration tool keeps for itself. */
 const FRAMEWORK = /^(django|auth|authtoken|account|socialaccount|admin)_|^(sessions?|alembic_version|flyway_schema_history|ar_internal_metadata|spatial_ref_sys)$|(^|_)migrations?(_lock)?$/i;
-const PRIVATE = /passw|passphrase|secret|token|session|e[_-]?mail|credential|(^|_)(pwd|salt)(_|$)|(api|access|private|encryption|signing|ssh|licen[cs]e)[_-]?key/i;
 
 /** In order of preference. A column can also start with the name of its table, such as marker_name. */
 const NAMES = ["name", "title", "label", "displayname", "fullname", "longname", "shortname", "symbol", "code", "identifier", "accession", "slug"];
@@ -35,7 +35,7 @@ export function guess(sources: Source[]): { mapping: Mapping; leftOut: Map<strin
       }
       const usable = (columns: string[]) => columns.length > 0 && columns.every(name => {
         const column = table.columns.find(one => one.name === name);
-        return column && column.type !== "binary" && !PRIVATE.test(name);
+        return column && column.type !== "binary" && !soundsPrivate(name);
       });
       const key = [table.key, ...table.unique.filter(columns => columns.every(name => !table.columns.find(one => one.name === name)?.nullable))].find(usable);
       if (!key) {
@@ -103,9 +103,9 @@ export function guess(sources: Source[]): { mapping: Mapping; leftOut: Map<strin
 function classOf({ source, table, key, bare, words: label }: Kept, taken: Set<string>, leave: (reason: string, count?: number) => void): ClassMapping {
   const linked = new Set(table.links.flatMap(({ columns }) => columns));
   const own = table.columns.filter(({ name }) => !linked.has(name));
-  const open = own.filter(({ name, type }) => !PRIVATE.test(name) && type !== "binary");
-  leave(NO_PRIVATE, own.filter(({ name }) => PRIVATE.test(name)).length);
-  leave(NO_TEXT, own.filter(({ name, type }) => !PRIVATE.test(name) && type === "binary").length);
+  const open = own.filter(({ name, type }) => !soundsPrivate(name) && type !== "binary");
+  leave(NO_PRIVATE, own.filter(({ name }) => soundsPrivate(name)).length);
+  leave(NO_TEXT, own.filter(({ name, type }) => !soundsPrivate(name) && type === "binary").length);
 
   const texts = open.filter(({ type }) => type === "string");
   const squashed = [bare, label].map(squash);
