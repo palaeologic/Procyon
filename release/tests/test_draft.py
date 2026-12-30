@@ -406,6 +406,22 @@ class FormatTests(SafetyTests):
         self.assertEqual(self.about["title"], "one and two")
         self.assertIn("from 2 files", report)
 
+    def test_the_source_has_the_name_of_everything_that_was_opened(self) -> None:
+        lab = self.file(PREFIXES + LAB, "lab.ttl")
+        plain = self.file(PREFIXES + ":x a :Thing .", "plain.ttl")
+        # A datatype has a name as well, and is no source.
+        genes = self.file(PREFIXES + """
+            :percent a rdfs:Datatype ; rdfs:label "Percent" . :g1 a :Gene .
+            <https://example.org/genes> a owl:Ontology ;
+                rdfs:label "Genes, and everything else that anyone could want to know about" .""", "genes.ttl")
+        for files, title in (
+                ((lab, plain), "Example lab and plain"), ((lab, genes, plain), "Example lab and 2 more"),
+                ((genes, lab), "Genes, and everything else that anyone could want to kno… and Example lab")):
+            self.open(*files)
+            records = self.entries["records"]
+            self.assertEqual((self.about["title"], records["origin"], records["version"]),
+                             (title, title, "2.1"))
+
     def test_imports_are_named_as_missing_and_never_fetched(self) -> None:
         with patch("socket.socket", side_effect=AssertionError("went online")):
             _, _, report = self.open(LAB + """<https://example.org/lab>

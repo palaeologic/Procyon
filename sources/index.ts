@@ -41,8 +41,8 @@ export async function gather(args: string[], into: string): Promise<string[]> {
   rmSync(unfinished, { force: true });
   const sink = Bun.file(unfinished).writer();
   try {
-    const names = [...api ? [api.title] : [], ...tables.map(file => basename(file, extname(file)))];
-    const title = opened?.mapping.title ?? names.slice(0, 2).join(" and ");
+    const [first, ...others] = [...opened ? [opened.mapping.title] : [], ...api ? [api.title] : [], ...tables.map(file => basename(file, extname(file)))];
+    const title = others.length < 2 ? [first, ...others].join(" and ") : `${first} and ${others.length} more`;
     const write = (lines: string) => { sink.write(lines); };
     const to = new Export(opened?.mapping.base ?? "https://example.org/tables/", write);
     // The time of reading by this computer's clock, so that a later copy can replace this one. Swedish dates look like 2026-12-30 21:50.
