@@ -9,6 +9,8 @@ owlrl is a separate implementation of the OWL 2 RL rules. What differs on purpos
 - Conclusions are about records. What follows for classes and relationships shows in those.
 - Attributes are never concluded, only used.
 - Two different values where one is possible are a contradiction. owlrl doesn't compare values.
+- From "every A has some B", owlrl finds only a part of what follows. test_typical.py checks the
+  rest in another way.
 
 Not compared here, because owlrl 7.6.2 gets them wrong: `owl:hasKey`, where it forgets to compare
 the last key, and `owl:AllDifferent`, where it forgets the last record. And what OWL 2 RL doesn't
@@ -24,6 +26,7 @@ from rdflib.namespace import OWL, RDF
 import pyoxigraph
 
 from release.ontology import read_ontology
+from release.owl import EXISTS
 from release.reasoner import infer
 from release.terms import SWITCHES, Names
 from release.tests.proofs import check
@@ -51,10 +54,14 @@ class Closure(OWLRL_Semantics):
 
 
 class Maker:
-    """Writes random axioms that OWL 2 RL allows, and random records to go with them."""
+    """Writes random axioms that OWL 2 RL allows, and random records to go with them.
 
-    def __init__(self, seed: int) -> None:
+    With `exists`, some also say that something exists, which is beyond that profile.
+    """
+
+    def __init__(self, seed: int, exists: bool) -> None:
         self._random = Random(seed)
+        self._exists = exists
 
     def one(self, names: str) -> str:
         return ":" + self._random.choice(names)
@@ -82,7 +89,7 @@ class Maker:
         return f"[ owl:onProperty {self.link()} ; owl:someValuesFrom {filler} ]"
 
     def consequence(self, depth: int = 2) -> str:
-        kind = self._random.randrange(9) if depth else 0
+        kind = self._random.randrange(12 if self._exists else 9) if depth else 0
         inner = depth - 1
         if kind < 3:
             return self.one(CLASSES)
@@ -93,6 +100,8 @@ class Maker:
             return f"[ a owl:Class ; owl:complementOf {self.condition(inner)} ]"
         if kind == 5:
             return f"[ owl:onProperty {self.link()} ; owl:hasValue {self.one(RECORDS)} ]"
+        if kind > 8:
+            return f"[ owl:onProperty {self.one(LINKS)} ; owl:someValuesFrom {self.one(CLASSES)} ]"
         most = f'"{self._random.randrange(2)}"^^xsd:nonNegativeInteger'
         if kind == 6:
             return f"[ owl:onProperty {self.link()} ; owl:maxCardinality {most} ]"
@@ -175,20 +184,25 @@ def expected(turtle: str, facts: list, values: list) -> tuple[set[tuple[str, ...
     return found, bool(closure.error_messages)
 
 
-def compare(test: unittest.TestCase, seed: int) -> tuple[int, bool]:
-    maker = Maker(seed)
+def compare(test: unittest.TestCase, seed: int, exists: bool = False) -> tuple[int, bool]:
+    maker = Maker(seed, exists)
     turtle = PREFIXES + WORDS + maker.axioms()
     facts, values = maker.records(), maker.values()
     ontology = read_ontology("words", [quad.triple for quad in pyoxigraph.parse(
         turtle.encode(), pyoxigraph.RdfFormat.TURTLE)], Names({T: ""}),
         [rule for rules in SWITCHES.values() for rule in rules])
-    test.assertEqual(ontology.unused, {}, turtle)
+    test.assertEqual(ontology.unused.keys() - {EXISTS}, set(), turtle)
     found = infer(facts, ontology.content.facts, ontology.rules, values, ontology.own_rules,
                   set(RECORDS))
     check(found, facts, ontology.content.facts, values, ontology.own_rules)
     wanted, wrong = expected(turtle, facts, values)
-    test.assertEqual(set(found.conclusions), wanted, f"seed {seed}\n{turtle}\n{facts}\n{values}")
-    test.assertEqual(bool(found.contradictions), wrong, f"seed {seed}\n{turtle}\n{facts}\n{values}")
+    said = f"seed {seed}\n{turtle}\n{facts}\n{values}"
+    if exists:
+        test.assertLessEqual(wanted, set(found.conclusions), said)
+        test.assertTrue(found.contradictions or not wrong, said)
+    else:
+        test.assertEqual(set(found.conclusions), wanted, said)
+        test.assertEqual(bool(found.contradictions), wrong, said)
     return len(wanted), wrong
 
 
@@ -198,6 +212,10 @@ class ComparisonTests(unittest.TestCase):
         # The examples have to say something, or agreeing on them means nothing.
         self.assertGreater(sum(count for count, _ in results), 1000)
         self.assertGreater(sum(wrong for _, wrong in results), 20)
+
+    def test_no_less_than_owlrl_about_what_only_exists(self) -> None:
+        for seed in range(30):
+            compare(self, seed, exists=True)
 
 
 if __name__ == "__main__":

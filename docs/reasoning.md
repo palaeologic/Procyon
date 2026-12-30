@@ -57,7 +57,7 @@ What a class expression concludes decides which name it needs. "At most one nucl
 
 ## What Procyon does with OWL 2
 
-An expression means one thing as a condition and another as a consequence. "Whatever expresses some CD4 is a helper cell" is easy to check. "A helper cell expresses some CD4" only says that such a thing exists. Procyon never makes up a record, so it has nothing to add there. `owl:equivalentClass` counts both ways, each as far as it goes.
+An expression means one thing as a condition and another as a consequence. "Whatever expresses some CD4 is a helper cell" is easy to check. "A helper cell expresses some CD4" only says that such a thing exists. Procyon never makes up a record, so no link follows. It is still [good for something](#what-exists-without-a-name). `owl:equivalentClass` counts both ways, each as far as it goes.
 
 ### Class expressions
 
@@ -68,20 +68,31 @@ An expression means one thing as a condition and another as a consequence. "What
 | `owl:unionOf` | Yes | No | A lymphocyte is a B cell *or* a T cell. Every B cell is one, but not every lymphocyte is known to be a B cell |
 | `owl:complementOf` | No | Yes | A helper cell is *not* a B cell. If one is both, that is a contradiction |
 | `owl:oneOf` | Yes | Partly | One of CD4 and CD8. As a consequence only for a list of one |
-| `owl:someValuesFrom` | Yes | No | Whatever secretes *some* cytokine is a secreting cell |
+| `owl:someValuesFrom` | Yes | Partly | Whatever secretes *some* cytokine is a secreting cell. As a consequence it leads to classes, never to a link |
 | `owl:allValuesFrom` | No | Yes | A helper cell activates *only* cells. Then whatever it activates is a cell |
 | `owl:hasValue` | Yes | Yes | Whatever expresses CD3 is a T cell, and every T cell expresses CD3 |
 | `owl:hasSelf` | Yes | Yes | Whatever activates itself |
-| At least 1 | Yes | No | The same as "some" |
-| At least 2 or more | No | No | |
+| At least 1 | Yes | Partly | The same as "some" |
+| At least 2 or more | No | Partly | As a consequence it counts as "at least 1" |
 | At most 0 | No | Yes | A contradiction if there is a link |
 | At most 1 | No | Yes | Two links lead to the "same" record |
-| Exactly 0 or 1 | No | Partly | The half that says "at most" |
-| At most, or exactly, 2 or more | No | No | |
+| Exactly 0 or 1 | No | Partly | The half that says "at most", and "at least 1" as above |
+| Exactly 2 or more | No | Partly | As "at least 1" |
+| At most 2 or more | No | No | |
 
 "Some", "only", "has value" and the numbers work with a class (`owl:onClass`) and with a relationship turned around (`owl:inverseOf`).
 
 For attributes, a condition can be a value, a list of values, the declared datatype, or a size between `xsd:minInclusive`, `xsd:minExclusive`, `xsd:maxInclusive` and `xsd:maxExclusive`. Numbers are compared by size, whatever their datatype. Patterns, lengths and other ranges can't be used. Attributes are never concluded, so "has value" with a text or number is a condition only. To check what values look like, use [shapes](release.md#shapes).
+
+### What exists without a name
+
+"Every helper T cell expresses some CD4" doesn't say which one. Procyon adds no link and no record for it. But if another definition says that whatever expresses some CD4 is a CD4-positive cell, then every helper T cell is one. That needs no name, so Procyon concludes it, and says why:
+
+> **Definition of CD4-positive cell.** Whatever is a Helper T cell is a CD4-positive cell, because every Helper T cell expresses a CD4.
+
+This is how ontology editors sort classes. The Margherita of the well-known pizza tutorial becomes a cheesy pizza here too. It works across broader classes and relationships, `rdfs:domain`, transitive relationships, chains, and definitions that build on each other, also when a record brings one part itself. Contradictions are found the same way: "Nothing is both a Vegetarian pizza and an American, because every American has topping a Peperoni sausage, which is a Meat."
+
+Only what is certain counts. Nothing is concluded from where else the unnamed thing may be linked to, which is where inverse and symmetric relationships, `rdfs:range`, "only" and "at most" would come in. One rare case is left out as well: a record is linked to another one, whose class always has a further link, and the two add up only through a chain or through a narrower relationship that is transitive.
 
 ### Axioms
 
@@ -122,11 +133,9 @@ no rule can use: statements that something exists, without saying what (12)
 - **Values are not checked against their datatype.** Shapes do that, before anything is concluded.
 - **Conclusions are about records.** Nothing new is stated about classes and relationships themselves.
 - **An explanation has 100 steps at most.** Whatever would need more is left out, with a note.
-- **It goes further** with `owl:hasSelf`, half of `owl:disjointUnionOf`, sizes of values, "at least one", SWRL and rules of your own.
+- **It goes further** with [what exists without a name](#what-exists-without-a-name), `owl:hasSelf`, half of `owl:disjointUnionOf`, sizes of values, "at least one", SWRL and rules of your own.
 
-A test compares Procyon with [owlrl](https://github.com/RDFLib/OWL-RL), a separate implementation, on small random ontologies. We ran it with 6,000 of them and 101,259 conclusions. Apart from the differences above, both agreed on all of them.
-
-**Procyon doesn't sort your classes.** From "a Margherita has some mozzarella" and "whatever has some cheese is a cheesy pizza", a reasoner in an ontology editor finds that every Margherita is a cheesy pizza. Procyon doesn't, because it doesn't know which mozzarella. If your ontology relies on this, let your editor write down the class hierarchy it has inferred, and release that.
+A test compares Procyon with [owlrl](https://github.com/RDFLib/OWL-RL), a separate implementation, on small random ontologies. We ran it with 6,000 of them and 101,259 conclusions. Apart from the differences above, both agreed on all of them. A second test gives everything that must exist a record of its own, and checks that the same follows without them. We ran it with more than 12,000 random ontologies. Nothing was wrong, and one conclusion was missing, of the rare kind that the section above leaves out.
 
 ## Your own rules
 

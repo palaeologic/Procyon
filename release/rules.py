@@ -60,6 +60,12 @@ class WrittenRule(NamedTuple):
 
 def write(label: str, sentence: str, when: Iterable[Pattern], then: Pattern,
           tests: Iterable[Test] = (), origin: str = "") -> WrittenRule:
+    rule = numbered(when, then, tests)
+    key = f"{RESERVED}rule:{sha256(text_of(rule).encode()).hexdigest()}"
+    return WrittenRule(label, sentence, rule._replace(key=key), origin)
+
+
+def numbered(when: Iterable[Pattern], then: Pattern, tests: Iterable[Test] = ()) -> Rule:
     """Number the variables by first use, so that equal rules get equal texts and keys.
 
     Two variables that have to be equal become one. That also spares trying every pair.
@@ -83,11 +89,9 @@ def write(label: str, sentence: str, when: Iterable[Pattern], then: Pattern,
     for comparison, left, right in tests:
         if comparison == "=" and isinstance(right, int) and first(left) != first(right):
             same[first(right)] = first(left)
-    rule = Rule("", tuple(dict.fromkeys(map(pattern, when))), pattern(then), tuple(
+    return Rule("", tuple(dict.fromkeys(map(pattern, when))), pattern(then), tuple(
         Test(name, renumber(left), renumber(right)) for name, left, right in tests
         if name != "=" or not isinstance(right, int)))
-    key = f"{RESERVED}rule:{sha256(text_of(rule).encode()).hexdigest()}"
-    return WrittenRule(label, sentence, rule._replace(key=key), origin)
 
 
 def text_of(rule: Rule) -> str:
