@@ -4,8 +4,12 @@
  */
 import { Database } from "bun:sqlite";
 import { digest } from "../../engine/digest.ts";
+import { UNIT } from "../../engine/places.ts";
 import { fold } from "../../engine/text.ts";
+import { read, Tally, type Holds } from "../../engine/totals.ts";
 import type { Value } from "./statement.ts";
+import type { Type } from "./structure.ts";
+import { literal } from "./values.ts";
 
 /** `more` asks for the next rows of the statement that `text` began with `inParts`. */
 export type ToFile = { open: string } | { text: string; values: Value[]; inParts?: true } | { more: number };
@@ -18,7 +22,7 @@ let parts: Iterator<object>;
 function open(path: string) {
   database = new Database(path, { readonly: true, safeIntegers: true });
   database.run("PRAGMA busy_timeout = 2000");
-  // The first two compare text exactly the way Explorer does. SQLite has no such functions itself.
+  // These treat text and numbers exactly the way Explorer does. SQLite has no such functions itself.
   const patterns = new Map<string, RegExp>();
   database.function("fold", { deterministic: true }, (text: unknown) => text === null ? null : fold(String(text)));
   database.function("digest", { deterministic: true }, (text: unknown) => text === null ? null : digest(String(text)));
@@ -26,6 +30,18 @@ function open(path: string) {
     const known = patterns.get(pattern) ?? new RegExp(pattern, "u");
     patterns.set(pattern, known);
     return text === null ? null : known.test(String(text));
+  });
+  database.function("stated", { deterministic: true }, (text: unknown, type: Type) => literal(text, type)?.value ?? null);
+  const numberOf = (text: unknown) => typeof text === "string" && text.trim() ? Number(text) : NaN;
+  database.function("number", { deterministic: true }, (text: unknown) => Number.isFinite(numberOf(text)) ? numberOf(text) : null);
+  database.function("degrees", { deterministic: true }, (text: unknown, most: bigint) => Math.abs(numberOf(text)) <= Number(most) ? BigInt(Math.round(numberOf(text) * UNIT)) : null);
+  database.aggregate("numbers", {
+    start: () => ({ tally: new Tally(), holds: "text" as Holds }),
+    step: (all, text: string | null, holds: Holds) => { all.holds = holds; if (text !== null) all.tally.add([read(text, holds)]); },
+    result: ({ tally, holds }) => {
+      const { values, unreadable, sum, smallest, largest } = tally.result(holds);
+      return JSON.stringify([values, unreadable, sum, smallest, largest]);
+    },
   });
   // Opening alone doesn't look at the file yet.
   database.query("SELECT count(*) FROM sqlite_master").get();
