@@ -36,7 +36,7 @@ The graph itself also works without a mouse. The line below it always says what 
 | Ten screens, in light and dark | IBM's accessibility checker with its WCAG 2.2 rules, in Chrome |
 | The way from a search to an explanation | A test that only uses the keyboard |
 | Moving a record | A test with keys, and one with buttons |
-| 320 pixels wide, which equals 400% zoom | A test of every section |
+| 320 pixels wide, which equals 400% zoom | A test of every section, also with a wide font |
 | Buttons and fields of at least 24 by 24 pixels | A test that measures them |
 
 `bun run test:e2e` runs all of these, and so does every change on GitHub. Automated rules find perhaps half of all problems.

@@ -267,8 +267,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
   .top nav span, .toolbar .button.quiet:has(.icon) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (max-width: 900px) {
-  .panels { display: flex; gap: 4px; padding: 5px 10px; background: var(--paper); border-bottom: 1px solid var(--line); }
-  .panels button { flex: 1; justify-content: center; }
+  .panels { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 8px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .panels button { flex: 1 1 auto; justify-content: center; gap: 5px; padding: 6px 4px; }
   .explore, .with-details { grid-template-columns: minmax(0, 1fr); }
   .explore > * { display: none; }
   .explore[data-panel="search"] > .search, .explore[data-panel="graph"] > .workspace { display: flex; }

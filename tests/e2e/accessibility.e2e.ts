@@ -140,9 +140,11 @@ test("a record can be moved without dragging it, by key and by button", async ({
   expect(await places()).toEqual({ target014: [-24, -24] });
 });
 
-test("nothing is cut off or needs sideways scrolling on a 320 pixel wide screen", async ({ page, as }) => {
+// Systems differ in their fonts, and letters on one can be a fifth wider than on another.
+for (const font of ["the system's font", "a wide font"]) test(`nothing is cut off or needs sideways scrolling on a 320 pixel wide screen, with ${font}`, async ({ page, as }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await as("Reader");
+  if (font === "a wide font") await page.addStyleTag({ content: "* { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }" });
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
   expect(await wide()).toBeLessThanOrEqual(320);
   await page.getByRole("button", { name: /Try Target 014/ }).click();
