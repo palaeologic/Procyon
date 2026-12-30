@@ -11,10 +11,11 @@ from .errors import Problems
 from .ontology import Ontology
 from .reasoner import broader
 from .terms import (
-    COMMON, IDENTIFIER, OTHER_NAME, PROCYON, RDF, RESERVED, STANDARD_IRIS, SUBCLASS, TYPE, XSD,
-    Names)
+    COMMON, DIFFERENT, EQUIVALENT_CLASS, IDENTIFIER, OTHER_NAME, PROCYON, RDF, RESERVED,
+    STANDARD_IRIS, SUBCLASS, TYPE, XSD, Names)
 from .text import CODES, DESCRIPTIONS, LABELS, TOO_LONG, is_plain, is_too_long, plain_text
 
+LINKS_ONLY = COMMON.keys() - {OTHER_NAME} | {DIFFERENT}
 PUBLISHER_NOTES = {PROCYON + "uncertain": "uncertain", PROCYON + "note": "other"}
 
 
@@ -111,7 +112,7 @@ class RecordReader:
             else:
                 self._facts[fact] = file
             return None
-        if relation in COMMON and relation != OTHER_NAME:
+        if relation in LINKS_ONLY:
             return "literal where a record or class belongs"
         if is_too_long(target.value):
             return TOO_LONG
@@ -149,7 +150,7 @@ class RecordReader:
 
     def _types(self) -> dict[str, str]:
         """The narrowest recorded class of each record, or the first by identifier of several."""
-        wider = broader(self._ontology.content.facts, SUBCLASS)
+        wider = broader(self._ontology.content.facts, SUBCLASS, EQUIVALENT_CLASS)
         recorded: dict[str, list[str]] = {}
         for key, predicate, target in self._facts:
             if predicate == TYPE:

@@ -35,7 +35,7 @@ export function Definitions({ dark, browse }: { dark: boolean; browse: (type: st
         <td><button type="button" className="cell" onClick={() => pick(item)}>{item.label}</button></td><td>{ends(from)}</td><td>{literal ? "a value" : ends(to)}</td>
         <td>{broader.map(name).join(", ")}</td><td>{literal ? "" : links ? number(links) : "None"}</td></tr>)}</tbody></table></section>
     {schema.rules.length > 0 && <section aria-label="Rules"><h2>Rules</h2><p className="hint">Rules are applied when data is released. Every fact they add is marked Calculated and explains itself.</p>
-      <div className="cards">{schema.rules.map(rule => <ItemRow key={rule.id} item={rule} lookOf={lookOf} current={current === rule.id} onClick={() => pick(rule)}/>)}</div></section>}
+      <div className="cards">{schema.rules.map(rule => <ItemRow key={rule.id} item={{ ...rule, typeLabel: rule.description ?? rule.typeLabel }} lookOf={lookOf} current={current === rule.id} onClick={() => pick(rule)}/>)}</div></section>}
   </main>;
 }
 

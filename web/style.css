@@ -173,8 +173,8 @@ em { font-style: normal; color: var(--muted); font-weight: 400; }
 .record-head p { margin: 2px 0 0; color: var(--muted); }
 .code { margin-right: 8px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font: .84rem ui-monospace, Menlo, monospace; }
 .note { display: flex; gap: 9px; padding: 10px 12px; border-radius: 10px; background: var(--raised); font-size: .92rem; }
-.note.uncertain { background: var(--amber-soft); color: var(--amber); }
-.note.uncertain small { color: inherit; }
+.note:is(.uncertain, .contradiction) { background: var(--amber-soft); color: var(--amber); }
+.note:is(.uncertain, .contradiction) small { color: inherit; }
 .note .icon { margin-top: 3px; }
 .big { font-size: 1.05rem; line-height: 1.6; }
 .statement .icon { vertical-align: -2px; color: var(--muted); }
