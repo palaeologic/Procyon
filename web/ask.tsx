@@ -3,7 +3,7 @@ import { LIMITS, type Item } from "../contract/explorer";
 import { Conditions, emptyQuestion, size, useNames } from "./builder";
 import { useAnswer, useData } from "./data";
 import { Button, Icon, ListState, Mark } from "./parts";
-import { interpret, inWords, isLink, type Question, type Schema } from "./question";
+import { interpret, inWords, isLink, type Question, type Reading, type Schema } from "./question";
 import { from, number, plural } from "./words";
 
 /** Questions without a query language: build one from menus, or write it and see how it was understood. */
@@ -21,15 +21,15 @@ export function Ask({ open }: { open: (item: Item) => void }) {
 function Builder({ schema, open }: { schema: Schema; open: (item: Item) => void }) {
   const [question, setQuestion] = useState<Question>(() => emptyQuestion(schema));
   const [text, setText] = useState("");
-  const [problem, setProblem] = useState<{ problem: string; suggestions?: string[] }>();
+  const [problem, setProblem] = useState<Extract<Reading, { problem: string }>>();
   const [asked, setAsked] = useState<Question>();
   const names = useNames();
   const change = (next: Question) => { setQuestion(next); setProblem(undefined); };
+  const put = (next: Question) => { change(next); setAsked(next); };
   const read = (words: string) => {
     const reading = interpret(words, schema);
-    if ("problem" in reading) return setProblem(reading);
-    change(reading.question);
-    setAsked(reading.question);
+    if ("problem" in reading) setProblem(reading);
+    else put(reading.question);
   };
   const incomplete = JSON.stringify(question.where).includes('"value":""');
   const examples = examplesFor(schema);
@@ -39,7 +39,8 @@ function Builder({ schema, open }: { schema: Schema; open: (item: Item) => void 
       <div className="row"><input id="question" value={text} maxLength={300} autoComplete="off" placeholder={examples[0]} onChange={event => { setText(event.target.value); setProblem(undefined); }}/>
         <button type="submit" className="button main" disabled={!text.trim()}>Ask</button></div>
       {problem ? <div role="alert" className="problem"><p>{problem.problem}</p>
-        {problem.suggestions?.map(one => <Button key={one} label={one} onClick={() => { setText(one); if (!one.endsWith(" ")) read(one); }}/>)}</div>
+        {problem.choices?.map(one => <Button key={JSON.stringify(one)} label={inWords(one, schema)} onClick={() => put(one)}/>)}
+        {problem.starts?.map(one => <Button key={one} label={one + "…"} onClick={() => { setText(one); setProblem(undefined); document.getElementById("question")?.focus(); }}/>)}</div>
         : <p className="hint">Your words stay in this browser. Only the question below is sent. For example: {examples.map((one, i) => <button key={one} type="button" className="link" onClick={() => { setText(one); read(one); }}>{one}{i < examples.length - 1 ? "," : ""}</button>)}</p>}
     </form>
     <section className="builder" aria-label="Question">
@@ -63,8 +64,8 @@ function examplesFor(schema: Schema): string[] {
   const links = schema.relationships.filter(term => !term.literal && term.links > 0 && term.from.length === 1 && label(term.from[0])).sort((a, b) => b.links - a.links);
   const busy = links.find(term => term.links > 20), rare = links.at(-1);
   return [
-    ...busy ? [`Which ${label(busy.from[0])} records have at least 5 ${busy.item.label} links?`] : [],
-    ...rare ? [`Which ${label(rare.from[0])} records have no ${rare.item.label} link?`] : [],
+    ...busy ? [`Which ${label(busy.from[0])} records have at least 5 ${busy.item.label}${/link$/i.test(busy.item.label) ? "s" : " links"}?`] : [],
+    ...rare ? [`Which ${label(rare.from[0])} records have no ${rare.item.label}?`] : [],
   ];
 }
 

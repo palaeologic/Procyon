@@ -3,7 +3,8 @@ import type { Condition, Inputs, Item, LinkCondition, Outputs, RelationshipTerm,
 
 export type Schema = Outputs["schema"];
 export type Question = Pick<Inputs["pattern"], "type" | "where">;
-export type Reading = { question: Question } | { problem: string; suggestions?: string[] };
+/** What was understood, or what wasn't. When a question could mean several things, each of them is offered. */
+export type Reading = { question: Question } | { problem: string; choices?: Question[]; starts?: string[] };
 
 const TESTS: Record<ValueCondition["test"], string> = {
   present: "has a value", absent: "has no value", is: "is", contains: "contains", from: "is at least", to: "is at most",
@@ -34,18 +35,23 @@ export const farClass = (term: RelationshipTerm, direction: "in" | "out") => {
   return classes.length === 1 ? classes[0] : undefined;
 };
 
+/** "Recorded receptor link" already says it is a link, and "Catalogue record" that it is a record. */
+const withNoun = (label: string, noun: string, many: boolean) =>
+  (new RegExp(`${noun}$`, "i").test(label) ? label : `${label} ${noun}`) + (many ? "s" : "");
+
 /** One sentence that means exactly what the question asks. */
 export function inWords({ type, where }: Question, schema: Schema, names: ReadonlyMap<string, string> = new Map()): string {
   const label = (id: string) => [...schema.classes, ...schema.relationships].find(({ item }) => item.id === id)?.item.label ?? names.get(id) ?? id;
   const condition = (one: Condition): string => {
     if (!isLink(one)) return `${label(one.predicate)} ${TESTS[one.test]}${one.value === undefined ? "" : ` “${one.value}”`}`;
     const { predicate, direction, type, item, count = 1, where = [] } = one;
-    const amount = count === "none" ? "no" : count === 1 ? "a" : `at least ${count}`;
-    const end = item ? label(item) : type ? `${count === 1 || count === "none" ? "a" : ""} ${label(type)}`.trim() + (typeof count === "number" && count > 1 ? " records" : "") : "";
-    const link = `${amount} ${label(predicate)}${typeof count === "number" && count > 1 ? " links" : " link"}`;
+    const many = typeof count === "number" && count > 1;
+    const amount = count === "none" ? "no" : many ? `at least ${count}` : "a";
+    const end = item ? label(item) : type ? many ? withNoun(label(type), "record", true) : `a ${label(type)}` : "";
+    const link = `${amount} ${withNoun(label(predicate), "link", many)}`;
     return `${link}${end ? ` ${direction === "out" ? "to" : "from"} ${end}` : direction === "in" ? " from another record" : ""}${where.length ? ` with ${where.map(condition).join(" and ")}` : ""}`;
   };
-  return `${label(type)} records${where.length ? ` with ${where.map(condition).join(", and ")}` : ""}`;
+  return `${withNoun(label(type), "record", true)}${where.length ? ` with ${where.map(condition).join(", and ")}` : ""}`;
 }
 
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -74,25 +80,26 @@ export function interpret(input: string, schema: Schema): Reading {
   const folded = fold(input).replace(/[?.!]+$/, "").replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
   const { text, marks } = markNames(folded, schema);
   const [, start, rest] = /^(?:which|what|find|show(?: me)?|list|all|every)?(?: all| every| the)? ?(<c\d+>)(?: records?)?(?: (?:that |which |who )?(?:(?:have|has|with|having|where|whose)\b)?(.*))?$/.exec(text) ?? [];
-  if (!start) return { problem: "Start with the class you are looking for.", suggestions: schema.classes.filter(term => term.records > 0).slice(0, 4).map(({ item }) => `Which ${item.label} records have `) };
+  if (!start) return { problem: "Start with the class you are looking for.", starts: schema.classes.filter(term => term.records > 0).slice(0, 4).map(({ item }) => `Which ${withNoun(item.label, "record", true)} have `) };
   const at = (mark?: string) => mark === undefined ? undefined : marks[Number(mark.slice(2, -1))];
   const type = at(start)!.item.id;
-  const where: Condition[] = [];
+  const readings: (Condition | Condition[])[] = [];
   const clauses = (rest ?? "").trim().split(/\s*(?:,\s*and\s|,|\sand\s|\sbut\s)\s*/).map(clause => clause.replace(/^(?:that |which )?(?:have|has|with|having|whose|where)\b/, "").trim()).filter(Boolean);
   for (const clause of clauses) {
     const reading = value(clause, at) ?? link(clause, at, type, schema);
-    if ("problem" in reading) {
-      // Each suggestion is the whole question again, with the unclear part settled.
-      return { problem: unmark(reading.problem, at), suggestions: reading.choices?.map(name => unmark(text.replace(clause, `${clause} through ${name}`), at)) };
-    }
-    where.push(reading);
+    if ("problem" in reading) return { problem: unmark(reading.problem, at) };
+    readings.push(reading);
   }
-  return { question: { type, where } };
+  const unclear = readings.findIndex(Array.isArray);
+  if (unclear < 0) return { question: { type, where: readings as Condition[] } };
+  const problem = `Several links fit “${unmark(clauses[unclear], at)}”. Which one do you mean?`;
+  if (readings.filter(Array.isArray).length > 1) return { problem: problem.replace(" Which one do you mean?", " Name the link you mean.") };
+  return { problem, choices: (readings[unclear] as Condition[]).map(choice => ({ type, where: readings.map(one => Array.isArray(one) ? choice : one) })) };
 }
 type At = (mark?: string) => { item: Item; term?: RelationshipTerm } | undefined;
 const unmark = (text: string, at: At) => text.replace(/<[car]\d+>/g, mark => at(mark)!.item.label);
 
-function value(clause: string, at: At): ValueCondition | { problem: string; choices?: string[] } | undefined {
+function value(clause: string, at: At): ValueCondition | { problem: string } | undefined {
   const parts = VALUE.exec(clause.replace(/^an? /, ""));
   if (!parts) return undefined;
   const [, none, mark, missing, present, contains, from, to, text] = parts;
@@ -103,7 +110,8 @@ function value(clause: string, at: At): ValueCondition | { problem: string; choi
   return { predicate, test: contains ? "contains" : from ? "from" : to ? "to" : "is", value: unmark(text, at) };
 }
 
-function link(clause: string, at: At, type: string, schema: Schema): LinkCondition | { problem: string; choices?: string[] } {
+/** One condition, or several when the words fit more than one relationship. */
+function link(clause: string, at: At, type: string, schema: Schema): LinkCondition | LinkCondition[] | { problem: string } {
   const parts = LINK.exec(clause);
   const unknown = { problem: `“${clause}” wasn't understood. Use the names of links and classes from Definitions.` };
   if (!parts) return unknown;
@@ -116,16 +124,16 @@ function link(clause: string, at: At, type: string, schema: Schema): LinkConditi
   const wanted = said === undefined ? undefined : said === "to" ? "out" : "in";
   if (!relationship && !target) return unknown;
   const inFamily = (classes: string[]) => !classes.length || classes.some(one => broader(schema, target!.item.id).includes(one));
-  const fitting = options(schema, type).filter(({ term, direction }) =>
+  const possible = options(schema, type).filter(({ term, direction }) =>
     (!relationship || term.item.id === relationship.item.id) && (!wanted || direction === wanted) &&
     (!target || inFamily(direction === "out" ? term.to : term.from)));
-  const terms = [...new Set(fitting.map(({ term }) => term.item.label))];
-  if (!fitting.length) return { problem: `No link in the definitions fits “${clause}”.` };
-  if (terms.length > 1) {
-    return { problem: `Several links fit “${clause}”. Which one do you mean?`, choices: terms };
-  }
-  return {
-    predicate: fitting[0].term.item.id, direction: fitting[0].direction, ...(target ? { type: target.item.id } : {}),
-    ...(count === 1 ? {} : { count }),
-  };
+  // Links that the definitions tie to these classes come before ones that could join anything.
+  const tied = possible.filter(({ term }) => term.from.length > 0 && term.to.length > 0);
+  // Said without a direction, a link that could go either way is one that starts from these records.
+  const readings = (tied.length ? tied : possible).filter(({ term, direction }, _, all) =>
+    direction === "out" || !all.some(other => other.term === term && other.direction === "out")).map(({ term, direction }): LinkCondition => ({
+    predicate: term.item.id, direction, ...(target ? { type: target.item.id } : {}), ...(count === 1 ? {} : { count }),
+  }));
+  if (!readings.length) return { problem: `No link in the definitions fits “${clause}”.` };
+  return readings.length === 1 ? readings[0] : readings;
 }

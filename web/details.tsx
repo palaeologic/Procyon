@@ -8,21 +8,25 @@ import { ProposeButton } from "./propose";
 import { contents, isItem, keyOf, nameOf, planFor } from "./workspace";
 
 /** The right-hand panel: whatever is selected, where it comes from, and why it is there. */
-export function Details() {
-  const { selection, canGoBack, back, work } = useExplorer();
+export function Details({ terms = false }: { terms?: boolean }) {
+  const { selection: chosen, canGoBack, back, work } = useExplorer();
+  // Beside the definitions, a record that was selected on the graph would be out of place.
+  const selection = terms && (chosen?.kind !== "item" || chosen.item.category === "entity") ? undefined : chosen;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { panel.current?.scrollTo(0, 0); }, [selection]);
   return <aside className="details" aria-label="Details" ref={panel}>
-    {canGoBack && <Button icon="back" label="Back" kind="text" onClick={back}/>}
-    {!selection && <p className="hint">{work ? "Select a record or a link to see where it comes from." : "Details of what you select appear here."}</p>}
+    {canGoBack && selection && <Button icon="back" label="Back" kind="text" onClick={back}/>}
+    {!selection && <p className="hint">{terms ? "Select a class, link or rule to read what it means." : work ? "Select a record or a link to see where it comes from." : "Details of what you select appear here."}</p>}
     {selection && <Selected key={identity(selection)} selection={selection}/>}
   </aside>;
 }
-const identity = (selection: Selection) => selection.kind + ":" + (selection.kind === "item" ? selection.item.id : selection.fact.id);
+const identity = (selection: Selection) => selection.kind + ":" + (selection.kind === "item" ? selection.item.id
+  : selection.kind === "path" ? selection.facts.map(({ id }) => id).join() : selection.fact.id);
 
 function Selected({ selection }: { selection: Selection }) {
   if (selection.kind === "why") return <Why fact={selection.fact}/>;
   if (selection.kind === "fact") return <LinkDetails fact={selection.fact}/>;
+  if (selection.kind === "path") return <PathDetails {...selection}/>;
   return selection.item.category === "entity" ? <RecordDetails item={selection.item}/> : <Definition item={selection.item}/>;
 }
 
@@ -64,7 +68,7 @@ function RecordDetails({ item }: { item: Item }) {
     <Connections item={known}/>
     {attributes.length > 0 && <Section title="Attributes"><dl className="attributes">{attributes.map(fact => <div key={fact.id}>
       <dt><ItemLink item={fact.predicate}/></dt><dd>{nameOf(fact.object)}<Source graphs={graphs} id={fact.graph} kind={fact.kind}/></dd></div>)}</dl></Section>}
-    {types.length > 0 && <Section title="Classes"><ul className="plain">{types.map(fact => <li key={fact.id}>
+    {types.length > 0 && <Section title="Classes"><ul className="list">{types.map(fact => <li key={fact.id}>
       {isItem(fact.object) && <ItemLink item={fact.object}/>}<Source graphs={graphs} id={fact.graph} kind={fact.kind}/>
       {fact.kind === "Calculated" && <Button label="Why?" kind="text" onClick={() => follow({ kind: "why", fact })}/>}</li>)}</ul></Section>}
     <ListState pages={about} what="this record"/>
@@ -77,13 +81,17 @@ function RecordDetails({ item }: { item: Item }) {
   </>;
 }
 
+/** Recorded links first, then the ones that lead furthest. */
+export const inOrder = (groups: Group[]) => [...groups].sort((a, b) =>
+  Number(b.kinds.includes("Original")) - Number(a.kinds.includes("Original")) || b.count - a.count);
+
 /** Relationships with their counts, before anything is loaded. Counts only ever cover what this reader may see. */
 function Connections({ item }: { item: Item }) {
   const { types, graphs } = useData();
   const { filters, setFilters } = useExplorer();
   const [narrow, setNarrow] = useState(Object.values(filters).some(Boolean));
   const counts = useAnswer("relationshipCounts", { id: item.id, ...filters, limit: 100 });
-  const groups = counts.all.flatMap(page => page.data?.groups ?? []);
+  const groups = inOrder(counts.all.flatMap(page => page.data?.groups ?? []));
   const active = Object.values(filters).filter(Boolean).length;
   const set = (change: Partial<Filters>) => setFilters(old => Object.fromEntries(Object.entries({ ...old, ...change }).filter(([, value]) => value)));
   return <Section title="Links" note={<Button icon="filter" label={active ? `Filters: ${active}` : "Filter links"} hideLabel={!active} kind="quiet" pressed={narrow} onClick={() => setNarrow(!narrow)}/>}>
@@ -122,12 +130,6 @@ function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters
   </li>;
 }
 
-/** The deployment's own words about what a link does and doesn't mean. */
-function Notice() {
-  const { session: { notice } } = useData();
-  return notice ? <p className="notice"><Icon name="info" size={16}/><span>{notice}</span></p> : null;
-}
-
 function LinkDetails({ fact }: { fact: Fact }) {
   const { graphs } = useData();
   const { follow } = useExplorer();
@@ -140,7 +142,19 @@ function LinkDetails({ fact }: { fact: Fact }) {
       ? <Button icon="info" label="Why?" kind="main" onClick={() => follow({ kind: "why", fact })}/>
       : graph && <p className="hint">Read from its source on {moment(graph.sourceAt)}. Released on {moment(graph.releasedAt)}.</p>}
     {fact.predicate.description && <Section title={fact.predicate.label}><p>{fact.predicate.description}</p></Section>}
-    <Notice/>
+  </>;
+}
+
+/** A path, one link at a time. Each keeps the direction it was recorded in. */
+function PathDetails({ from: start, to: end, facts }: Extract<Selection, { kind: "path" }>) {
+  const { graphs } = useData();
+  const { follow } = useExplorer();
+  return <>
+    <h2>Path</h2>
+    <p>{plural(facts.length, "link")} from <ItemLink item={start}/> to <ItemLink item={end}/>. This is how the records are linked, not a new fact.</p>
+    <Section title="Step by step"><ol className="premises">{facts.map(fact => <li key={fact.id}>
+      <Statement fact={fact}/><Source graphs={graphs} id={fact.graph} kind={fact.kind}/>
+      {fact.kind === "Calculated" && <Button label="Why?" kind="text" onClick={() => follow({ kind: "why", fact })}/>}</li>)}</ol></Section>
   </>;
 }
 
@@ -174,7 +188,6 @@ function Why({ fact }: { fact: Fact }) {
         <code>{proof.fingerprint}</code><Copy text={proof.fingerprint} label="Copy"/></details>
     </>}
     <ListState pages={answer} what="the explanation"/>
-    <Notice/>
   </>;
 }
 
@@ -192,9 +205,8 @@ export function Definition({ item }: { item: Item }) {
     {known.description && <p>{known.description}</p>}
     {count !== undefined && <p className="hint">{plural(count, "record")} you can see.</p>}
     <p><Source graphs={graphs} id={known.graph} kind="Original"/></p>
-    {facts.length > 0 && <Section title="How it fits in"><ul className="plain">{facts.map(fact => <li key={fact.id}><Statement fact={fact}/></li>)}</ul></Section>}
+    {facts.length > 0 && <Section title="How it fits in"><ul className="list">{facts.map(fact => <li key={fact.id}><Statement fact={fact}/></li>)}</ul></Section>}
     <ListState pages={answer} what="this definition"/>
-    {known.category === "relationship" && <Notice/>}
     {can("propose") && known.category !== "rule" && <ProposeButton item={known} facts={facts}/>}
   </>;
 }
@@ -214,7 +226,7 @@ export function ChangeList({ id }: { id?: string }) {
   return <>
     {answer.last?.data && !before.length && <p className="hint">There is no earlier version to compare with.</p>}
     {before.length > 0 && <p className="hint">Compared with {before.map(graph => `${graph.origin} version ${graph.version}`).join(", ")}.{!changes.length && " Nothing changed."}</p>}
-    <ul className="plain">{changes.map(({ change, fact }) => <li key={change + fact.id} className={change.toLowerCase()}>
+    <ul className="list">{changes.map(({ change, fact }) => <li key={change + fact.id} className={change.toLowerCase()}>
       <b>{change}</b> <Statement fact={fact} plain/> <KindTag kind={fact.kind}/> <small>{graphs.find(graph => graph.id === fact.graph)?.origin}</small></li>)}</ul>
     <ListState pages={answer} what="changes"/>
   </>;

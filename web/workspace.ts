@@ -111,7 +111,9 @@ export function showPath(work: Workspace, input: Inputs["path"], facts: Fact[]):
   return place({ ...work, hidden, path: { input, facts } });
 }
 
-export function showEvidence(work: Workspace, id: string, facts: Fact[]): Workspace {
+/** Puts the recorded links behind a calculated one on the canvas. The definitions behind it have a page of their own. */
+export function showEvidence(work: Workspace, id: string, premises: Fact[]): Workspace {
+  const facts = premises.filter(({ subject, object }) => [subject, object].every(end => isItem(end) && end.category === "entity"));
   return place({ ...work, evidence: { id, facts } });
 }
 

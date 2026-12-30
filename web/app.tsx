@@ -66,7 +66,7 @@ function Shell({ signOut }: { signOut: () => void }) {
       <header className="top">
         <div className="brand"><Logo/><b>{session.title}</b></div>
         <nav aria-label="Sections">{SECTIONS.filter(([key]) => key !== "saved" || can("save")).map(([key, label, icon]) =>
-          <button key={key} type="button" aria-current={section === key ? "page" : undefined} onClick={() => setSection(key)}><Icon name={icon}/><span>{label}</span></button>)}</nav>
+          <button key={key} type="button" title={label} aria-current={section === key ? "page" : undefined} onClick={() => setSection(key)}><Icon name={icon}/><span>{label}</span></button>)}</nav>
         <Freshness onClick={() => setAbout(true)}/>
         <Button icon={dark ? "sun" : "moon"} label={dark ? "Use the light theme" : "Use the dark theme"} hideLabel kind="quiet" onClick={toggleTheme}/>
         <span className="person">{session.name}</span>
@@ -78,7 +78,7 @@ function Shell({ signOut }: { signOut: () => void }) {
         <button key={key} type="button" aria-current={panel === key ? "true" : undefined} onClick={() => setPanel(key)}><Icon name={icon}/>{label}</button>)}</nav>}
       {section === "explore" && <Explore dark={dark} panel={panel} setPanel={setPanel} search={search} setSearch={change} go={setSection}/>}
       {section === "ask" && <Ask open={openRecord}/>}
-      {section === "definitions" && <div className="with-details"><Definitions dark={dark} browse={browse}/><Details/></div>}
+      {section === "definitions" && <div className="with-details"><Definitions dark={dark} browse={browse}/><Details terms/></div>}
       {section === "saved" && <Saved open={openSaved}/>}
       {session.notice && <footer className="bottom"><span>{session.notice}</span><a href="/licences.txt" target="_blank" rel="noreferrer">Licences</a></footer>}
     </div>

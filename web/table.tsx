@@ -7,7 +7,7 @@ import { from, number, plural } from "./words";
 import { contents, keyOf, nameOf, type Expansion } from "./workspace";
 
 type Column = "from" | "relationship" | "to" | "kind" | "source";
-const COLUMNS: [Column, string][] = [["from", "From"], ["relationship", "Relationship"], ["to", "To"], ["kind", "Original or calculated"], ["source", "Source"]];
+const COLUMNS: [Column, string][] = [["from", "From"], ["relationship", "Relationship"], ["to", "To"], ["kind", "Kind"], ["source", "Source"]];
 const order = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 /** The same records and links as the graph, for reading, sorting and for people who don't use the graph. */
@@ -20,7 +20,7 @@ export function Table() {
     from: fact.subject.label, relationship: fact.predicate.label, to: nameOf(fact.object), kind: fact.kind, source: from(graphs, fact.graph),
   })[which];
   const rows = column ? [...facts].sort((a, b) => order.compare(text(a, column), text(b, column)) * (down ? -1 : 1)) : facts;
-  const chosen = selection && selection.kind !== "item" ? selection.fact.id : undefined;
+  const chosen = !selection || selection.kind === "item" ? [] : selection.kind === "path" ? selection.facts.map(({ id }) => id) : [selection.fact.id];
   const link = (item: Item) => <button type="button" className="cell" onClick={() => show({ kind: "item", item })}>{item.label}</button>;
   const name = ({ plan, facts }: Expansion) => facts[0]?.predicate.label ?? plan.predicate;
   return <div className="table-view" role="region" aria-label="Records and links on the graph" tabIndex={0}>
@@ -33,7 +33,7 @@ export function Table() {
       <thead><tr>{COLUMNS.map(([key, title]) => <th key={key} scope="col" aria-sort={column !== key ? undefined : down ? "descending" : "ascending"}>
         <button type="button" onClick={() => sort({ column: key, down: column === key && !down })}>{title}<span aria-hidden="true">{column !== key ? "" : down ? " ↓" : " ↑"}</span></button>
       </th>)}</tr></thead>
-      <tbody>{rows.map(fact => <tr key={fact.id} aria-current={chosen === fact.id || undefined}>
+      <tbody>{rows.map(fact => <tr key={fact.id} aria-current={chosen.includes(fact.id) || undefined}>
         <td>{link(fact.subject)}</td>
         <td><button type="button" className="cell" onClick={() => show({ kind: "fact", fact })}>{fact.predicate.label}</button></td>
         <td>{link(fact.object as Item)}</td>

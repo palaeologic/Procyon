@@ -33,13 +33,21 @@ export function Gate({ children }: { children: (session: Session, signOut: () =>
   }, []);
 
   useEffect(() => {
-    const [, action, value] = /^#(code|sign-in)=([A-Za-z0-9_-]+)$/.exec(location.hash) ?? [];
-    if (action) history.replaceState(null, "", "/");
-    if (action === "sign-in") problem.current = "Signing in didn't work. Please try again.";
-    const first = action === "code" ? post("/sign-in", { code: value }).catch(() => {
-      problem.current = "That link has already been used. The terminal that runs the demo shows a new one.";
-    }) : Promise.resolve();
-    void first.then(check);
+    const arrive = async () => {
+      const [, action, value] = /^#(code|sign-in)=([A-Za-z0-9_-]+)$/.exec(location.hash) ?? [];
+      if (action) history.replaceState(null, "", "/");
+      if (action === "sign-in") problem.current = "Signing in didn't work. Please try again.";
+      if (action === "code") {
+        await post("/sign-in", { code: value }).catch(() => {
+          problem.current = "That link has already been used. The terminal that runs the demo shows a new one.";
+        });
+      }
+      await check();
+    };
+    void arrive();
+    // Opening another sign-in link in the same tab doesn't load the page again.
+    const follow = () => { if (location.hash.startsWith("#code=")) void arrive(); };
+    window.addEventListener("hashchange", follow);
     const timer = setInterval(() => void check(), CHECK_EVERY);
     const again = () => void check();
     const wake = () => {
@@ -52,6 +60,7 @@ export function Gate({ children }: { children: (session: Session, signOut: () =>
     document.addEventListener("visibilitychange", wake);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("hashchange", follow);
       window.removeEventListener(ACCESS_CHANGED, again);
       document.removeEventListener("visibilitychange", wake);
     };

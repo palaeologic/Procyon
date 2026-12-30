@@ -35,7 +35,7 @@ export function Search({ state, change, focusRequest }: {
       <label className="search-box">
         <span className="unseen">Search records, classes and relationships</span>
         <input ref={input} type="search" value={text} maxLength={96} autoComplete="off" spellCheck={false}
-          placeholder="Search records and definitions" onChange={event => change({ text: event.target.value })}/>
+          placeholder="Search" onChange={event => change({ text: event.target.value })}/>
       </label>
       <Button icon="filter" label={filters ? `Filters: ${filters}` : "Filters"} hideLabel={!filters} kind="quiet" pressed={open} onClick={() => setOpen(!open)}/>
     </div>
@@ -56,7 +56,8 @@ export function Search({ state, change, focusRequest }: {
         {item.label} <small>{number(count)}</small></button>)}
     </div>}
     <div className="search-list" ref={list}>
-      <p className="count" role="status">{shown.last?.data && (shown.last.total ? plural(shown.last.total, "result") : "Nothing found. Check the spelling, or try part of the name.")}</p>
+      <p className="count" role="status">{shown.last?.data && (shown.last.total ? plural(shown.last.total, "result")
+        : graphs.length ? "Nothing found. Check the spelling, or try part of the name." : "There is nothing to search yet.")}</p>
       {items.map((item: Item) => <ItemRow key={item.id} item={item} lookOf={lookOf} onClick={() => openItem(item)}
         current={selection?.kind === "item" && selection.item.id === item.id}/>)}
       <ListState pages={found} what="results"/>

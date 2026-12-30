@@ -1,7 +1,7 @@
 import cytoscape, { type Core } from "cytoscape";
 import { useEffect, useMemo, useRef } from "react";
 import type { Item, Outputs } from "../contract/explorer";
-import { fitGraph, iconImage, sheet } from "./canvas";
+import { breakable, fitGraph, iconImage, sheet } from "./canvas";
 import { useAnswer, useData } from "./data";
 import { useExplorer } from "./explorer";
 import { arrange, type Pair } from "./layout";
@@ -65,7 +65,8 @@ function SchemaMap({ schema, dark, current, pick }: { schema: Schema; dark: bool
     const ids = schema.classes.map(({ item }) => item.id);
     const pairs = edges.map(({ from, to }): Pair => [from, to]);
     const busiest = [...ids].sort((a, b) => pairs.filter(pair => pair.includes(b)).length - pairs.filter(pair => pair.includes(a)).length)[0];
-    const positions = arrange("radial", busiest, ids, pairs);
+    // More room than between records, because here every link shows its name.
+    const positions = new Map([...arrange("radial", busiest, ids, pairs)].map(([id, { x, y }]) => [id, { x: x * 1.6, y: y * 1.12 }]));
     cy.style([...sheet(dark), { selector: "edge", style: {
       "label": "data(label)", "font-size": 10.5, "color": dark ? "#c9d8de" : "#36505c", "font-family": "system-ui, sans-serif", "text-wrap": "wrap", "text-max-width": "110px",
       "text-background-color": dark ? "#10222b" : "#ffffff", "text-background-opacity": 0.92, "text-background-padding": "3px", "control-point-step-size": 62, "loop-direction": "-45deg", "loop-sweep": "50deg",
@@ -76,7 +77,7 @@ function SchemaMap({ schema, dark, current, pick }: { schema: Schema; dark: bool
         ...schema.classes.map(({ item }) => {
           const look = lookOf({ ...item, category: "entity", type: item.id });
           const [ink, fill] = dark ? [look.darkInk, look.darkFill] : [look.ink, look.fill];
-          return { group: "nodes" as const, position: { ...positions.get(item.id)! }, data: { id: "n:" + item.id, label: shorten(item.label, 32), size: 11.5, ink, fill, shape: look.shape, icon: iconImage(look.icon, ink) } };
+          return { group: "nodes" as const, position: { ...positions.get(item.id)! }, data: { id: "n:" + item.id, label: breakable(shorten(item.label, 32)), size: 11.5, ink, fill, shape: look.shape, icon: iconImage(look.icon, ink) } };
         }),
         ...edges.map(({ id, from, to, label, broader }) => ({ group: "edges" as const, classes: broader ? "broader" : "", data: { id: "f:" + id, source: "n:" + from, target: "n:" + to, label: shorten(label, 40), color: dark ? "#8ea9b4" : "#6b8894" } })),
       ]);
@@ -91,5 +92,5 @@ function SchemaMap({ schema, dark, current, pick }: { schema: Schema; dark: bool
     cy.elements(".selected").removeClass("selected");
     if (current) cy.elements().filter(element => element.id() === "n:" + current || element.id().startsWith(`f:${current} `)).addClass("selected");
   }, [current, schema, dark]);
-  return <figure className="schema-map"><div ref={box} aria-hidden="true"/><figcaption><Icon name="info" size={14}/> Select a class or link to read about it. Dotted lines mean “kind of”.</figcaption></figure>;
+  return <figure className="schema-map"><div ref={box} className="schema-drawing" aria-hidden="true"/><figcaption><Icon name="info" size={14}/> Select a class or link to read about it. Dotted lines mean “kind of”.</figcaption></figure>;
 }

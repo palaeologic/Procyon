@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import type { Layout } from "../contract/session";
+import { useEffect, useState } from "react";
 import { Canvas } from "./canvas";
 import { useAnswer, useData } from "./data";
-import { Details } from "./details";
+import { Details, inOrder } from "./details";
 import { PathDialog } from "./dialogs";
 import { useExplorer } from "./explorer";
 import { contentsAsJson, linksAsCsv, save } from "./export";
@@ -19,6 +18,11 @@ export function Explore({ dark, panel, setPanel, search, setSearch, go }: {
   dark: boolean; panel: Panel; setPanel: (panel: Panel) => void; search: SearchState; setSearch: (change: Partial<SearchState>) => void; go: (section: "ask" | "definitions" | "saved") => void;
 }) {
   const { selection, work, table, message, busy, cancel, dismiss } = useExplorer();
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(dismiss, 7000);
+    return () => clearTimeout(timer);
+  }, [message, dismiss]);
   const [focus, setFocus] = useState(0);
   // On a narrow screen only one panel fits, so go to where something just happened.
   useEffect(() => { if (selection && !(selection.kind === "item" && selection.item.id === work?.seed.id)) setPanel("details"); }, [selection, work?.seed.id, setPanel]);
@@ -46,7 +50,7 @@ export function Explore({ dark, panel, setPanel, search, setSearch, go }: {
 }
 
 function Toolbar() {
-  const { work, table, setTable, relayout, undo, redo, canUndo, canRedo, busy, selection } = useExplorer();
+  const { work, table, setTable, undo, redo, canUndo, canRedo, busy, selection } = useExplorer();
   const { can, graphs, snapshot, session: { notice } } = useData();
   const [dialog, setDialog] = useState<"path" | "save">();
   const drawn = contents(work!);
@@ -54,11 +58,7 @@ function Toolbar() {
   return <div className="toolbar" role="toolbar" aria-label="Graph">
     <div className="switch" role="group" aria-label="Show as">
       <Button icon="explore" label="Graph" pressed={!table} onClick={() => setTable(false)}/><Button icon="table" label="Table" pressed={table} onClick={() => setTable(true)}/></div>
-    <p className="tally">{plural(drawn.items.length, "record")}, {plural(drawn.facts.length, "link")}</p>
-    <Button icon="undo" label="Undo" hideLabel kind="quiet" disabled={!canUndo || !!busy} onClick={undo}/><Button icon="redo" label="Redo" hideLabel kind="quiet" disabled={!canRedo || !!busy} onClick={redo}/>
-    {!table && <label className="compact"><span className="unseen">Arrange</span><select value={work!.layout} onChange={event => relayout(event.target.value as Layout)}>
-      <option value="radial">Around the start</option><option value="layers">In columns</option><option value="grid">In a grid</option></select></label>}
-    {!table && <Button label="Tidy" title="Arrange everything again" kind="quiet" onClick={() => relayout(work!.layout)}/>}
+    <Button icon="undo" label="Undo" hideLabel kind="quiet" disabled={!canUndo || !!busy} onClick={undo}/><Button icon="redo" label="Redo" hideLabel kind="quiet" disabled={!canRedo || !!busy} onClick={redo}/><span className="spacer"/>
     <Button icon="path" label="Find a path" kind="quiet" onClick={() => setDialog("path")}/>
     {can("save") && <Button icon="saved" label="Save view" kind="quiet" onClick={() => setDialog("save")}/>}
     {can("export") && drawn.facts.length > 0 && <label className="compact"><span className="unseen">Export</span><select value="" onChange={event => {
@@ -76,7 +76,7 @@ function Beginning() {
   const { lookOf } = useData();
   const { seed } = work!;
   const counts = useAnswer("relationshipCounts", { id: seed.id, ...filters, limit: 100 });
-  const groups = counts.all.flatMap(page => page.data?.groups ?? []);
+  const groups = inOrder(counts.all.flatMap(page => page.data?.groups ?? []));
   return <div className="beginning">
     <Mark look={lookOf(seed)} size={64}/><h2>{seed.label}</h2><p>{seed.typeLabel}</p>
     {groups.length > 0 && <><p className="lead">Choose what to follow. Nothing is loaded until you do.</p>
@@ -91,8 +91,10 @@ function Beginning() {
 function Start({ browse, go }: { browse: (type: string) => void; go: (section: "ask" | "definitions" | "saved") => void }) {
   const { types, lookOf, session, catalog, can, graphs } = useData();
   const { openView } = useExplorer();
+  // A class that others belong to would only repeat their records here.
+  const broader = new Set(useAnswer("schema", {}).last?.data?.classes.flatMap(term => term.broader));
   const example = useAnswer("describe", session.start ? { id: session.start, limit: 1 } : undefined).last?.data?.item;
-  const classes = useMemo(() => types.filter(({ count }) => count > 0), [types]);
+  const classes = types.filter(({ item, count }) => count > 0 && !broader.has(item.id));
   const way = (icon: IconName, title: string, text: string, onClick: () => void) => <button type="button" onClick={onClick}><Icon name={icon} size={22}/><b>{title}</b><span>{text}</span></button>;
   if (catalog.last?.data && !graphs.length) {
     return <div className="start"><h1>There is nothing here for you yet</h1><p className="lead">You are signed in, but there is no data you can see. If you expected some, ask the person who manages access.</p></div>;

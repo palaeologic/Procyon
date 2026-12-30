@@ -11,7 +11,8 @@ import type { Position } from "./layout";
 export type Selection =
   | { kind: "item"; item: Item }
   | { kind: "fact"; fact: Fact }
-  | { kind: "why"; fact: Fact };
+  | { kind: "why"; fact: Fact }
+  | { kind: "path"; from: Item; to: Item; facts: Fact[] };
 
 const DEPTH = 50;
 
@@ -62,6 +63,7 @@ export function useExplorerState() {
       if (task.current === current) setBusy(undefined);
     }
   }, [snapshot, noticeOutdated]);
+  const dismiss = useCallback(() => setMessage(undefined), []);
   const cancel = useCallback(() => { task.current?.abort(); setBusy(undefined); }, []);
 
   const openView = useCallback((view: View) => run("Opening the view", async (ask, signal) => {
@@ -116,9 +118,10 @@ export function useExplorerState() {
         const facts = reply.data.paths[pick];
         if (!facts) return setMessage(`No path of ${plural(input.hops, "link")} or fewer connects these two records in the data you can see.`);
         commit(change.showPath(work, input, facts));
-        show({ kind: "fact", fact: facts[0] });
+        const end = (id: string) => facts.flatMap(({ subject, object }) => [subject, object as Item]).find(item => item.id === id)!;
+        show({ kind: "path", from: end(input.from), to: end(input.to), facts });
         const others = reply.data.paths.length - 1;
-        setMessage(`Found a path of ${plural(facts.length, "link")}.${others ? ` ${others}${reply.truncated ? " or more" : ""} others are just as short.` : ""}`);
+        setMessage(`Found a path of ${plural(facts.length, "link")}.${others ? ` ${others}${reply.truncated ? " or more" : ""} ${others === 1 ? "other is" : "others are"} just as short.` : ""}`);
       }),
     };
   }, [work, commit, run, show, follow]);
@@ -141,7 +144,7 @@ export function useExplorerState() {
 
   return {
     work, selection, canGoBack: trail.length > 0, table, filters, busy, message, canUndo: past.length > 0, canRedo: future.length > 0,
-    show, follow, back, setTable, setFilters, openItem, openView, cancel, update, dismiss: () => setMessage(undefined),
+    show, follow, back, setTable, setFilters, openItem, openView, cancel, update, dismiss,
     undo: () => travel(false), redo: () => travel(true), ...actions,
   };
 }

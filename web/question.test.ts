@@ -3,7 +3,7 @@ import type { Reply } from "../contract/explorer";
 import { valid } from "../engine/request";
 import { Engine } from "../engine/index";
 import { open, STANDARD, twoAudiences } from "../engine/fixture";
-import { interpret, inWords, options, type Question } from "./question";
+import { interpret, inWords, options, type Question, type Schema } from "./question";
 
 const engine = new Engine(open(twoAudiences(), STANDARD), "test");
 const schema = (engine.answer({ v: 1, op: "schema", input: {} }) as Reply<"schema">).data!;
@@ -39,12 +39,16 @@ describe("a question in words", () => {
   });
 
   test("never picks a winner when several links fit, and says what would settle it", () => {
-    const reading = interpret("Targets with at least 2 receptors, and status is archived", schema);
-    expect(reading).toEqual({
+    // Two links could lead to a receptor, once the definitions say so for both.
+    const open: Schema = { ...schema, relationships: schema.relationships.map(term => term.item.id === "associated" ? { ...term, from: ["Target"], to: ["Receptor"] } : term) };
+    const status = { predicate: "status", test: "is" as const, value: "archived" };
+    expect(interpret("Targets with at least 2 receptors, and status is archived", open)).toEqual({
       problem: "Several links fit “at least 2 Receptor”. Which one do you mean?",
-      suggestions: ["Association", "Next to", "Recorded link"].map(name => `Target with at least 2 Receptor through ${name}, and Status is archived`),
+      choices: ["associated", "recorded"].map(predicate => ({ type: "Target", where: [{ predicate, direction: "out", type: "Receptor", count: 2 }, status] })),
     });
-    for (const suggestion of (reading as { suggestions: string[] }).suggestions) expect(interpret(suggestion, schema)).toHaveProperty("question");
+    expect(interpret("Targets with a receptor and no receptor", open)).toEqual({ problem: "Several links fit “a Receptor”. Name the link you mean." });
+    // A link that could join anything doesn't compete with one that is defined for these classes.
+    expect(read("targets with at least 2 receptors")).toEqual({ type: "Target", where: [{ ...recorded, type: "Receptor", count: 2 }] });
     expect(read("targets with at least 2 receptors through recorded link")).toEqual({ type: "Target", where: [{ ...recorded, type: "Receptor", count: 2 }] });
   });
 
@@ -63,9 +67,9 @@ describe("a question in words", () => {
     }
     expect(inWords({ type: "Target", where: [{ ...recorded, type: "Receptor", count: 3 }, { predicate: "associated", direction: "out", count: "none" },
       { predicate: "status", test: "is", value: "Recorded" }] }, schema))
-      .toBe("Target records with at least 3 Recorded link links to Receptor records, and no Association link, and Status is “Recorded”");
+      .toBe("Target records with at least 3 Recorded links to Receptor records, and no Association link, and Status is “Recorded”");
     expect(inWords({ type: "Target", where: [{ ...recorded, where: [{ predicate: "near", direction: "out", item: "x" }] }] }, schema, new Map([["x", "Receptor 7"]])))
-      .toBe("Target records with a Recorded link link with a Next to link to Receptor 7");
+      .toBe("Target records with a Recorded link with a Next to link to Receptor 7");
   });
 });
 

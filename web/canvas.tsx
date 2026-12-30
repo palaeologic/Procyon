@@ -1,6 +1,7 @@
 import cytoscape, { type Core, type ElementDefinition, type StylesheetJson } from "cytoscape";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Fact, Graph, Item } from "../contract/explorer";
+import type { Layout } from "../contract/session";
 import { useData } from "./data";
 import { useExplorer, type Selection } from "./explorer";
 import { ITEM, type Position } from "./layout";
@@ -28,13 +29,13 @@ export function linesOf({ facts }: Contents): Map<string, Line> {
 
 export function sheet(dark: boolean): StylesheetJson {
   const [accent, paper, ink] = dark ? ["#7fe3d3", "#10222b", "#e8f1f4"] : ["#0b6f65", "#ffffff", "#1b2f3a"];
-  const font = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const font = "system-ui, -apple-system, \"Segoe UI\", sans-serif";
   return [
     { selector: "node", style: {
       "width": ITEM.width, "height": ITEM.height, "shape": "data(shape)" as cytoscape.Css.NodeShape, "background-color": "data(fill)",
       "border-width": 1.5, "border-color": "data(ink)", "label": "data(label)", "color": "data(ink)", "font-family": font,
       "font-size": "data(size)", "font-weight": 600, "text-valign": "center", "text-halign": "center", "text-margin-y": 10,
-      "text-wrap": "wrap", "text-max-width": "82px", "text-overflow-wrap": "anywhere", "min-zoomed-font-size": 5,
+      "text-wrap": "wrap", "text-max-width": "82px", "text-overflow-wrap": "whitespace", "min-zoomed-font-size": 5,
       "background-image": "data(icon)", "background-width": 17, "background-height": 17, "background-position-x": "50%", "background-position-y": "7px",
       "background-image-containment": "over", "overlay-opacity": 0,
     } },
@@ -74,6 +75,9 @@ export function iconImage(name: keyof typeof ICONS, color: string): string {
   return image;
 }
 
+/** Lets a word that is wider than an item break, without breaking ordinary words. */
+export const breakable = (text: string) => text.replace(/\S{14,}/g, word => word.replace(/(.{12})(?=.)/g, "$1\u200b"));
+
 function elements(work: Workspace, lines: Map<string, Line>, lookOf: LookOf, dark: boolean): (ElementDefinition & { position?: Position })[] {
   const { items, facts, more } = contents(work);
   return [
@@ -82,12 +86,12 @@ function elements(work: Workspace, lines: Map<string, Line>, lookOf: LookOf, dar
       const [ink, fill] = dark ? [look.darkInk, look.darkFill] : [look.ink, look.fill];
       return {
         group: "nodes" as const, classes: item.id === work.seed.id ? "seed" : "", position: work.positions.get(item.id),
-        data: { id: "n:" + item.id, label: shorten(item.label, 36), size: item.label.length > 24 ? 10 : 11.5, ink, fill, shape: look.shape, icon: iconImage(look.icon, ink) },
+        data: { id: "n:" + item.id, label: breakable(shorten(item.label, 36)), size: item.label.length > 24 ? 10 : 11.5, ink, fill, shape: look.shape, icon: iconImage(look.icon, ink) },
       };
     }),
     ...more.map(({ id, left }) => ({
       group: "nodes" as const, classes: "more", position: work.positions.get(id),
-      data: { id: "n:" + id, label: left === undefined ? "Show more" : `+${number(left)} more`, size: 11.5, ink: "", fill: "", shape: "round-rectangle", icon: "none" },
+      data: { id: "n:" + id, label: left === undefined ? "Show more" : `+${number(left)} more`, size: 11.5, ink: "#000", fill: "#fff", shape: "round-rectangle", icon: "none" },
     })),
     ...facts.map(({ id, subject, predicate, object, kind }) => ({
       group: "edges" as const, classes: kind === "Calculated" ? "calculated" : "",
@@ -97,7 +101,7 @@ function elements(work: Workspace, lines: Map<string, Line>, lookOf: LookOf, dar
       },
     })),
     ...more.map(({ id, expansion }) => ({
-      group: "edges" as const, classes: "more", data: { id: "f:" + id, source: "n:" + expansion.plan.id, target: "n:" + id },
+      group: "edges" as const, classes: "more", data: { id: "f:" + id, source: "n:" + expansion.plan.id, target: "n:" + id, color: "#000" },
     })),
   ];
 }
@@ -150,8 +154,13 @@ function describeAt(id: string | undefined, { items, facts, more }: Contents, gr
   return { text: `Showing ${number(shown)}${total === undefined ? "" : ` of ${number(total)}`}. Select to add the next ones.` };
 }
 
-const idOf = (selection?: Selection) => !selection ? undefined
-  : selection.kind === "item" ? "n:" + selection.item.id : "f:" + selection.fact.id;
+/** Everything on the canvas that belongs to what is selected. A path is selected as a whole. */
+function idsOf(selection?: Selection): string[] {
+  if (!selection) return [];
+  if (selection.kind === "item") return ["n:" + selection.item.id];
+  if (selection.kind !== "path") return ["f:" + selection.fact.id];
+  return ["n:" + selection.from.id, "n:" + selection.to.id, ...selection.facts.map(fact => "f:" + fact.id)];
+}
 
 export function Canvas({ dark }: { dark: boolean }) {
   const explorer = useExplorer();
@@ -165,7 +174,8 @@ export function Canvas({ dark }: { dark: boolean }) {
   const [help, setHelp] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const graph = useRef<Core | undefined>(undefined);
-  const selected = idOf(explorer.selection);
+  const chosen = useMemo(() => idsOf(explorer.selection), [explorer.selection]);
+  const [selected] = chosen;
 
   // Cytoscape calls back long after a render, so it always looks up the latest one here.
   const latest = useRef({ explorer, drawn });
@@ -211,9 +221,9 @@ export function Canvas({ dark }: { dark: boolean }) {
   useEffect(() => {
     const cy = graph.current!;
     cy.batch(() => {
-      for (const [name, id] of [["selected", selected], ["pointed", pointed], ["focused", focused]] as const) {
+      for (const [name, ids] of [["selected", chosen], ["pointed", [pointed]], ["focused", [focused]]] as const) {
         cy.elements("." + name).removeClass(name);
-        if (id) cy.getElementById(id).addClass(name);
+        for (const id of ids) if (id) cy.getElementById(id).addClass(name);
       }
       cy.nodes().forEach(node => {
         const item = drawn.items.find(({ id }) => "n:" + id === node.id());
@@ -224,7 +234,7 @@ export function Canvas({ dark }: { dark: boolean }) {
         if (fact) edge.style("display", off.has(fact.kind + " " + fact.predicate.id) ? "none" : "element");
       });
     });
-  }, [selected, pointed, focused, off, drawn, dark]);
+  }, [chosen, pointed, focused, off, drawn, dark]);
 
   const zoom = (factor: number) => {
     const cy = graph.current!;
@@ -283,6 +293,9 @@ export function Canvas({ dark }: { dark: boolean }) {
       <Button icon="fit" label="Show everything" hideLabel kind="quiet" onClick={() => fitGraph(graph.current!)}/>
       <Button icon="keyboard" label="Moving around" hideLabel kind="quiet" pressed={help} onClick={() => setHelp(!help)}/>
     </div>
+    <div className="canvas-layout"><select aria-label="Arrange" value={work.layout} onChange={event => explorer.relayout(event.target.value as Layout)}>
+      <option value="radial">Around the start</option><option value="layers">In columns</option><option value="grid">In a grid</option></select>
+      <Button label="Tidy" title="Arrange everything again" onClick={() => explorer.relayout(work.layout)}/></div>
     <div className={help ? "canvas-help" : "unseen"} id="canvas-help">
       <p>Arrow keys move between records. With Shift, they move between the links of a record. Enter shows the details. Plus and minus zoom, and 0 shows everything. The table holds the same records and links.</p>
       {help && <div className="pan" role="group" aria-label="Move the view">
@@ -299,7 +312,7 @@ export function Canvas({ dark }: { dark: boolean }) {
       {[...lines.values()].map(({ key, predicate, kind, colors }) => <button key={key} type="button" aria-pressed={!off.has(key)} onClick={() => toggle(key)}>
         <span className={`key-line ${kind.toLowerCase()}`} style={{ borderColor: colors[dark ? 1 : 0] }}/>{predicate.label} · {kind}</button>)}
     </div>
-    <p className="detail-line">{line ?? "Point at a record or link to read it here."}</p>
+    <p className="detail-line"><span>{line ?? "Point at a record or link to read it here."}</span><small>{plural(items.length, "record")}, {plural(facts.length, "link")}</small></p>
     <p className="unseen" aria-live="polite">{spoken}</p>
   </div>;
 }

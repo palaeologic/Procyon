@@ -24,7 +24,7 @@ export const ICONS = {
   save: "M12 4v11M7 10.5l5 5 5-5M4.5 20h15", history: "M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4.5l3 2", link: "M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.5 1.5M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1.5-1.5",
   bin: "M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.5 11v5.5M13.5 11v5.5", rule: "M5.5 3.5h13v17h-13ZM9 8.5h6M9 12h6M9 15.5h3", class: "M12 3.5 3 8l9 4.5L21 8ZM3 12.5 12 17l9-4.5", filter: "M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
   diamond: "M12 3 3 12l9 9 9-9Z", cube: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM20 7.5 12 12 4 7.5M12 12v9", ring: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
-  bars: "M5 20V10M12 20V4M19 20v-7", drop: "M12 3.5c4 5 6 7.7 6 10.5a6 6 0 0 1-12 0c0-2.8 2-5.5 6-10.5Z", folder: "M3 6h6.5l2 2.5H21V19H3Z", star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8Z", dot: "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  bars: "M5 20V10M12 20V4M19 20v-7", drop: "M12 3.5c4 5 6 7.7 6 10.5a6 6 0 0 1-12 0c0-2.8 2-5.5 6-10.5Z", hexagon: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z", star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8Z", dot: "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
 } as const;
 export type IconName = keyof typeof ICONS;
 
@@ -61,8 +61,8 @@ const LOOKS = [
   look("#8a4b08", "#fdeed6", "#ffd39a", "#4a3012", "ring", "round-octagon"),
   look("#1a5c97", "#dcecfa", "#a8d6ff", "#173a58", "drop", "ellipse"),
   look("#9c2f55", "#fbe4ec", "#ffb8cf", "#52203a", "bars", "round-tag"),
-  look("#4a6420", "#eaf3d5", "#cfe6a0", "#32421a", "folder", "cut-rectangle"),
-  look("#5a5348", "#efebe3", "#ddd4c4", "#3b372f", "star", "barrel"),
+  look("#4a6420", "#eaf3d5", "#cfe6a0", "#32421a", "hexagon", "cut-rectangle"),
+  look("#a03a1c", "#fde8e0", "#ffbfa8", "#55261a", "star", "barrel"),
 ];
 const UNKNOWN = look("#4c5d68", "#e9eef1", "#c3d0d8", "#2b3a43", "dot", "round-rectangle");
 const TERMS: Record<string, IconName> = { class: "class", relationship: "out", rule: "rule" };
