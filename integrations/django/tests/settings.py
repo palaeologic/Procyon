@@ -14,6 +14,8 @@ from project.settings import *  # noqa: E402, F403
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes", "django.contrib.auth", "procyon_django", "tests"]
+if DATABASE_URL:  # noqa: F405
+    INSTALLED_APPS.append("django.contrib.postgres")
 # Make every table straight from its model, all at once.
 MIGRATION_MODULES = {"contenttypes": None, "auth": None, "tests": None}
 MIDDLEWARE = []

@@ -6,7 +6,7 @@ import django
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
-from django.db import models
+from django.db import connection, models
 from django.db.models.fields.related import RelatedField
 
 
@@ -219,3 +219,17 @@ if django.VERSION >= (5, 2):
         value = models.GeneratedField(
             expression=models.F("position") * 2, output_field=models.IntegerField(),
             db_persist=True)
+
+
+if connection.vendor == "postgresql":
+    from django.contrib.postgres.fields import (
+        ArrayField, DateRangeField, DateTimeRangeField, IntegerRangeField)
+    from django.contrib.postgres.search import SearchVectorField
+
+    class Booking(models.Model):
+        rooms = ArrayField(models.CharField(max_length=5, choices=[("a1", "Cold room")]))
+        days = DateRangeField(null=True)
+        hours = DateTimeRangeField(null=True)
+        seats = IntegerRangeField(null=True)
+        breaks = ArrayField(IntegerRangeField(), null=True)
+        words = SearchVectorField(null=True)

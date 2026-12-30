@@ -65,6 +65,7 @@ Look at your models before you give the file to anyone, and use `--exclude` for 
 | Date and time | In the time zone of the project |
 | List, in an `ArrayField` or a `JSONField` | One value for each entry |
 | Other JSON | Its text. The rule about private names applies to the names in it too |
+| Range, such as `DateRangeField` | Text, such as "[2026-01-01, 2026-02-01)". An end beside a round bracket is not part of the range |
 | `DurationField` | Text, such as "1 day, 2:00:00" |
 | File or image | Its name, not its content |
 | Empty value, automatic key | Nothing |

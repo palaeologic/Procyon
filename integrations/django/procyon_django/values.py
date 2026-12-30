@@ -26,7 +26,7 @@ quoted = JSONEncoder(ensure_ascii=False, sort_keys=True, default=str).encode
 
 def datatype(field: Any) -> str | None:
     """Nothing for a kind of field that has no such form, such as binary data."""
-    if field.choices:
+    if _choices(field) or _is_range(_content(field)):
         return "string"
     return next((name for kind, name in DATATYPES if isinstance(_content(field), kind)), None)
 
@@ -54,15 +54,27 @@ def literals(field: Any) -> Callable[[Any], Iterator[str]]:
 
 def _content(field: Any) -> Any:
     """What a list holds or what a generated field results in tells how to write it."""
-    inner = getattr(field, "base_field", None)
+    inner = None if _is_range(field) else getattr(field, "base_field", None)
     return inner if isinstance(inner, models.Field) else getattr(field, "output_field", field)
 
 
+def _is_range(field: Any) -> bool:
+    """Django's fields for PostgreSQL can't be imported everywhere, because they need its driver."""
+    return hasattr(field, "range_type")
+
+
+def _choices(field: Any) -> dict[Any, Any]:
+    """What people see for each value. A list has them on the field for its entries."""
+    return dict(field.flatchoices or _content(field).flatchoices)
+
+
 def _form(field: Any) -> Callable[[Any], str]:
-    if field.choices:
-        shown = dict(field.flatchoices)
+    content = _content(field)
+    if shown := _choices(field):
         return lambda value: str(shown.get(value, value))
-    if isinstance(_content(field), models.JSONField):
+    if _is_range(content):
+        return _range(_form(content.base_field))
+    if isinstance(content, models.JSONField):
         return _json
     return {
         "boolean": lambda value: "true" if value else "false",
@@ -79,6 +91,18 @@ def _moment(value: datetime) -> str:
     if timezone.is_naive(value):
         value = timezone.make_aware(value)
     return timezone.localtime(value).isoformat()
+
+
+def _range(form: Callable[[Any], str]) -> Callable[[Any], str]:
+    """The way PostgreSQL writes it. An end beside a square bracket belongs to the range."""
+
+    def write(value: Any) -> str:
+        if value.isempty:
+            return ""
+        lower, upper = ("" if end is None else form(end) for end in (value.lower, value.upper))
+        return f"{'[' if value.lower_inc else '('}{lower}, {upper}{']' if value.upper_inc else ')'}"
+
+    return write
 
 
 def _json(value: Any) -> str:

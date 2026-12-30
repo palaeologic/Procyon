@@ -156,6 +156,25 @@ class Records(TestCase):
         self.assertIn("  tests.Everything.diagnosis (EncryptedField)\n", found.said)
         self.assertNotRegex(found.text + found.said, r"K\d")
 
+    @skipUnless(connection.vendor == "postgresql", "only PostgreSQL has these kinds of fields")
+    def test_lists_and_ranges_of_postgresql(self):
+        from tests.models import Booking
+        moment = datetime(2026, 1, 1, 8, 0, tzinfo=timezone.utc)
+        full = Booking.objects.create(
+            rooms=["a1", "b2"], days=(date(2026, 1, 1), date(2026, 2, 1)), hours=(moment, None),
+            seats=(1, 10), breaks=[(1, 2), (5, 6)])
+        empty = Booking.objects.create(rooms=[], seats=(4, 4))
+        found = Exported("tests.Booking")
+        self.assertEqual(found.of(full), {
+            "rdf:type": "Booking", "rdfs:label": f"Booking {full.pk}",
+            "Booking_rooms": ["Cold room", "b2"], "Booking_days": "[2026-01-01, 2026-02-01)",
+            "Booking_hours": "[2026-01-01T09:00:00+01:00, )", "Booking_seats": "[1, 10)",
+            "Booking_breaks": ["[1, 2)", "[5, 6)"]})
+        self.assertEqual(found.of("Booking_seats")["rdfs:range"], "xsd:string")
+        self.assertEqual(found.of(empty), {
+            "rdf:type": "Booking", "rdfs:label": f"Booking {empty.pk}"})
+        self.assertIn("  tests.Booking.words (SearchVectorField)\n", found.said)
+
     @override_settings(USE_TZ=False)
     def test_a_time_without_a_zone_gets_that_of_the_project(self):
         record = Everything.objects.create(code="winter", moment=datetime(2026, 1, 2, 3, 4))
