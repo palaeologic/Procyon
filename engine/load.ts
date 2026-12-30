@@ -1,5 +1,5 @@
 import { identifier } from "../contract/check.ts";
-import { SUBCLASS, TYPE, type GraphEntry, type GraphFile, type Policy } from "../contract/release.ts";
+import { OTHER_NAME, SUBCLASS, TYPE, type GraphEntry, type GraphFile, type Policy } from "../contract/release.ts";
 import type { Note } from "../contract/explorer.ts";
 import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, Scope, type Columns } from "./scope.ts";
 import { fold, sortKey } from "./text.ts";
@@ -112,6 +112,7 @@ class Names {
         if (!target.has(item)) target.set(item, guard.text(text, part));
       }
     }
+    for (const [t, predicate, name] of file.values) if (file.terms[predicate] === OTHER_NAME) append(this.aliases, place[t], name);
     return place;
   }
 
@@ -283,8 +284,7 @@ function readNotes(parts: Released[], places: Int32Array[], names: Names, guard:
     check(part.file.notes.length === part.entry.counts.notes, part, "has the wrong number of notes");
     for (const [about, reason, text] of part.file.notes) {
       const item = places[graph][about];
-      check(item !== undefined && names.category[item] === ENTITY && REASONS.includes(reason), part,
-        "has a note about nothing");
+      check(item !== undefined && REASONS.includes(reason), part, "has a note about nothing");
       append(notes, item, { graph, reason, text: guard.text(text, part) });
     }
   });

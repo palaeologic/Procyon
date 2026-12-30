@@ -32,6 +32,23 @@ describe("search", () => {
     expect(names(data(ask("search", { text: "r10" })).items)).toEqual(["Receptor 10"]);
   });
 
+  test("finds records by their other names too, but only by those a reader may see", () => {
+    const release = twoAudiences(drafts => {
+      drafts[0].items!.skos_altLabel = { label: "Also called", category: "relationship" };
+      drafts[1].values!.push(["r2", "skos_altLabel", "Target binder", "", "en"]);
+      drafts[3].values!.push(["r2", "skos_altLabel", "Internal nickname"]);
+    });
+    const [standard, extended] = [STANDARD, EXTENDED].map(graphs => new Engine(open(release, graphs), "secret"));
+    expect(names(data(ask("search", { text: "target", category: "entity" }, standard)).items)).toEqual(["Target 1", "Target 2", "Receptor 2"]);
+    expect(names(data(ask("search", { text: "nickname" }, extended)).items)).toEqual(["Receptor 2"]);
+    expect(ask("search", { text: "nickname" }, standard).total).toBe(0);
+  });
+
+  test("lists records first when there is nothing to look for", () => {
+    const kinds = data(ask("search", { text: "", limit: 100 })).items.map(item => item.category);
+    expect(kinds.filter((kind, i) => kind !== kinds[i - 1])).toEqual(["entity", "class", "relationship", "rule"]);
+  });
+
   test("treats any punctuation as plain text, not as a query", () => {
     for (const text of ["A*02:01", "* { ?s ?p ?o }", "\"', OR 1=1 --", "<script>"]) {
       expect(ask("search", { text })).toMatchObject({ total: 0, complete: true });
@@ -122,6 +139,20 @@ describe("definitions", () => {
     const reply = data(ask("definitions", { id: "recorded" }));
     expect(reply.facts.map(fact => fact.predicate.id).sort()).toEqual(["rdfs_domain", "rdfs_range", "rdfs_subPropertyOf"]);
     expect(ask("definitions", { id: "t1" }).reason).toBe("not-found");
+  });
+
+  test("come with the notes about them", () => {
+    const noted = new Engine(open(twoAudiences(drafts => { drafts[0].notes = [["Target", "missing", "Nobody has described this class."]]; }), STANDARD), "secret");
+    expect(data(ask("definitions", { id: "Target" }, noted)).notes).toEqual([{ graph: "terms", reason: "missing", text: "Nobody has described this class." }]);
+    expect(data(ask("definitions", { id: "Receptor" }, noted)).notes).toEqual([]);
+  });
+
+  test("that are too many to list don't keep anyone from the records", () => {
+    const many = new Engine(open(twoAudiences(drafts => {
+      for (let i = 0; i < 2000; i++) drafts[0].items!["Class" + i] = { label: "Class " + i, category: "class" };
+    }), STANDARD), "secret");
+    expect(ask("schema", {}, many).reason).toBe("budget");
+    expect(data(ask("catalog", {}, many)).types.map(({ item, count }) => [item.id, count])).toEqual([["Receptor", 3], ["Record", 5], ["Target", 2]]);
   });
 
   test("the schema counts only visible records and links", () => {

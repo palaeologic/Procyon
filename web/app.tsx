@@ -81,7 +81,7 @@ function Shell({ signOut }: { signOut: () => void }) {
       {section === "ask" && <Ask open={openRecord}/>}
       {section === "definitions" && <div className="with-details"><Definitions dark={dark} browse={browse}/><Details terms/></div>}
       {section === "saved" && <Saved open={openSaved}/>}
-      {session.notice && <footer className="bottom"><span>{session.notice}</span><a href="/licences.txt" target="_blank" rel="noreferrer">Licences</a></footer>}
+      {(session.notice || session.mode === "local") && <footer className="bottom"><span>{session.notice ?? "Only you can see this, and only on this computer. Nothing is kept when you stop Procyon."}</span><a href="/licences.txt" target="_blank" rel="noreferrer">Licences</a></footer>}
     </div>
     {about && <AboutData close={() => setAbout(false)}/>}
   </ExplorerContext>;
@@ -101,7 +101,7 @@ function Ending() {
   if (!soon) return null;
   const time = new Date(until).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   return <div className="banner" role="alert">
-    <span>You will be signed out at {time}, and what is on screen goes with it. {mode === "demo" && "To go on, open the next sign-in link from the terminal."}</span>
+    <span>You will be signed out at {time}, and what is on screen goes with it. {mode !== "oidc" && "To go on, open the next sign-in link from the terminal."}</span>
     {mode === "oidc" && <a className="button" href="/sign-in" target="_blank" rel="noreferrer">Stay signed in</a>}
   </div>;
 }

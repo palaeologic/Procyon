@@ -42,7 +42,7 @@ export function Gate({ children }: { children: (session: Session, signOut: () =>
       if (action === "sign-in") problem.current = "Signing in didn't work. Please try again.";
       if (action === "code") {
         await post("/sign-in", { code: value }).catch(() => {
-          problem.current = "That link has already been used. The terminal that runs the demo shows a new one.";
+          problem.current = "That link has already been used. The terminal shows a new one.";
         });
       }
       await check();
@@ -102,8 +102,8 @@ function SignIn({ how, problem, retry }: { how: SignedOut; problem?: string; ret
     </Welcome>;
   }
   return <Welcome>
-    <h1>{how.title} demo</h1>
-    <p>The records here are made up. Open a sign-in link from the terminal that runs the demo, or paste its code.</p>
+    <h1>{how.title}{how.mode === "demo" && " demo"}</h1>
+    <p>{how.mode === "demo" && "The records here are made up. "}Open a sign-in link from the terminal that runs Procyon, or paste its code.</p>
     <form onSubmit={event => {
       event.preventDefault();
       const value = code.current!.value.trim().replace(/^.*#code=/, "");

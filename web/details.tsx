@@ -49,6 +49,12 @@ export function Statement({ fact, plain = false }: { fact: Fact; plain?: boolean
 
 const NOTE_ICONS: Record<Note["reason"], IconName> = { missing: "info", repeated: "info", uncertain: "warning", limit: "info", other: "info" };
 
+function Notes({ notes }: { notes: Note[] }) {
+  const { graphs } = useData();
+  return notes.map(({ reason, text, graph }) => <p key={graph + reason + text} className={`note ${reason}`}>
+    <Icon name={NOTE_ICONS[reason]} size={16}/><span><b>{NOTES[reason]}.</b> {text} <small>{from(graphs, graph)}</small></span></p>);
+}
+
 function RecordDetails({ item }: { item: Item }) {
   const { graphs, lookOf, can } = useData();
   const { work, follow, hide, startFrom } = useExplorer();
@@ -63,8 +69,7 @@ function RecordDetails({ item }: { item: Item }) {
       <div><h2>{known.label}</h2><p>{known.code && <span className="code">{known.code}</span>}{known.typeLabel}</p></div>
     </header>
     {known.description && <p>{known.description}</p>}
-    {notes.map(({ reason, text, graph }) => <p key={graph + reason + text} className={`note ${reason}`}>
-      <Icon name={NOTE_ICONS[reason]} size={16}/><span><b>{NOTES[reason]}.</b> {text} <small>{from(graphs, graph)}</small></span></p>)}
+    <Notes notes={notes}/>
     <Connections item={known}/>
     {attributes.length > 0 && <Section title="Attributes"><dl className="attributes">{attributes.map(fact => <div key={fact.id}>
       <dt><ItemLink item={fact.predicate}/></dt><dd>{nameOf(fact.object)}<Source graphs={graphs} id={fact.graph} kind={fact.kind}/></dd></div>)}</dl></Section>}
@@ -206,12 +211,13 @@ export function Definition({ item }: { item: Item }) {
   const answer = useAnswer("definitions", { id: item.id, limit: 100 });
   const known = answer.last?.data?.item ?? item;
   const facts = answer.all.flatMap(page => page.data?.facts ?? []);
-  const count = types.find(type => type.item.id === item.id)?.count;
+  const count = types.find(type => type.item.id === item.id)?.count ?? 0;
   return <>
     <p className="eyebrow">{TITLES[known.category]}</p>
     <h2>{known.label}</h2>
     {known.description && <p>{known.description}</p>}
-    {count !== undefined && <p className="hint">{plural(count, "record")} you can see.</p>}
+    {known.category === "class" && <p className="hint">{plural(count, "record")} you can see.</p>}
+    <Notes notes={answer.last?.data?.notes ?? []}/>
     <p><Source graphs={graphs} id={known.graph} kind="Original"/></p>
     {facts.length > 0 && <Section title="How it fits in"><ul className="list">{facts.map(fact => <li key={fact.id}><Statement fact={fact}/></li>)}</ul></Section>}
     <ListState pages={answer} what="this definition"/>

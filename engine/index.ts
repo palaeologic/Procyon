@@ -129,7 +129,10 @@ export class Engine {
   private catalog(request: Request<"catalog">, late: readonly string[]) {
     const { scope } = this;
     const contents = this.remember("contents", () => scope.graphs.map((_, graph) => graphContents(scope, graph)));
-    const types = this.remember("types", () => schema(scope).classes.map(({ item, records }) => ({ item, count: records })));
+    const types = this.remember("types", () => {
+      const records = recordsOf(scope);
+      return terms(scope, CLASS).map(item => ({ item: scope.item(item), count: records(item) })).filter(({ count }) => count > 0);
+    });
     return this.page<"catalog">(request, scope.graphs.length, (from, to) => ({
       entries: scope.graphs.slice(from, to).map((_, i) => ({ graph: scope.graph(from + i, late), contents: contents[from + i] })),
       types,
@@ -150,7 +153,8 @@ export class Engine {
       for (const item of at.byRank) {
         run.tick();
         if (only >= 0 && at.category[item] !== only) continue;
-        const place = item === exact ? 0 : position(at.text[item], wanted);
+        // With nothing to look for, records come first, then classes, relationships and rules.
+        const place = item === exact ? 0 : wanted ? position(at.text[item], wanted) : at.category[item];
         if (place < 0 || origin !== undefined && !scope.declaredIn(item).some(filter.graph)) continue;
         if (at.type[item] >= 0) counts.set(at.type[item], (counts.get(at.type[item]) ?? 0) + 1);
         if (filter.item(item)) buckets[place].push(item);
@@ -168,7 +172,7 @@ export class Engine {
     const item = this.find(request.input.id);
     const type = scope.find(TYPE);
     const [start, end] = type === undefined || at.category[item] !== ENTITY ? [0, 0] : scope.along(item, "out", type);
-    const notes = at.notes.get(item) ?? [];
+    const notes = scope.notes(item);
     const first = at.firstValue[item];
     const rows = [end - start, notes.length, at.firstValue[item + 1] - first];
     return this.page<"describe">(request, rows[0] + rows[1] + rows[2], (from, to) => {
@@ -182,7 +186,7 @@ export class Engine {
       return {
         item: scope.item(item),
         types: range(part(0), i => scope.fact(at.edges[start + i] >>> 1)),
-        notes: range(part(1), i => ({ graph: scope.graphs[notes[i].graph].id, reason: notes[i].reason, text: notes[i].text })),
+        notes: range(part(1), i => notes[i]),
         attributes: range(part(2), i => scope.attribute(item, first + i)),
       };
     });
@@ -277,7 +281,7 @@ export class Engine {
     const first = at.firstValue[item];
     const total = facts.length + at.firstValue[item + 1] - first;
     return this.page<"definitions">(request, total, (from, to) => ({
-      item: scope.item(item),
+      item: scope.item(item), notes: scope.notes(item),
       facts: Array.from({ length: to - from }, (_, i) => from + i < facts.length
         ? scope.fact(facts[from + i]) : scope.attribute(item, first + from + i - facts.length)),
     }));
@@ -344,12 +348,22 @@ function graphContents(scope: Scope, graph: number): Count[] {
     .map(([item, count]) => ({ item: scope.item(item), count }));
 }
 
-function schema(scope: Scope): Outputs["schema"] {
+/** Definitions of one kind, in label order. */
+const terms = ({ at }: Scope, category: number) => Array.from(at.byRank).filter(item => at.category[item] === category);
+
+/** Counts the records of a class, those of its narrower classes included. */
+function recordsOf(scope: Scope): (item: number) => number {
   const { at } = scope;
   const direct = new Map<number, number>();
-  at.category.forEach((category, item) => {
-    if (category === ENTITY && at.type[item] >= 0) direct.set(at.type[item], (direct.get(at.type[item]) ?? 0) + 1);
-  });
+  for (const type of at.type) if (type >= 0) direct.set(type, (direct.get(type) ?? 0) + 1);
+  return item => {
+    const marks = scope.within(at.ids[item]);
+    return [...direct].reduce((sum, [type, count]) => sum + (marks[type] ? count : 0), 0);
+  };
+}
+
+function schema(scope: Scope): Outputs["schema"] {
+  const { at } = scope;
   const links = new Map<number, number>();
   for (const predicate of at.predicate) links.set(predicate, (links.get(predicate) ?? 0) + 1);
   const valued = new Set(at.valuePredicate);
@@ -363,12 +377,8 @@ function schema(scope: Scope): Outputs["schema"] {
   const range = scope.find(RANGE);
   const leadsToValue = (item: number) =>
     at.valuePredicate.subarray(at.firstValue[item], at.firstValue[item + 1]).some(predicate => predicate === range);
-  const terms = (category: number) => Array.from(at.byRank).filter(item => at.category[item] === category);
-  const records = (item: number) => {
-    const marks = scope.within(at.ids[item]);
-    return [...direct].reduce((sum, [type, count]) => sum + (marks[type] ? count : 0), 0);
-  };
-  const [classes, relationships, rules] = [CLASS, RELATIONSHIP, RULE].map(terms);
+  const records = recordsOf(scope);
+  const [classes, relationships, rules] = [CLASS, RELATIONSHIP, RULE].map(category => terms(scope, category));
   if (classes.length + relationships.length + rules.length > 2000) throw new Stopped("budget");
   return {
     classes: classes.map(item => ({ item: scope.item(item), broader: related(item, SUBCLASS), records: records(item) })),

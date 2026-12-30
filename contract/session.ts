@@ -6,7 +6,8 @@ export const CAPABILITIES = ["read", "save", "share", "export", "history", "prop
 export type Capability = (typeof CAPABILITIES)[number];
 
 export interface Session {
-  mode: "demo" | "oidc";
+  /** `local` shows someone their own files on their own computer. */
+  mode: "demo" | "local" | "oidc";
   name: string;
   title: string;
   /** Interpretation note the deployment wants beside every link. */

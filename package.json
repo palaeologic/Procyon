@@ -12,6 +12,7 @@
     "build": "bun scripts/build.ts",
     "demo": "bun run build && bun server/demo.ts --local",
     "demo:data": "bun scripts/demo-data.ts",
+    "open": "bun run build && bun server/open.ts",
     "start": "bun dist/server/host.js",
     "check": "tsc --noEmit",
     "lint": "bun lint contract engine server sources web scripts tests bench",

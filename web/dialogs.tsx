@@ -11,7 +11,7 @@ const ROLES = { records: "Records", ontology: "Definitions", conclusions: "Calcu
 
 /** Every source behind this reader's data: where it comes from, which version it is and how fresh. */
 export function AboutData({ close }: { close: () => void }) {
-  const { entries, catalog, can } = useData();
+  const { entries, catalog, can, session } = useData();
   const [changes, setChanges] = useState(false);
   return <Dialog title="About this data" onClose={close} wide>
     {!entries.length && catalog.last?.data && <p>There is no data you can see.</p>}
@@ -20,7 +20,7 @@ export function AboutData({ close }: { close: () => void }) {
       <p>{ROLES[graph.role]}. Version {graph.version}, {plural(graph.facts, "statement")}.</p>
       {contents.length > 0 && <p className="contents">{contents.map(({ item, count }) => <span key={item.id}>{item.label} {number(count)}</span>)}</p>}
       <dl className="versions"><div><dt>Read from the source</dt><dd>{moment(graph.sourceAt)}</dd></div><div><dt>Released</dt><dd>{moment(graph.releasedAt)}</dd></div>
-        <div><dt>{graph.stale ? "Was due by" : "Next version due by"}</dt><dd>{moment(graph.staleAt)}</dd></div></dl>
+        {session.mode !== "local" && <div><dt>{graph.stale ? "Was due by" : "Next version due by"}</dt><dd>{moment(graph.staleAt)}</dd></div>}</dl>
       {graph.stale && <p className="note uncertain"><span>A newer version is late. This is the last one that passed every check.</span></p>}
     </section>)}
     <ListState pages={catalog} what="sources"/>
