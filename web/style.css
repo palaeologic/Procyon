@@ -279,6 +279,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
   .brand { margin-right: auto; font-size: 1.05rem; }
   .top nav button { padding: 6px 11px; }
   .compact select { width: 104px; }
+  .detail-line { height: 72px; }
+  .detail-line > span { -webkit-line-clamp: 3; }
+  .detail-line small { display: none; }
   .freshness { order: 9; width: 100%; margin: 0; justify-content: center; }
   .person { display: none; }
   input, select, textarea { font-size: 16px; }
