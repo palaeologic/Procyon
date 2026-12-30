@@ -19,28 +19,29 @@ const NEXT = { x: 112, y: 84 };
 
 /** Remembers which places are taken, in cells the size of an item. */
 class Board {
-  private readonly cells = new Map<string, Position[]>();
+  private readonly cells = new Map<number, Position[]>();
 
   constructor(taken: Iterable<Position>) {
     for (const position of taken) this.take(position);
   }
 
   take(position: Position) {
-    const key = cell(position);
-    this.cells.set(key, [...this.cells.get(key) ?? [], position]);
+    const key = cell(position.x, position.y), known = this.cells.get(key);
+    if (known) known.push(position);
+    else this.cells.set(key, [position]);
   }
 
   free({ x, y }: Position) {
     for (const dx of [-1, 0, 1]) {
       for (const dy of [-1, 0, 1]) {
-        const near = this.cells.get(cell({ x: x + dx * ROOM.x, y: y + dy * ROOM.y })) ?? [];
-        if (near.some(other => Math.abs(other.x - x) < ROOM.x - 3 && Math.abs(other.y - y) < ROOM.y - 3)) return false;
+        const near = this.cells.get(cell(x + dx * ROOM.x, y + dy * ROOM.y));
+        if (near?.some(other => Math.abs(other.x - x) < ROOM.x - 3 && Math.abs(other.y - y) < ROOM.y - 3)) return false;
       }
     }
     return true;
   }
 }
-const cell = ({ x, y }: Position) => Math.round(x / ROOM.x) + ":" + Math.round(y / ROOM.y);
+const cell = (x: number, y: number) => Math.round(x / ROOM.x) * 1_000_003 + Math.round(y / ROOM.y);
 
 interface Place { angle: number; position: Position }
 

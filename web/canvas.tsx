@@ -60,6 +60,8 @@ export function sheet(dark: boolean): StylesheetJson {
       "text-wrap": "wrap", "text-max-width": "150px",
     } },
     { selector: "edge.focused", style: { "line-color": ink, "target-arrow-color": ink } },
+    { selector: "node.faded", style: { "opacity": 0.12 } },
+    { selector: "edge.gone", style: { "display": "none" } },
   ];
 }
 
@@ -218,23 +220,17 @@ export function Canvas({ dark }: { dark: boolean }) {
     }
   }, [work, drawn, lines, lookOf, dark]);
 
+  // Pointing and moving happen many times a second, so each touches only what it marks.
+  useMark(graph, "selected", chosen, drawn);
+  useMark(graph, "pointed", pointed, drawn);
+  useMark(graph, "focused", focused, drawn);
   useEffect(() => {
     const cy = graph.current!;
     cy.batch(() => {
-      for (const [name, ids] of [["selected", chosen], ["pointed", [pointed]], ["focused", [focused]]] as const) {
-        cy.elements("." + name).removeClass(name);
-        for (const id of ids) if (id) cy.getElementById(id).addClass(name);
-      }
-      cy.nodes().forEach(node => {
-        const item = drawn.items.find(({ id }) => "n:" + id === node.id());
-        node.style("opacity", item && off.has("class " + (item.type ?? item.category)) ? 0.12 : 1);
-      });
-      cy.edges().forEach(edge => {
-        const fact = drawn.facts.find(({ id }) => "f:" + id === edge.id());
-        if (fact) edge.style("display", off.has(fact.kind + " " + fact.predicate.id) ? "none" : "element");
-      });
+      for (const item of drawn.items) cy.getElementById("n:" + item.id).toggleClass("faded", off.has("class " + (item.type ?? item.category)));
+      for (const fact of drawn.facts) cy.getElementById("f:" + fact.id).toggleClass("gone", off.has(fact.kind + " " + fact.predicate.id));
     });
-  }, [chosen, pointed, focused, off, drawn, dark]);
+  }, [off, drawn]);
 
   const zoom = (factor: number) => {
     const cy = graph.current!;
@@ -277,7 +273,7 @@ export function Canvas({ dark }: { dark: boolean }) {
   const spoken = describeAt(focused, drawn, graphs)?.text;
   const line = describeAt(pointed ?? focused ?? selected, drawn, graphs)?.text;
   const { items, facts } = drawn;
-  const classes = [...new Map(items.map(item => [item.type ?? item.category, item])).values()];
+  const classes = useMemo(() => [...new Map(items.map(item => [item.type ?? item.category, item])).values()], [items]);
   const toggle = (key: string) => setOff(old => {
     const next = new Set(old);
     if (!next.delete(key)) next.add(key);
@@ -315,6 +311,16 @@ export function Canvas({ dark }: { dark: boolean }) {
     <p className="detail-line"><span>{line ?? "Point at a record or link to read it here."}</span><small>{plural(items.length, "record")}, {plural(facts.length, "link")}</small></p>
     <p className="unseen" aria-live="polite">{spoken}</p>
   </div>;
+}
+
+/** Keeps one mark on the elements it belongs to, and takes it off again. */
+function useMark(graph: { current: Core | undefined }, name: string, marked: string | string[] | undefined, drawn: Contents) {
+  useEffect(() => {
+    const cy = graph.current!;
+    const elements = [marked ?? []].flat().map(id => cy.getElementById(id));
+    for (const element of elements) element.addClass(name);
+    return () => { for (const element of elements) element.removeClass(name); };
+  }, [graph, name, marked, drawn]);
 }
 
 /** The closest item in the direction of an arrow key. */
