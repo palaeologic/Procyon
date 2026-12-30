@@ -121,7 +121,7 @@ export class Engine {
     const graphs = scope.graphs.map(graph =>
       (origin === undefined || graph.origin === origin) && (kind === undefined || graph.kind === kind));
     return {
-      item: (item: number) => !classes || classes[scope.at.type[item]] === 1,
+      item: (item: number) => !classes || scope.isIn(classes, item),
       graph: (graph: number) => graphs[graph],
     };
   }
@@ -156,7 +156,7 @@ export class Engine {
         // With nothing to look for, records come first, then classes, relationships and rules.
         const place = item === exact ? 0 : wanted ? position(at.text[item], wanted) : at.category[item];
         if (place < 0 || origin !== undefined && !scope.declaredIn(item).some(filter.graph)) continue;
-        if (at.type[item] >= 0) counts.set(at.type[item], (counts.get(at.type[item]) ?? 0) + 1);
+        for (const type of scope.classesOf(item)) counts.set(type, (counts.get(type) ?? 0) + 1);
         if (filter.item(item)) buckets[place].push(item);
       }
       const byClass = [...counts].sort(([a, m], [b, n]) => n - m || at.rank[a] - at.rank[b]);
@@ -356,10 +356,10 @@ function size(value: unknown) {
 function graphContents(scope: Scope, graph: number): Count[] {
   const { at } = scope;
   const counts = new Map<number, number>();
-  const add = (item: number) => { if (item >= 0) counts.set(item, (counts.get(item) ?? 0) + 1); };
+  const add = (item: number) => { counts.set(item, (counts.get(item) ?? 0) + 1); };
   if (scope.graphs[graph].role === "records") {
     at.ids.forEach((_, item) => {
-      if (at.category[item] === ENTITY && scope.declaredIn(item).includes(graph)) add(at.type[item]);
+      if (at.category[item] === ENTITY && scope.declaredIn(item).includes(graph)) scope.classesOf(item).forEach(add);
     });
   } else if (scope.graphs[graph].role === "conclusions") {
     at.source.forEach((source, fact) => { if (source === graph) add(at.predicate[fact]); });
@@ -375,10 +375,20 @@ const terms = ({ at }: Scope, category: number) => Array.from(at.byRank).filter(
 function recordsOf(scope: Scope): (item: number) => number {
   const { at } = scope;
   const direct = new Map<number, number>();
-  for (const type of at.type) if (type >= 0) direct.set(type, (direct.get(type) ?? 0) + 1);
+  at.type.forEach((type, item) => { if (type >= 0 && !at.moreTypes.has(item)) direct.set(type, (direct.get(type) ?? 0) + 1); });
+  const groups = [...direct].map(([type, count]) => ({ types: [type], count }));
+  // Records with several classes count once for each combination that they have in common.
+  const mixed = new Map<string, (typeof groups)[number]>();
+  for (const item of at.moreTypes.keys()) {
+    const types = scope.classesOf(item), key = types.join();
+    const known = mixed.get(key);
+    if (known) known.count++;
+    else mixed.set(key, { types, count: 1 });
+  }
+  groups.push(...mixed.values());
   return item => {
     const marks = scope.within(at.ids[item]);
-    return [...direct].reduce((sum, [type, count]) => sum + (marks[type] ? count : 0), 0);
+    return groups.reduce((sum, { types, count }) => sum + (types.some(type => marks[type]) ? count : 0), 0);
   };
 }
 

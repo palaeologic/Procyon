@@ -1,5 +1,5 @@
 import { identifier } from "../contract/check.ts";
-import { MOST_STEPS, OTHER_NAME, SUBCLASS, TYPE, type GraphEntry, type GraphFile, type Policy } from "../contract/release.ts";
+import { EQUIVALENT_CLASS, MOST_STEPS, OTHER_NAME, SUBCLASS, TYPE, type GraphEntry, type GraphFile, type Policy } from "../contract/release.ts";
 import type { Note } from "../contract/explorer.ts";
 import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, Scope, type Columns } from "./scope.ts";
 import { fold, sortKey } from "./text.ts";
@@ -25,12 +25,12 @@ export function load(released: Released[], policy: Policy): Scope {
   const places = parts.map((part, graph) => names.add(part, graph, parts, guard));
   const facts = readFacts(parts, places, names);
   const type = Int32Array.from(names.type);
-  const typeCalculated = fillCalculatedTypes(parts, facts, names, type);
+  const classes = settleClasses(parts, facts, names, type);
   const { rank, byRank } = order(names);
   const { placeOf, ...values } = readValues(parts, places, names, rank, guard);
   const columns: Columns = {
     ids: names.ids, labels: names.labels, category: Uint8Array.from(names.category),
-    home: Uint16Array.from(names.home), alsoIn: names.alsoIn, type, typeCalculated,
+    home: Uint16Array.from(names.home), alsoIn: names.alsoIn, type, ...classes,
     codes: names.codes, descriptions: names.descriptions,
     text: names.searchText(), rank, byRank,
     ...facts, ...indexEdges(names.ids.length, facts, rank),
@@ -189,26 +189,49 @@ function readFacts(parts: Released[], places: Int32Array[], names: Names): Facts
   return { subject, predicate, object, source, base };
 }
 
-/** A record whose source gives no class takes the narrowest one that a rule worked out. */
-function fillCalculatedTypes(parts: Released[], facts: Facts, names: Names, type: Int32Array): Set<number> {
-  const filled = new Set<number>();
-  const isType = names.index.get(TYPE), subclass = names.index.get(SUBCLASS);
-  const broader = new Map<number, number[]>();
-  const candidates = new Map<number, number[]>();
-  for (let row = 0; row < facts.subject.length; row++) {
-    const [s, p, o] = [facts.subject[row], facts.predicate[row], facts.object[row]];
-    if (p === subclass) append(broader, s, o);
-    if (p === isType && type[s] === -1 && parts[facts.source[row]].entry.role === "conclusions") append(candidates, s, o);
-  }
-  const depth = (item: number, seen = new Set([item])): number => {
-    for (const next of broader.get(item) ?? []) if (!seen.has(next)) depth(next, seen.add(next));
-    return seen.size;
+/**
+ * Which class to show for each record, and which others it belongs to besides broader ones. A
+ * class that a rule worked out is shown when the source gives none, or only a broader one.
+ */
+function settleClasses(parts: Released[], { subject, predicate, object, source }: Facts, names: Names, type: Int32Array) {
+  const [isType, subclass, equivalent] = [TYPE, SUBCLASS, EQUIVALENT_CLASS].map(id => names.index.get(id));
+  const wider = new Map<number, number[]>();
+  const known = new Map<number, Set<number>>();
+  /** A class and every broader one. */
+  const broader = (item: number) => {
+    let found = known.get(item);
+    if (!found) {
+      known.set(item, found = new Set([item]));
+      for (const next of found) for (const one of wider.get(next) ?? []) found.add(one);
+    }
+    return found;
   };
-  for (const [record, classes] of candidates) {
-    type[record] = classes.reduce((best, next) => depth(next) > depth(best) ? next : best);
-    filled.add(record);
+  const candidates = new Map<number, { type: number; calculated: boolean }[]>();
+  // Definitions come first, so all of them are known when the first record does.
+  for (let row = 0; row < subject.length; row++) {
+    const [s, p, o] = [subject[row], predicate[row], object[row]];
+    if (p === subclass || p === equivalent) append(wider, s, o);
+    if (p === equivalent) append(wider, o, s);
+    if (p !== isType || names.category[s] !== ENTITY || type[s] >= 0 && broader(type[s]).has(o)) continue;
+    append(candidates, s, { type: o, calculated: parts[source[row]].entry.role === "conclusions" });
   }
-  return filled;
+  const typeCalculated = new Set<number>(), moreTypes = new Map<number, number[]>();
+  // Many records share the same few combinations.
+  const combinations = new Map<string, number[]>();
+  for (const [record, found] of candidates) {
+    const narrower = found.filter(one => type[record] < 0 || broader(one.type).has(type[record]));
+    if (narrower.length) {
+      const best = narrower.reduce((best, next) => broader(next.type).size > broader(best.type).size ? next : best);
+      type[record] = best.type;
+      if (best.calculated) typeCalculated.add(record);
+    }
+    const others = found.map(one => one.type).filter((one, i, all) => !broader(type[record]).has(one) && all.indexOf(one) === i &&
+      !all.some(other => broader(other).has(one) && !broader(one).has(other)));
+    const key = others.join();
+    if (key && !combinations.has(key)) combinations.set(key, others);
+    if (key) moreTypes.set(record, combinations.get(key)!);
+  }
+  return { typeCalculated, moreTypes };
 }
 
 function order({ ids, labels }: Names) {
