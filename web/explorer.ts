@@ -5,17 +5,17 @@ import { ask as askServer } from "./api";
 import { useData } from "./data";
 import { explain, number, plural } from "./words";
 import * as change from "./workspace";
-import { contents, isItem, opened, roomFor, toView, type Ask, type Plan, type Workspace } from "./workspace";
+import { contents, isItem, opened, roomFor, toView, type Ask, type Path, type Plan, type Workspace } from "./workspace";
 import type { Position } from "./layout";
 
 export type Selection =
   | { kind: "item"; item: Item }
   | { kind: "fact"; fact: Fact }
   | { kind: "why"; fact: Fact }
-  | { kind: "path"; from: Item; to: Item; facts: Fact[] };
+  | { kind: "path"; path: Path };
 
-/** What just happened, and a way to try again if it failed for a reason that may pass. */
-export interface Message { text: string; retry?: () => void }
+/** What just happened, and what to do next when there is something to do. */
+export interface Message { text: string; action?: { label: string; act: () => void } }
 
 class Unanswered extends Error {
   constructor(readonly reply: Reply) {
@@ -61,7 +61,7 @@ export function useExplorerState() {
    * One thing at a time. Starting another, or cancelling, ends the one before it. `what` is
    * asked for in words. An answer that never came is always said, never taken for "nothing".
    */
-  const run = useCallback(async (doing: string, what: string, work: (ask: Ask, signal: AbortSignal) => Promise<string | void>) => {
+  const run = useCallback(async (doing: string, what: string, work: (ask: Ask, signal: AbortSignal) => Promise<Message | string | void>) => {
     task.current?.abort();
     const current = task.current = new AbortController();
     setBusy(doing);
@@ -72,8 +72,8 @@ export function useExplorerState() {
       return reply;
     };
     try {
-      const text = await work(ask, current.signal);
-      if (text && !current.signal.aborted) setMessage({ text });
+      const said = await work(ask, current.signal);
+      if (said && !current.signal.aborted) setMessage(typeof said === "string" ? { text: said } : said);
     } catch (error) {
       if (current.signal.aborted) return;
       const reply = error instanceof Unanswered ? error.reply : undefined;
@@ -82,7 +82,7 @@ export function useExplorerState() {
       const lasting = reply?.reason === "budget" || reply?.reason === "invalid";
       setMessage({
         text: reply ? explain(reply, what) : "That didn't work. Check your connection.",
-        ...(lasting ? {} : { retry: () => void run(doing, what, work) }),
+        ...(lasting ? {} : { action: { label: "Try again", act: () => void run(doing, what, work) } }),
       });
     } finally {
       if (task.current === current) setBusy(undefined);
@@ -112,6 +112,20 @@ export function useExplorerState() {
 
   const actions = useMemo(() => {
     const edit = (apply: (work: Workspace) => Workspace) => { if (work) commit(apply(work)); };
+    const findPath = (input: Inputs["path"]) => run("Looking for a path", "paths", async (ask, signal) => {
+      if (!work) return;
+      const reply = await ask("path", input);
+      if (signal.aborted) return;
+      const [facts, ...others] = reply.data?.paths ?? [];
+      if (!facts) {
+        const text = `No path of ${plural(input.hops, "link")} or fewer connects these two records in the data you can see.`;
+        return input.hops === LIMITS.hops ? text
+          : { text, action: { label: `Look up to ${LIMITS.hops} links away`, act: () => void findPath({ ...input, hops: LIMITS.hops }) } };
+      }
+      commit(change.showPath(work, input, facts));
+      show({ kind: "path", path: { input, facts } });
+      return `Found a path of ${plural(facts.length, "link")}.${others.length ? ` ${others.length}${reply.truncated ? " or more" : ""} ${others.length === 1 ? "other is" : "others are"} just as short.` : ""}`;
+    });
     return {
       expand: (plan: Plan, most: number = LIMITS.page) => run("Loading links", "links", async (ask, signal) => {
         if (!work) return;
@@ -136,18 +150,7 @@ export function useExplorerState() {
         setTable(false);
         follow(isItem(premise.object) ? { kind: "fact", fact: premise } : { kind: "item", item: premise.subject });
       },
-      findPath: (input: Inputs["path"], pick = 0) => run("Looking for a path", "paths", async (ask, signal) => {
-        if (!work) return;
-        const reply = await ask("path", input);
-        if (signal.aborted) return;
-        const paths = reply.data?.paths ?? [], facts = paths[pick];
-        if (!facts) return `No path of ${plural(input.hops, "link")} or fewer connects these two records in the data you can see.`;
-        commit(change.showPath(work, input, facts));
-        const end = (id: string) => facts.flatMap(({ subject, object }) => [subject, object as Item]).find(item => item.id === id)!;
-        show({ kind: "path", from: end(input.from), to: end(input.to), facts });
-        const others = paths.length - 1;
-        return `Found a path of ${plural(facts.length, "link")}.${others ? ` ${others}${reply.truncated ? " or more" : ""} ${others === 1 ? "other is" : "others are"} just as short.` : ""}`;
-      }),
+      findPath,
     };
   }, [work, commit, run, show, follow]);
 

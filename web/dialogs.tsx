@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LIMITS, type Item } from "../contract/explorer";
+import type { Item } from "../contract/explorer";
 import { RecordPicker } from "./builder";
 import { useData } from "./data";
 import { ChangeList } from "./details";
@@ -28,24 +28,24 @@ export function AboutData({ close }: { close: () => void }) {
   </Dialog>;
 }
 
+/** How far to look at first. That is quick everywhere, and whoever finds nothing is offered to look further. */
+const NEAR = 6;
+
 /** Asks how two records are connected. */
 export function PathDialog({ from, close }: { from: Item; close: () => void }) {
   const { findPath } = useExplorer();
   const [start, setStart] = useState<Item | undefined>(from);
   const [end, setEnd] = useState<Item>();
-  const [hops, setHops] = useState<number>(LIMITS.hops);
   const [recordedOnly, setRecordedOnly] = useState(false);
   const chosen = (item: Item, clear: () => void) => <p className="picked"><b>{item.label}</b> <small>{item.typeLabel}</small><Button label="Change" kind="text" onClick={clear}/></p>;
   return <Dialog title="How are two records connected?" onClose={close}>
-    <p>Finds the shortest chain of links between them, in either direction.</p>
+    <p>Finds the shortest chain of links between them, in either direction and up to {NEAR} links long. If there is none, you can look further.</p>
     <h3>From</h3>{start ? chosen(start, () => setStart(undefined)) : <RecordPicker label="First record" onPick={setStart}/>}
     <h3>To</h3>{end ? chosen(end, () => setEnd(undefined)) : <RecordPicker label="Second record" onPick={setEnd}/>}
-    <div className="fields"><label>At most<select value={hops} onChange={event => setHops(Number(event.target.value))}>
-      {Array.from({ length: LIMITS.hops }, (_, i) => <option key={i} value={i + 1}>{plural(i + 1, "link")}</option>)}</select></label>
-      <label className="check"><input type="checkbox" checked={recordedOnly} onChange={event => setRecordedOnly(event.target.checked)}/> Original links only</label></div>
+    <label className="check"><input type="checkbox" checked={recordedOnly} onChange={event => setRecordedOnly(event.target.checked)}/> Original links only</label>
     <Button kind="main" icon="path" label="Find the path" disabled={!start || !end || start.id === end.id} onClick={() => {
       close();
-      void findPath({ from: start!.id, to: end!.id, hops, ...(recordedOnly ? { kind: "Original" as const } : {}) });
+      void findPath({ from: start!.id, to: end!.id, hops: NEAR, ...(recordedOnly ? { kind: "Original" as const } : {}) });
     }}/>
   </Dialog>;
 }

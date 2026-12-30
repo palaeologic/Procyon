@@ -19,7 +19,7 @@ export function Explore({ dark, panel, setPanel, search, setSearch, go }: {
 }) {
   const { selection, work, table, message, busy, cancel, dismiss } = useExplorer();
   useEffect(() => {
-    if (!message || message.retry) return;
+    if (!message || message.action) return;
     const timer = setTimeout(dismiss, 7000);
     return () => clearTimeout(timer);
   }, [message, dismiss]);
@@ -43,7 +43,7 @@ export function Explore({ dark, panel, setPanel, search, setSearch, go }: {
       {work ? <><Toolbar/>{table ? <Table/> : contents(work).facts.length ? <Canvas dark={dark}/> : <Beginning/>}</>
         : <Start browse={type => { setSearch({ text: "", type, category: "entity" }); setPanel("search"); }} go={go}/>}
       <div className="toast" role="status">{busy ? <><span className="loading">{busy}…</span><Button label="Stop" onClick={cancel}/></>
-        : message && <><span>{message.text}</span>{message.retry && <Button label="Try again" onClick={message.retry}/>}<Button icon="close" label="Dismiss" hideLabel kind="quiet" onClick={dismiss}/></>}</div>
+        : message && <><span>{message.text}</span>{message.action && <Button label={message.action.label} onClick={message.action.act}/>}<Button icon="close" label="Dismiss" hideLabel kind="quiet" onClick={dismiss}/></>}</div>
     </main>
     <Details/>
   </div>;

@@ -16,10 +16,12 @@ export interface Expansion {
   reason?: Reason;
 }
 
+export interface Path { input: Inputs["path"]; facts: Fact[] }
+
 export interface Workspace {
   seed: Item;
   expansions: Expansion[];
-  path?: { input: Inputs["path"]; facts: Fact[] };
+  path?: Path;
   evidence?: { id: string; facts: Fact[] };
   hidden: ReadonlySet<string>;
   layout: Layout;
@@ -122,6 +124,22 @@ export function collapse(work: Workspace, plan: Plan): Workspace {
 export function showPath(work: Workspace, input: Inputs["path"], facts: Fact[]): Workspace {
   const hidden = new Set([...work.hidden].filter(id => !facts.some(({ subject, object }) => [subject.id, (object as Item).id].includes(id))));
   return place({ ...work, hidden, path: { input, facts } });
+}
+
+/** One record of a path, and the link to the next one. `onward` says that the link was recorded in this direction. */
+export interface Stop { item: Item; fact?: Fact; onward?: boolean }
+
+/** A path in the order someone walks it, whichever way each link was recorded. */
+export function stopsOf({ input, facts }: Path): Stop[] {
+  let at = input.from;
+  const stops = facts.map((fact): Stop => {
+    const [subject, object] = [fact.subject, fact.object as Item];
+    const onward = subject.id === at;
+    at = onward ? object.id : subject.id;
+    return { item: onward ? subject : object, fact, onward };
+  });
+  const { fact, onward } = stops.at(-1)!;
+  return [...stops, { item: onward ? fact!.object as Item : fact!.subject }];
 }
 
 /** Puts the recorded links behind a calculated one on the canvas. The definitions behind it have a page of their own. */

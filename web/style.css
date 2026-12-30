@@ -140,8 +140,8 @@ label.check > input { width: 18px; min-height: 18px; margin: 0; accent-color: va
 .detail-line { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 54px; padding: 0 14px; background: var(--paper); border-top: 1px solid var(--line); font-size: .9rem; line-height: 1.4; }
 .detail-line > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .detail-line small { flex: none; }
-.toast:not(:empty) { position: absolute; z-index: 5; left: 50%; bottom: 92px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 40px); padding: 8px 10px 8px 16px; border-radius: 11px; background: var(--ink); color: var(--paper); box-shadow: var(--shadow); }
-.toast .button { color: var(--ink); min-height: 30px; }
+.toast:not(:empty) { position: absolute; z-index: 5; inset: auto 20px 92px; width: fit-content; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 16px; border-radius: 11px; background: var(--ink); color: var(--paper); box-shadow: var(--shadow); }
+.toast .button { color: var(--ink); min-height: 30px; flex: none; }
 .toast .button.quiet { color: inherit; }
 
 .start, .beginning { flex: 1; overflow-y: auto; padding: clamp(24px, 7vh, 80px) clamp(20px, 6%, 72px); }
@@ -193,6 +193,15 @@ em { font-style: normal; color: var(--muted); font-weight: 400; }
 .attributes dd { display: grid; justify-items: end; gap: 2px; text-align: right; }
 .versions dt { color: var(--muted); }
 .source-line { color: var(--muted); font-size: .87rem; }
+/* A line runs from mark to mark, like a route on a timetable. */
+.trail { list-style: none; margin-top: 14px; }
+.trail li { position: relative; display: flex; gap: 11px; padding-bottom: 12px; }
+.trail li:not(:last-child)::before { content: ""; position: absolute; left: 12px; top: 28px; bottom: 0; border-left: 2px solid var(--strong-line); }
+.trail li > div { flex: 1; min-width: 0; padding-top: 1px; }
+.trail p { display: flex; align-items: start; gap: 6px; margin-top: 5px; color: var(--muted); }
+.trail p > span:nth-child(2) { flex: 1; }
+.trail p .icon { margin-top: 5px; }
+.link.plain { color: var(--ink); font-weight: 550; }
 .premises { list-style: none; counter-reset: step; display: grid; gap: 10px; }
 .premises li { counter-increment: step; position: relative; display: grid; justify-items: start; gap: 5px; padding: 11px 12px 9px 44px; border-radius: 11px; background: var(--raised); }
 .premises li::before { content: counter(step); position: absolute; left: 11px; top: 11px; width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: .82rem; font-weight: 650; }
@@ -287,6 +296,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
   input, select, textarea { font-size: 16px; }
   /* Positioned, or its hidden labels would stretch the page instead of scrolling with it. */
   .page table { display: block; position: relative; overflow-x: auto; }
+  .toast:not(:empty) { flex-wrap: wrap; }
+  /* One line for each row. The rest is a swipe away. */
+  .table-view table { width: max-content; min-width: 100%; }
+  .table-view caption { max-width: calc(100vw - 36px); }
   .words .row { flex-wrap: wrap; }
 }
 @media (max-width: 460px) { .brand b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

@@ -3,7 +3,7 @@ import { LIMITS, type Fact, type Inputs, type Item, type Reply } from "../contra
 import { Engine } from "../engine/index";
 import { build, open, STANDARD, twoAudiences } from "../engine/fixture";
 import { isView } from "../engine/view";
-import { collapse, contents, expand, hide, move, relayout, replay, roomFor, showEvidence, showPath, start, toView, type Ask, type Plan, type Workspace } from "./workspace";
+import { collapse, contents, expand, hide, move, relayout, replay, roomFor, showEvidence, showPath, start, stopsOf, toView, type Ask, type Plan, type Workspace } from "./workspace";
 
 const engine = new Engine(open(twoAudiences(), STANDARD), "test");
 const ask: Ask = async (op, input) => engine.answer({ v: 1, op, input }) as Reply<typeof op>;
@@ -52,6 +52,14 @@ describe("a workspace", () => {
     const value: Fact = { id: "x", graph: "a", kind: "Original", subject: seed, predicate: { ...seed, id: "status" } as Item, object: { value: "Recorded" } };
     expect(contents(showEvidence(start(seed), "x", [value])).facts).toEqual([]);
   });
+});
+
+test("a path is told from its start, whichever way each link was recorded", async () => {
+  const input = { from: "plain", to: "r1", hops: 20 };
+  const [facts] = (await ask("path", input)).data!.paths;
+  expect(stopsOf({ input, facts }).map(({ item, fact, onward }) => [item.id, fact?.id, onward])).toEqual([
+    ["plain", "a/r10/near/plain", false], ["r10", "a/t1/recorded/r10", false], ["t1", "a/t1/recorded/r1", true], ["r1", undefined, undefined],
+  ]);
 });
 
 describe("a saved view", () => {

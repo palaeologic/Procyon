@@ -121,6 +121,39 @@ function neighbours(items: string[], pairs: Pair[]) {
   return near;
 }
 
+/** A longer chain than this is folded into rows. In one line it would be too small to read. */
+const STRAIGHT = 4;
+/** Room for the name of each link and its arrow. */
+const FOLD = { x: 206, y: 104 };
+/** How many fit side by side at a readable size. A phone has room for two. */
+const columnsHere = () => globalThis.innerWidth < 600 ? 2 : 4;
+
+/** The new items that follow each other from `first` on, up to where the chain ends or forks. */
+function chainFrom(first: string, near: Map<string, Set<string>>, positions: Positions): string[] {
+  const chain = [first], seen = new Set(chain);
+  for (const id of chain) {
+    const next = [...near.get(id)!].filter(other => near.has(other) && !positions.has(other) && !seen.has(other));
+    if (next.length === 1) seen.add(chain[chain.push(next[0]) - 1]);
+  }
+  return chain;
+}
+
+/** Rows that go to and fro like a path on a hillside: beside the item the chain starts from, or below everything. */
+function fold(start: Position, chain: string[], board: Board, positions: Positions): [string, Position][] {
+  const columns = columnsHere();
+  const cell = (i: number, { x, y }: Position, [dx, dy]: number[]): Position => {
+    const row = Math.floor(i / columns), along = i % columns;
+    return { x: x + dx * FOLD.x * (row % 2 ? columns - 1 - along : along), y: y + dy * FOLD.y * row };
+  };
+  for (const way of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const places = chain.map((_, i) => cell(i + 1, start, way));
+    if (places.every(place => board.free(place))) return chain.map((id, i) => [id, places[i]]);
+  }
+  const taken = [...positions.values()];
+  const corner = { x: Math.min(...taken.map(({ x }) => x)), y: Math.max(...taken.map(({ y }) => y)) + 1.5 * FOLD.y };
+  return chain.map((id, i) => [id, cell(i, corner, [1, 1])]);
+}
+
 /** Finds places for items that don't have one yet, next to what they are linked to. Nothing else moves. */
 export function settle(known: Positions, seed: string, items: string[], pairs: Pair[]): Map<string, Position> {
   const present = new Set(items);
@@ -134,11 +167,19 @@ export function settle(known: Positions, seed: string, items: string[], pairs: P
     const newcomers = [...near.get(anchor) ?? []].filter(id => near.has(id) && !positions.has(id));
     if (!newcomers.length) continue;
     const at = positions.get(anchor)!;
+    const chain = newcomers.length === 1 ? chainFrom(newcomers[0], near, positions) : [];
+    if (chain.length > STRAIGHT) {
+      for (const [id, position] of fold(at, chain, board, positions)) { positions.set(id, position); board.take(position); }
+      continue;
+    }
     const away = anchor === seed ? undefined : { x: at.x - middle.x, y: at.y - middle.y };
     for (const [id, position] of surround(at, newcomers, board, away)) positions.set(id, position);
   }
-  const loose = items.filter(id => !positions.has(id));
   const bottom = Math.max(...[...positions.values()].map(({ y }) => y));
+  const loose = items.filter(id => !positions.has(id));
+  // Linked to each other but to nothing that has a place, such as a path between two other records.
+  const start = loose.find(id => near.get(id)!.size === 1) ?? loose.find(id => near.get(id)!.size > 0);
+  if (start) return settle(positions.set(start, { x: middle.x, y: bottom + ROOM.y * 1.5 }), seed, items, pairs);
   loose.forEach((id, i) => positions.set(id, {
     x: middle.x + (i % 8 - (Math.min(loose.length, 8) - 1) / 2) * ROOM.x, y: bottom + ROOM.y * (1.5 + Math.floor(i / 8)),
   }));
@@ -161,7 +202,12 @@ export function arrange(layout: Layout, seed: string, items: string[], pairs: Pa
   for (const id of items) (levels[distance.get(id) ?? farthest + 1] ??= []).push(id);
   const positions = new Map<string, Position>();
   let left = 0;
-  for (const level of levels.filter(Boolean)) {
+  for (const [i, level] of levels.filter(Boolean).entries()) {
+    const chain = levels.slice(i).every(({ length }) => length === 1) ? levels.slice(i).flat() : [];
+    if (chain.length > STRAIGHT) {
+      const start = { x: left, y: 0 };
+      return new Map([...positions, [chain[0], start], ...fold(start, chain.slice(1), new Board([]), positions)]);
+    }
     const rows = Math.max(Math.min(level.length, 8), Math.ceil(Math.sqrt(level.length * 1.4)));
     const columns = Math.ceil(level.length / rows);
     level.forEach((id, i) => {

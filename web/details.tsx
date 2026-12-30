@@ -5,28 +5,30 @@ import { useExplorer, type Selection } from "./explorer";
 import { Button, Copy, Icon, KindTag, ListState, Mark, Source, type IconName } from "./parts";
 import { from, moment, NOTES, number, plural } from "./words";
 import { ProposeButton } from "./propose";
-import { contents, isItem, nameOf, opened, planFor, type Plan } from "./workspace";
+import { contents, isItem, nameOf, opened, planFor, stopsOf, type Path, type Plan } from "./workspace";
 
 /** The right-hand panel: whatever is selected, where it comes from, and why it is there. */
 export function Details({ terms = false }: { terms?: boolean }) {
-  const { selection: chosen, canGoBack, back, work } = useExplorer();
+  const { selection: chosen, canGoBack, back, work, show } = useExplorer();
   // Beside the definitions, a record that was selected on the graph would be out of place.
   const selection = terms && (chosen?.kind !== "item" || chosen.item.category === "entity") ? undefined : chosen;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { panel.current?.scrollTo(0, 0); }, [selection]);
+  const path = !terms && selection && selection.kind !== "path" ? work?.path : undefined;
   return <aside className="details" aria-label="Details" ref={panel}>
     {canGoBack && selection && <Button icon="back" label="Back" kind="text" onClick={back}/>}
+    {path && !canGoBack && <Button icon="path" label="Back to the path" kind="text" onClick={() => show({ kind: "path", path })}/>}
     {!selection && <p className="hint">{terms ? "Select a class, link or rule to read what it means." : work ? "Select a record or a link to see where it comes from." : "Details of what you select appear here."}</p>}
     {selection && <Selected key={identity(selection)} selection={selection}/>}
   </aside>;
 }
 const identity = (selection: Selection) => selection.kind + ":" + (selection.kind === "item" ? selection.item.id
-  : selection.kind === "path" ? selection.facts.map(({ id }) => id).join() : selection.fact.id);
+  : selection.kind === "path" ? selection.path.facts.map(({ id }) => id).join() : selection.fact.id);
 
 function Selected({ selection }: { selection: Selection }) {
   if (selection.kind === "why") return <Why fact={selection.fact}/>;
   if (selection.kind === "fact") return <LinkDetails fact={selection.fact}/>;
-  if (selection.kind === "path") return <PathDetails {...selection}/>;
+  if (selection.kind === "path") return <PathDetails path={selection.path}/>;
   return selection.item.category === "entity" ? <RecordDetails item={selection.item}/> : <Definition item={selection.item}/>;
 }
 
@@ -153,16 +155,18 @@ function LinkDetails({ fact }: { fact: Fact }) {
   </>;
 }
 
-/** A path, one link at a time. Each keeps the direction it was recorded in. */
-function PathDetails({ from: start, to: end, facts }: Extract<Selection, { kind: "path" }>) {
-  const { graphs } = useData();
+/** A path, one record after another. Each link keeps the direction it was recorded in. */
+function PathDetails({ path }: { path: Path }) {
+  const { graphs, lookOf } = useData();
   const { follow } = useExplorer();
+  const stops = stopsOf(path);
   return <>
     <h2>Path</h2>
-    <p>{plural(facts.length, "link")} from <ItemLink item={start}/> to <ItemLink item={end}/>. This is how the records are linked, not a new fact.</p>
-    <Section title="Step by step"><ol className="premises">{facts.map(fact => <li key={fact.id}>
-      <Statement fact={fact}/><Source graphs={graphs} id={fact.graph} kind={fact.kind}/>
-      {fact.kind === "Calculated" && <Button label="Why?" kind="text" onClick={() => follow({ kind: "why", fact })}/>}</li>)}</ol></Section>
+    <p>{plural(path.facts.length, "link")} from <ItemLink item={stops[0].item}/> to <ItemLink item={stops.at(-1)!.item}/>. This is how the records are linked, not a new fact.{stops.some(stop => stop.onward === false) && " An arrow up marks a link that was recorded the other way round."}</p>
+    <ol className="trail">{stops.map(({ item, fact, onward }) => <li key={item.id}>
+      <Mark look={lookOf(item)} size={26}/><div><ItemLink item={item}/>
+        {fact && <p><Icon name={onward ? "down" : "up"} size={15}/><span><button type="button" className="link plain" onClick={() => follow({ kind: "fact", fact })}>{fact.predicate.label}</button>{!onward && <span className="unseen"> (the other way round)</span>} <Source graphs={graphs} id={fact.graph} kind={fact.kind}/></span>
+          {fact.kind === "Calculated" && <Button label="Why?" kind="text" onClick={() => follow({ kind: "why", fact })}/>}</p>}</div></li>)}</ol>
   </>;
 }
 

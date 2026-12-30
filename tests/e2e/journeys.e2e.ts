@@ -116,7 +116,7 @@ test("a path between two records is shown step by step", async ({ page, as }) =>
   await page.getByLabel("Second record").fill("orf 006");
   await page.getByRole("dialog").getByRole("button", { name: /Antigen ORF 006/ }).click();
   await page.getByRole("button", { name: "Find the path" }).click();
-  await expect(details(page).getByRole("listitem")).toHaveText([/Target 014.*Includes peptide.*Peptide 042/, /Peptide 042.*Derived from.*Antigen ORF 006/]);
+  await expect(details(page).getByRole("listitem")).toHaveText([/^Target 014.*Includes peptide/, /^Peptide 042.*Derived from/, /^Antigen ORF 006/]);
   await expect(details(page)).toContainText("not a new fact");
 });
 
