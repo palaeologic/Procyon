@@ -18,6 +18,10 @@ SIZES = {"=": "{}", "!=": "other than {}", "<": "below {}", "<=": "of {} or less
 # an mRNA. Capitals count as spelled out, unless a vowel makes them a word, as in MAIT.
 AN = re.compile(r"(?!eu|one\b|ubi|uni(?!n|mm|mp|de)|ur[aeio]|us[aeu]|ut[eio]|(?-i:U[A-Z]))[aeiou8]"
                 r"|(?-i:[FHLMNRSX](?![AEIOU])[A-Z\d]|mRNA)", re.IGNORECASE)
+# Labels such as "part of", "located in", "adjacent to" and "in taxon" leave out an "is".
+# A word that ends with an "s" is most likely a verb, as in "regulates activity of".
+NO_VERB = re.compile(r"(in|on|at) .*|(\S*ly )*\S*ed (by|from|in|on|to|with)\b.*"
+                     r"|\S*(al|ar|ent|or|ous) to|(?!.*[^\sous]s\b).* of", re.IGNORECASE)
 MOST_NAMES = 12
 MOST_LETTERS = 2000
 
@@ -117,7 +121,8 @@ class Wording:
         label = self._name(predicate)
         if predicate in self._attributes and not label.lower().startswith("has"):
             return f"has {label}"
-        return label[0].lower() + label[1:] if label[1:2].islower() else label
+        verb = label[0].lower() + label[1:] if label[1:2].islower() else label
+        return f"is {verb}" if NO_VERB.fullmatch(label) else verb
 
     def _thing(self, term: Any) -> str:
         if isinstance(term, str):
