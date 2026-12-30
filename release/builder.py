@@ -81,7 +81,7 @@ def project(raw, ontology, previous):
     return [records, seal(calculations)]
 
 
-def validate_graphs(graphs, prohibited):
+def validate_graphs(graphs, prohibited, versions=VERSIONS):
     """Validate identities, evidence and policy within each declared dependency closure."""
     require(isinstance(prohibited, list) and all(isinstance(p, str) and p for p in prohibited))
     by_id = {g["id"]: g for g in graphs}
@@ -103,7 +103,7 @@ def validate_graphs(graphs, prohibited):
                 require(local[fact["proof"]["rule"]]["category"] == "rule")
         if graph["kind"] == "Calculated":
             source, schema = dependencies
-            expected = infer(source, schema, graph, VERSIONS)
+            expected = infer(source, schema, graph, versions)
             require(graph["facts"] == sorted(expected, key=lambda f: f["id"]))
 
 
