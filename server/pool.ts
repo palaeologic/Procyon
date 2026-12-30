@@ -29,24 +29,33 @@ export interface PoolOptions {
 }
 
 const GRACE = 1500;
+/** Longest that one index may keep others from loading. */
+const TURN = 60_000;
 const FILE = import.meta.url.endsWith(".ts") ? "./worker.ts" : "./worker.js";
 
 /** One running worker, seen from the main thread. */
 class Handle {
   readonly ready: Promise<void>;
+  /** Loaded, or never going to be. */
+  readonly settled: Promise<void>;
+  private settle!: () => void;
   used = Date.now();
   private readonly worker = new Worker(new URL(FILE, import.meta.url));
   private readonly cancelled = new Int32Array(new SharedArrayBuffer(256 * 4));
   private readonly waiting = new Map<number, { resolve: (body: string) => void; reject: (error: Error) => void }>();
   private next = 1;
   private retiring = false;
+  private ended = false;
 
-  constructor(readonly key: string, readonly graphs: GraphEntry[], options: PoolOptions, private readonly stopped: (crash?: string) => void) {
+  /** It loads when its `turn` has come. */
+  constructor(readonly key: string, readonly graphs: GraphEntry[], options: PoolOptions, turn: Promise<unknown>,
+              private readonly stopped: (crash?: string) => void) {
     const before = earlier(graphs);
     const files = [...graphs, ...before.flatMap(group => group.graphs)].map(({ sha256 }) => [sha256, options.file(sha256)]);
     const setup: Setup = {
       graphs, earlier: before, files: Object.fromEntries(files), policy: options.policy, secret: token(), cancelled: this.cancelled,
     };
+    this.settled = new Promise(resolve => { this.settle = resolve; });
     this.ready = new Promise((resolve, reject) => {
       this.worker.onmessage = ({ data }: { data: FromWorker }) => {
         if ("ready" in data) return resolve();
@@ -62,8 +71,8 @@ class Handle {
         this.stop("The worker stopped");
       };
     });
-    this.ready.catch(() => { /* Whoever started this worker reports it. */ });
-    this.send({ setup });
+    this.ready.then(this.settle, this.settle);
+    void turn.then(() => { if (!this.ended) this.send({ setup }); });
   }
 
   get busy() {
@@ -112,6 +121,8 @@ class Handle {
   }
 
   stop(crash?: string) {
+    this.ended = true;
+    this.settle();
     this.worker.terminate();
     for (const { reject } of [...this.waiting.values()]) reject(new Refused("unavailable"));
     this.stopped(crash);
@@ -127,6 +138,8 @@ interface Slot { live?: Handle; next?: Handle; failed?: { key: string; until: nu
  */
 export class Pool {
   private readonly slots = new Map<string, Slot>();
+  /** Loading takes several times the memory of a finished index, so they load one after another. */
+  private loading: Promise<unknown> = Promise.resolve();
   private readonly timer: ReturnType<typeof setInterval>;
   private readonly options: Required<PoolOptions>;
 
@@ -189,13 +202,14 @@ export class Pool {
   private start(slot: Slot, set: string, key: string, graphs: GraphEntry[]) {
     this.makeRoom();
     slot.next?.retire();
-    const handle: Handle = new Handle(key, graphs, this.options, crash => {
+    const handle: Handle = new Handle(key, graphs, this.options, this.loading, crash => {
       if (crash) this.options.report("worker-stopped", crash);
       if (slot.live === handle) slot.live = undefined;
       if (slot.next === handle) slot.next = undefined;
       if (!slot.live && !slot.next && !slot.failed) this.slots.delete(set);
     });
     slot.next = handle;
+    this.loading = this.loading.then(() => Promise.race([handle.settled, new Promise(resolve => setTimeout(resolve, TURN).unref())]));
     handle.ready.then(() => {
       if (slot.next !== handle) return;
       const { live } = slot;

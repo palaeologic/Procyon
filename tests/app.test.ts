@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { twoAudiences } from "../engine/fixture.ts";
+import { EXTENDED, STANDARD, twoAudiences } from "../engine/fixture.ts";
+import { readable } from "../engine/readable.ts";
 import { NOTHING, resolve, type AccessProvider } from "../server/access.ts";
 import type { View } from "../contract/session.ts";
 import { clean, Directory, people, server } from "./setup.ts";
@@ -329,6 +330,24 @@ describe("under load", () => {
     pool["slots"].get("a a-calculated terms")!.live!.stop("Test");
     expect((await ask("catalog")).complete).toBe(true);
     expect(log).toEqual([{ event: "worker-stopped", detail: "Test" }]);
+  });
+
+  test("indexes load one after another, and one that is given up doesn't hold up the next", async () => {
+    const { pool, directory } = server();
+    const start = (...granted: string[]) => {
+      pool.prepare({ graphs: readable(directory.live.manifest, granted), late: [] });
+      return [...pool["slots"].values()].at(-1)!.next!;
+    };
+    const [first, second] = [start(...EXTENDED), start(...STANDARD)];
+    let early = true;
+    void second.ready.then(() => expect(early).toBe(false));
+    await first.ready;
+    early = false;
+    await second.ready;
+
+    const [given, next] = [start("terms"), start("terms", "b")];
+    given.stop();
+    await next.ready;
   });
 
   test("an index that nobody uses makes room for another", async () => {
