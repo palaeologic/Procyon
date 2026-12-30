@@ -15,7 +15,7 @@ PATTERN = "prohibited pattern"
 
 class Policy:
     def __init__(self, predicates: Iterable[str], patterns: Iterable[str]) -> None:
-        self._predicates = frozenset(predicates)
+        self.predicates = frozenset(predicates)
         self._patterns = [re.compile(pattern) for pattern in patterns]
 
     @classmethod
@@ -49,7 +49,7 @@ class Policy:
             subject, predicate = quad.subject, quad.predicate.value
             if subject != last_subject:
                 last_subject, subject_allowed = subject, self._allows_term(subject)
-            if predicate in self._predicates or self._is_prohibited(subject, quad.object):
+            if predicate in self.predicates or self._is_prohibited(subject, quad.object):
                 problems.add(where, PREDICATE)
             elif not (subject_allowed and self.allows(predicate)
                       and self._allows_term(quad.object)):
@@ -64,7 +64,7 @@ class Policy:
             raise ReleaseError(f"{where}: {PATTERN} in generated text ({count})")
 
     def _is_prohibited(self, *terms: object) -> bool:
-        return any(isinstance(term, pyoxigraph.NamedNode) and term.value in self._predicates
+        return any(isinstance(term, pyoxigraph.NamedNode) and term.value in self.predicates
                    for term in terms)
 
     def _allows_term(self, term: object) -> bool:

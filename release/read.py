@@ -9,9 +9,10 @@ from .config import FORMATS, SourceFile, read_bytes
 from .errors import Problems, ReleaseError
 
 
-def parse(name: str, data: bytes, syntax: pyoxigraph.RdfFormat) -> Iterator[pyoxigraph.Quad]:
+def parse(name: str, data: bytes, syntax: pyoxigraph.RdfFormat,
+          base: str | None = None) -> Iterator[pyoxigraph.Quad]:
     try:
-        yield from pyoxigraph.parse(data, format=syntax)
+        yield from pyoxigraph.parse(data, format=syntax, base_iri=base)
     except (SyntaxError, ValueError, OSError) as error:
         # The parser quotes the text it stopped at, so only the line number is passed on.
         line = getattr(error, "lineno", None)

@@ -1,0 +1,1100 @@
+@prefix : <https://example.org/immunology#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@base <https://example.org/immunology> .
+
+# Written for Procyon in the form that ontology editors export: classes, relationships and
+# individuals in one file. The facts are textbook knowledge, simplified for teaching. Don't use
+# it as a reference for research or for decisions about anyone's health.
+
+<https://example.org/immunology> rdf:type owl:Ontology ;
+    dcterms:title "Immunology, a teaching example"@en ;
+    dcterms:description "Cells, messengers, surface molecules and organs of the human immune system, simplified for teaching. Not a reference for research or clinical use."@en ;
+    dcterms:license <https://spdx.org/licenses/MIT> ;
+    owl:versionInfo "1.0" .
+
+#################################################################
+#    Annotation properties
+#################################################################
+
+dcterms:title rdf:type owl:AnnotationProperty .
+
+dcterms:description rdf:type owl:AnnotationProperty .
+
+dcterms:license rdf:type owl:AnnotationProperty .
+
+skos:altLabel rdf:type owl:AnnotationProperty .
+
+#################################################################
+#    Object Properties
+#################################################################
+
+###  https://example.org/immunology#activates
+:activates rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf :actsOn ;
+    rdfs:label "Activates"@en ;
+    rdfs:comment "The molecule makes this cell type more active or makes it multiply."@en .
+
+###  https://example.org/immunology#actsOn
+:actsOn rdf:type owl:ObjectProperty ;
+    rdfs:domain :Molecule ;
+    rdfs:range :CellType ;
+    rdfs:label "Acts on"@en ;
+    rdfs:comment "The molecule changes what this cell type does."@en .
+
+###  https://example.org/immunology#bindsTo
+:bindsTo rdf:type owl:ObjectProperty ;
+    rdfs:domain :Molecule ;
+    rdfs:range :SurfaceMolecule ;
+    rdfs:label "Binds to"@en ;
+    rdfs:comment "The two molecules bind to each other, and the second one is a receptor or marker."@en .
+
+###  https://example.org/immunology#developsFrom
+:developsFrom rdf:type owl:ObjectProperty ,
+        owl:TransitiveProperty ;
+    rdfs:domain :CellType ;
+    rdfs:range :CellType ;
+    rdfs:label "Develops from"@en ;
+    rdfs:comment "The cell type arises from this other one, directly or through further steps."@en .
+
+###  https://example.org/immunology#drivesDevelopmentOf
+:drivesDevelopmentOf rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf :actsOn ;
+    rdfs:label "Drives development of"@en ;
+    rdfs:comment "The molecule makes other cells develop into this cell type."@en .
+
+###  https://example.org/immunology#expresses
+:expresses rdf:type owl:ObjectProperty ;
+    rdfs:domain :CellType ;
+    rdfs:range :SurfaceMolecule ;
+    rdfs:label "Expresses"@en ;
+    rdfs:comment "The cell type carries this molecule on its surface. The list is not complete."@en .
+
+###  https://example.org/immunology#foundIn
+:foundIn rdf:type owl:ObjectProperty ;
+    rdfs:range :AnatomicalStructure ;
+    rdfs:label "Found in"@en ;
+    rdfs:comment "A place where this cell type or molecule is common. The list is not complete."@en .
+
+###  https://example.org/immunology#hasFunction
+:hasFunction rdf:type owl:ObjectProperty ;
+    rdfs:domain :CellType ;
+    rdfs:range :ImmuneFunction ;
+    rdfs:label "Has function"@en ;
+    rdfs:comment "What the cell type is known for in an immune response."@en .
+
+###  https://example.org/immunology#influences
+:influences rdf:type owl:ObjectProperty ;
+    rdfs:domain :CellType ;
+    rdfs:range :CellType ;
+    owl:propertyChainAxiom ( :secretes :activates ) ;
+    rdfs:label "Influences"@en ;
+    rdfs:comment "The first cell type secretes something that activates the second."@en .
+
+###  https://example.org/immunology#inhibits
+:inhibits rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf :actsOn ;
+    rdfs:label "Inhibits"@en ;
+    rdfs:comment "The molecule makes this cell type less active."@en .
+
+###  https://example.org/immunology#maturesIn
+:maturesIn rdf:type owl:ObjectProperty ;
+    rdfs:domain :CellType ;
+    rdfs:range :AnatomicalStructure ;
+    rdfs:label "Matures in"@en ;
+    rdfs:comment "The place where cells of this type become able to respond."@en .
+
+###  https://example.org/immunology#partOf
+:partOf rdf:type owl:ObjectProperty ,
+        owl:TransitiveProperty ;
+    rdfs:label "Part of"@en ;
+    rdfs:comment "The first thing lies inside the second or belongs to it."@en .
+
+###  https://example.org/immunology#secretedBy
+:secretedBy rdf:type owl:ObjectProperty ;
+    rdfs:domain :SecretedMolecule ;
+    rdfs:range :CellType ;
+    owl:inverseOf :secretes ;
+    rdfs:label "Secreted by"@en ;
+    rdfs:comment "The other direction of Secretes."@en .
+
+###  https://example.org/immunology#secretes
+:secretes rdf:type owl:ObjectProperty ;
+    rdfs:domain :CellType ;
+    rdfs:range :SecretedMolecule ;
+    rdfs:label "Secretes"@en ;
+    rdfs:comment "The cell type releases this molecule."@en .
+
+#################################################################
+#    Data properties
+#################################################################
+
+###  https://example.org/immunology#bindingSites
+:bindingSites rdf:type owl:DatatypeProperty ;
+    rdfs:domain :AntibodyClass ;
+    rdfs:range xsd:integer ;
+    rdfs:label "Binding sites"@en ;
+    rdfs:comment "Number of antigen-binding sites in the form that is usually secreted."@en .
+
+###  https://example.org/immunology#crossesPlacenta
+:crossesPlacenta rdf:type owl:DatatypeProperty ;
+    rdfs:domain :AntibodyClass ;
+    rdfs:range xsd:boolean ;
+    rdfs:label "Crosses the placenta"@en ;
+    rdfs:comment "Whether this class is actively transported from mother to child before birth."@en .
+
+###  https://example.org/immunology#geneSymbol
+:geneSymbol rdf:type owl:DatatypeProperty ;
+    rdfs:domain :Molecule ;
+    rdfs:range xsd:string ;
+    rdfs:label "Gene symbol"@en ;
+    rdfs:comment "Official symbol of the human gene. A complex of several proteins has several."@en .
+
+#################################################################
+#    Classes
+#################################################################
+
+###  https://example.org/immunology#AnatomicalStructure
+:AnatomicalStructure rdf:type owl:Class ;
+    rdfs:label "Organ or tissue"@en ;
+    rdfs:comment "A part of the body where immune cells arise, mature or meet."@en .
+
+###  https://example.org/immunology#AntibodyClass
+:AntibodyClass rdf:type owl:Class ;
+    rdfs:subClassOf :SecretedMolecule ;
+    rdfs:label "Antibody class"@en ;
+    rdfs:comment "One of the five classes of antibody, which differ in their constant region."@en .
+
+###  https://example.org/immunology#AntigenPresentingCell
+:AntigenPresentingCell rdf:type owl:Class ;
+    rdfs:subClassOf :CellType ;
+    owl:equivalentClass [ rdf:type owl:Class ;
+                                owl:intersectionOf ( :CellType
+                                                     [ rdf:type owl:Restriction ;
+                                                       owl:onProperty :hasFunction ;
+                                                       owl:hasValue :AntigenPresentation
+                                                     ]
+                                                   )
+                              ] ;
+    rdfs:label "Antigen-presenting cell"@en ;
+    rdfs:comment "A cell type that shows peptides to T cells and can start their response."@en .
+
+###  https://example.org/immunology#CellType
+:CellType rdf:type owl:Class ;
+    rdfs:label "Cell type"@en ;
+    rdfs:comment "A kind of cell that takes part in immune responses."@en .
+
+###  https://example.org/immunology#Cytokine
+:Cytokine rdf:type owl:Class ;
+    rdfs:subClassOf :SecretedMolecule ;
+    rdfs:subClassOf [ rdf:type owl:Restriction ;
+                            owl:onProperty :bindsTo ;
+                            owl:someValuesFrom :Receptor
+                          ] ;
+    rdfs:label "Cytokine"@en ;
+    rdfs:comment "A small protein that cells release to influence other cells."@en .
+
+###  https://example.org/immunology#HelperTCell
+:HelperTCell rdf:type owl:Class ;
+    rdfs:subClassOf :TCell ;
+    owl:equivalentClass [ rdf:type owl:Class ;
+                                owl:intersectionOf ( :TCell
+                                                     [ rdf:type owl:Restriction ;
+                                                       owl:onProperty :expresses ;
+                                                       owl:hasValue :CD4
+                                                     ]
+                                                   )
+                              ] ;
+    rdfs:label "CD4 T cell"@en ;
+    rdfs:comment "A T cell that carries CD4."@en .
+
+###  https://example.org/immunology#ImmuneFunction
+:ImmuneFunction rdf:type owl:Class ;
+    rdfs:label "Immune function"@en ;
+    rdfs:comment "Something that a cell type does in an immune response."@en .
+
+###  https://example.org/immunology#Interleukin
+:Interleukin rdf:type owl:Class ;
+    rdfs:subClassOf :Cytokine ;
+    rdfs:label "Interleukin"@en ;
+    rdfs:comment "A cytokine with an interleukin number."@en .
+
+###  https://example.org/immunology#LymphoidCell
+:LymphoidCell rdf:type owl:Class ;
+    rdfs:subClassOf :CellType ;
+    owl:disjointWith :MyeloidCell ;
+    rdfs:label "Lymphoid cell"@en ;
+    rdfs:comment "A cell type of the lymphoid line, such as T cells, B cells and natural killer cells."@en .
+
+###  https://example.org/immunology#Molecule
+:Molecule rdf:type owl:Class ;
+    rdfs:label "Molecule"@en ;
+    rdfs:comment "A protein or a complex of proteins with a part in immune responses."@en .
+
+###  https://example.org/immunology#MyeloidCell
+:MyeloidCell rdf:type owl:Class ;
+    rdfs:subClassOf :CellType ;
+    rdfs:label "Myeloid cell"@en ;
+    rdfs:comment "A cell type of the myeloid line, such as macrophages and neutrophils."@en .
+
+###  https://example.org/immunology#PrimaryLymphoidOrgan
+:PrimaryLymphoidOrgan rdf:type owl:Class ;
+    rdfs:subClassOf :AnatomicalStructure ;
+    rdfs:label "Primary lymphoid organ"@en ;
+    rdfs:comment "An organ in which lymphocytes arise and mature."@en .
+
+###  https://example.org/immunology#ProgenitorCell
+:ProgenitorCell rdf:type owl:Class ;
+    rdfs:subClassOf :CellType ;
+    rdfs:label "Progenitor cell"@en ;
+    rdfs:comment "A cell type in the bone marrow that other blood cells come from."@en .
+
+###  https://example.org/immunology#Receptor
+:Receptor rdf:type owl:Class ;
+    rdfs:subClassOf :SurfaceMolecule ;
+    rdfs:label "Receptor"@en ;
+    rdfs:comment "A surface molecule that binds another molecule and passes a signal into the cell."@en .
+
+###  https://example.org/immunology#SecondaryLymphoidOrgan
+:SecondaryLymphoidOrgan rdf:type owl:Class ;
+    rdfs:subClassOf :AnatomicalStructure ;
+    rdfs:label "Secondary lymphoid organ"@en ;
+    rdfs:comment "An organ in which mature lymphocytes meet antigens."@en .
+
+###  https://example.org/immunology#SecretedMolecule
+:SecretedMolecule rdf:type owl:Class ;
+    rdfs:subClassOf :Molecule ;
+    rdfs:label "Secreted molecule"@en ;
+    rdfs:comment "A molecule that cells release."@en .
+
+###  https://example.org/immunology#SurfaceMolecule
+:SurfaceMolecule rdf:type owl:Class ;
+    rdfs:subClassOf :Molecule ;
+    rdfs:label "Surface molecule"@en ;
+    rdfs:comment "A molecule on the outside of a cell. Many are used as markers to recognise cell types."@en .
+
+###  https://example.org/immunology#TCell
+:TCell rdf:type owl:Class ;
+    rdfs:subClassOf :LymphoidCell ;
+    owl:equivalentClass [ rdf:type owl:Class ;
+                                owl:intersectionOf ( :LymphoidCell
+                                                     [ rdf:type owl:Restriction ;
+                                                       owl:onProperty :expresses ;
+                                                       owl:hasValue :CD3
+                                                     ]
+                                                   )
+                              ] ;
+    rdfs:label "T cell"@en ;
+    rdfs:comment "A lymphoid cell that carries CD3. It matures in the thymus."@en .
+
+#################################################################
+#    Individuals
+#################################################################
+
+###  https://example.org/immunology#AntibodySecretion
+:AntibodySecretion rdf:type owl:NamedIndividual ,
+        :ImmuneFunction ;
+    rdfs:label "Antibody secretion"@en ;
+    rdfs:comment "Releasing antibodies into blood and tissue."@en .
+
+###  https://example.org/immunology#AntigenPresentation
+:AntigenPresentation rdf:type owl:NamedIndividual ,
+        :ImmuneFunction ;
+    rdfs:label "Antigen presentation"@en ;
+    rdfs:comment "Showing peptides on MHC molecules to T cells."@en .
+
+###  https://example.org/immunology#BCR
+:BCR rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "B cell receptor"@en ;
+    skos:altLabel "BCR"@en ;
+    rdfs:comment "An antibody that sits in the surface of a B cell."@en .
+
+###  https://example.org/immunology#BCell
+:BCell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :CLP ;
+    :expresses :BCR ,
+        :CD19 ,
+        :CD20 ,
+        :MHC2 ;
+    :foundIn :BCellFollicle ,
+        :Spleen ;
+    :hasFunction :AntigenPresentation ;
+    :maturesIn :BoneMarrow ;
+    rdfs:label "B cell"@en ;
+    skos:altLabel "B lymphocyte"@en ;
+    rdfs:comment "Recognises antigens with its B cell receptor and can become a plasma cell."@en .
+
+###  https://example.org/immunology#BCellFollicle
+:BCellFollicle rdf:type owl:NamedIndividual ,
+        :AnatomicalStructure ;
+    :partOf :Cortex ;
+    rdfs:label "B cell follicle"@en ;
+    rdfs:comment "Where B cells gather."@en .
+
+###  https://example.org/immunology#Basophil
+:Basophil rdf:type owl:NamedIndividual ,
+        :MyeloidCell ;
+    :developsFrom :CMP ;
+    :expresses :FceRI ;
+    :hasFunction :HistamineRelease ;
+    :secretes :IL4 ;
+    rdfs:label "Basophil"@en ;
+    rdfs:comment "A rare blood cell that releases histamine."@en .
+
+###  https://example.org/immunology#BoneMarrow
+:BoneMarrow rdf:type owl:NamedIndividual ,
+        :PrimaryLymphoidOrgan ;
+    rdfs:label "Bone marrow"@en ,
+        "Knochenmark"@de ;
+    rdfs:comment "Where blood cells arise and B cells mature."@en .
+
+###  https://example.org/immunology#CD11c
+:CD11c rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :geneSymbol "ITGAX" ;
+    rdfs:label "CD11c"@en ;
+    skos:altLabel "Integrin alpha X"@en ;
+    rdfs:comment "Marks conventional dendritic cells."@en .
+
+###  https://example.org/immunology#CD138
+:CD138 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :geneSymbol "SDC1" ;
+    rdfs:label "CD138"@en ;
+    skos:altLabel "Syndecan-1"@en ;
+    rdfs:comment "Marks plasma cells."@en .
+
+###  https://example.org/immunology#CD14
+:CD14 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :geneSymbol "CD14" ;
+    rdfs:label "CD14"@en ;
+    rdfs:comment "Marks monocytes and helps to recognise bacteria."@en .
+
+###  https://example.org/immunology#CD16
+:CD16 rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    :geneSymbol "FCGR3A" ,
+        "FCGR3B" ;
+    rdfs:label "CD16"@en ;
+    skos:altLabel "Fc gamma receptor III"@en ;
+    rdfs:comment "Binds the constant region of IgG. It marks many natural killer cells."@en .
+
+###  https://example.org/immunology#CD19
+:CD19 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :geneSymbol "CD19" ;
+    rdfs:label "CD19"@en ;
+    rdfs:comment "Marks B cells."@en .
+
+###  https://example.org/immunology#CD20
+:CD20 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :geneSymbol "MS4A1" ;
+    rdfs:label "CD20"@en ;
+    rdfs:comment "Marks B cells, but not plasma cells."@en .
+
+###  https://example.org/immunology#CD25
+:CD25 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :partOf :IL2R ;
+    :geneSymbol "IL2RA" ;
+    rdfs:label "CD25"@en ;
+    skos:altLabel "IL-2 receptor alpha chain"@en ;
+    rdfs:comment "The alpha chain of the interleukin-2 receptor."@en .
+
+###  https://example.org/immunology#CD27
+:CD27 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :geneSymbol "CD27" ;
+    rdfs:label "CD27"@en ;
+    rdfs:comment "Marks human memory B cells."@en .
+
+###  https://example.org/immunology#CD28
+:CD28 rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    :bindsTo :CD80 ,
+        :CD86 ;
+    :geneSymbol "CD28" ;
+    rdfs:label "CD28"@en ;
+    rdfs:comment "Gives T cells the second signal that they need. It binds CD80 and CD86."@en .
+
+###  https://example.org/immunology#CD3
+:CD3 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :geneSymbol "CD3D" ,
+        "CD3E" ,
+        "CD3G" ;
+    rdfs:label "CD3"@en ;
+    rdfs:comment "Passes the signal of the T cell receptor on. It marks T cells."@en .
+
+###  https://example.org/immunology#CD4
+:CD4 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :bindsTo :MHC2 ;
+    :geneSymbol "CD4" ;
+    rdfs:label "CD4"@en ;
+    rdfs:comment "Binds MHC class II and marks helper T cells."@en .
+
+###  https://example.org/immunology#CD56
+:CD56 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :geneSymbol "NCAM1" ;
+    rdfs:label "CD56"@en ;
+    skos:altLabel "NCAM"@en ;
+    rdfs:comment "Marks human natural killer cells."@en .
+
+###  https://example.org/immunology#CD64
+:CD64 rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    :geneSymbol "FCGR1A" ;
+    rdfs:label "CD64"@en ;
+    skos:altLabel "Fc gamma receptor I"@en ;
+    rdfs:comment "Binds IgG strongly."@en .
+
+###  https://example.org/immunology#CD8
+:CD8 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :bindsTo :MHC1 ;
+    :geneSymbol "CD8A" ,
+        "CD8B" ;
+    rdfs:label "CD8"@en ;
+    rdfs:comment "Binds MHC class I and marks cytotoxic T cells."@en .
+
+###  https://example.org/immunology#CD80
+:CD80 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :geneSymbol "CD80" ;
+    rdfs:label "CD80"@en ;
+    skos:altLabel "B7-1"@en ;
+    rdfs:comment "Gives T cells the second signal through CD28."@en .
+
+###  https://example.org/immunology#CD86
+:CD86 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    :geneSymbol "CD86" ;
+    rdfs:label "CD86"@en ;
+    skos:altLabel "B7-2"@en ;
+    rdfs:comment "Gives T cells the second signal through CD28."@en .
+
+###  https://example.org/immunology#CLP
+:CLP rdf:type owl:NamedIndividual ,
+        :ProgenitorCell ;
+    :developsFrom :HSC ;
+    :foundIn :BoneMarrow ;
+    rdfs:label "Common lymphoid progenitor"@en ;
+    skos:altLabel "CLP"@en ;
+    rdfs:comment "Gives rise to lymphocytes."@en .
+
+###  https://example.org/immunology#CMP
+:CMP rdf:type owl:NamedIndividual ,
+        :ProgenitorCell ;
+    :developsFrom :HSC ;
+    :foundIn :BoneMarrow ;
+    rdfs:label "Common myeloid progenitor"@en ;
+    skos:altLabel "CMP"@en ;
+    rdfs:comment "Gives rise to myeloid cells."@en .
+
+###  https://example.org/immunology#CellKilling
+:CellKilling rdf:type owl:NamedIndividual ,
+        :ImmuneFunction ;
+    rdfs:label "Killing of infected cells"@en ;
+    rdfs:comment "Making another cell die, for example because it carries a virus."@en .
+
+###  https://example.org/immunology#Cortex
+:Cortex rdf:type owl:NamedIndividual ,
+        :AnatomicalStructure ;
+    :partOf :LymphNode ;
+    rdfs:label "Lymph node cortex"@en ;
+    rdfs:comment "The outer part of a lymph node."@en .
+
+###  https://example.org/immunology#CytotoxicTCell
+:CytotoxicTCell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :NaiveCD8TCell ;
+    :expresses :CD3 ,
+        :CD8 ,
+        :TCR ;
+    :hasFunction :CellKilling ;
+    :secretes :IFNG ,
+        :TNF ;
+    rdfs:label "Cytotoxic T cell"@en ;
+    skos:altLabel "Killer T cell"@en ,
+        "CTL"@en ;
+    rdfs:comment "Kills cells that show a foreign peptide on MHC class I."@en .
+
+###  https://example.org/immunology#DendriticCell
+:DendriticCell rdf:type owl:NamedIndividual ,
+        :MyeloidCell ;
+    :developsFrom :CMP ;
+    :expresses :CD11c ,
+        :CD80 ,
+        :CD86 ,
+        :MHC1 ,
+        :MHC2 ;
+    :foundIn :LymphNode ;
+    :hasFunction :AntigenPresentation ;
+    :secretes :IL6 ,
+        :IL12 ;
+    rdfs:label "Conventional dendritic cell"@en ;
+    skos:altLabel "DC"@en ,
+        "cDC"@en ;
+    rdfs:comment "Brings antigens to lymph nodes and starts the response of naive T cells."@en .
+
+###  https://example.org/immunology#Eosinophil
+:Eosinophil rdf:type owl:NamedIndividual ,
+        :MyeloidCell ;
+    :developsFrom :CMP ;
+    :expresses :IL5R ;
+    :hasFunction :ParasiteDefence ;
+    rdfs:label "Eosinophil"@en ;
+    rdfs:comment "Takes part in the defence against parasites and in allergies."@en .
+
+###  https://example.org/immunology#FceRI
+:FceRI rdf:type owl:NamedIndividual ;
+    rdfs:label "High-affinity IgE receptor"@en ;
+    skos:altLabel "Fc epsilon RI"@en ;
+    rdfs:comment "Holds IgE on mast cells and basophils, often for weeks."@en .
+
+###  https://example.org/immunology#GerminalCentre
+:GerminalCentre rdf:type owl:NamedIndividual ,
+        :AnatomicalStructure ;
+    :partOf :BCellFollicle ;
+    rdfs:label "Germinal centre"@en ;
+    skos:altLabel "Germinal center"@en ;
+    rdfs:comment "Where activated B cells multiply and improve their antibodies."@en .
+
+###  https://example.org/immunology#HSC
+:HSC rdf:type owl:NamedIndividual ,
+        :ProgenitorCell ;
+    :foundIn :BoneMarrow ;
+    rdfs:label "Haematopoietic stem cell"@en ;
+    skos:altLabel "Hematopoietic stem cell"@en ,
+        "HSC"@en ;
+    rdfs:comment "The cell in the bone marrow that all blood cells come from."@en .
+
+###  https://example.org/immunology#HistamineRelease
+:HistamineRelease rdf:type owl:NamedIndividual ,
+        :ImmuneFunction ;
+    rdfs:label "Histamine release"@en ;
+    rdfs:comment "Releasing histamine, which widens blood vessels and causes itching."@en .
+
+###  https://example.org/immunology#IFNG
+:IFNG rdf:type owl:NamedIndividual ,
+        :Cytokine ;
+    :activates :Macrophage ;
+    :bindsTo :IFNGR ;
+    :geneSymbol "IFNG" ;
+    rdfs:label "Interferon gamma"@en ;
+    skos:altLabel "IFN-γ"@en ,
+        "Type II interferon"@en ;
+    rdfs:comment "The strongest activator of macrophages."@en .
+
+###  https://example.org/immunology#IFNGR
+:IFNGR rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "Interferon gamma receptor"@en ;
+    skos:altLabel "IFN-γR"@en .
+
+###  https://example.org/immunology#IL10
+:IL10 rdf:type owl:NamedIndividual ,
+        :Interleukin ;
+    :bindsTo :IL10R ;
+    :inhibits :Macrophage ,
+        :DendriticCell ;
+    :geneSymbol "IL10" ;
+    rdfs:label "Interleukin-10"@en ;
+    skos:altLabel "IL-10"@en ;
+    rdfs:comment "Dampens inflammation."@en .
+
+###  https://example.org/immunology#IL10R
+:IL10R rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "Interleukin-10 receptor"@en ;
+    skos:altLabel "IL-10R"@en .
+
+###  https://example.org/immunology#IL12
+:IL12 rdf:type owl:NamedIndividual ,
+        :Interleukin ;
+    :activates :NKCell ;
+    :bindsTo :IL12R ;
+    :drivesDevelopmentOf :Th1Cell ;
+    :geneSymbol "IL12A" ,
+        "IL12B" ;
+    rdfs:label "Interleukin-12"@en ;
+    skos:altLabel "IL-12"@en ;
+    rdfs:comment "Turns naive CD4 T cells into Th1 cells. It consists of two different proteins."@en .
+
+###  https://example.org/immunology#IL12R
+:IL12R rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "Interleukin-12 receptor"@en ;
+    skos:altLabel "IL-12R"@en .
+
+###  https://example.org/immunology#IL13
+:IL13 rdf:type owl:NamedIndividual ,
+        :Interleukin ;
+    :geneSymbol "IL13" ;
+    rdfs:label "Interleukin-13"@en ;
+    skos:altLabel "IL-13"@en ;
+    rdfs:comment "Works much like interleukin-4 on tissue, for example on mucus production."@en .
+
+###  https://example.org/immunology#IL17A
+:IL17A rdf:type owl:NamedIndividual ,
+        :Interleukin ;
+    :bindsTo :IL17R ;
+    :geneSymbol "IL17A" ;
+    rdfs:label "Interleukin-17A"@en ;
+    skos:altLabel "IL-17A"@en ,
+        "IL-17"@en ;
+    rdfs:comment "Makes tissue cells call neutrophils."@en .
+
+###  https://example.org/immunology#IL17R
+:IL17R rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "Interleukin-17 receptor"@en ;
+    skos:altLabel "IL-17R"@en .
+
+###  https://example.org/immunology#IL1B
+:IL1B rdf:type owl:NamedIndividual ,
+        :Interleukin ;
+    :geneSymbol "IL1B" ;
+    rdfs:label "Interleukin-1 beta"@en ;
+    skos:altLabel "IL-1β"@en ;
+    rdfs:comment "Causes fever and inflammation."@en .
+
+###  https://example.org/immunology#IL2
+:IL2 rdf:type owl:NamedIndividual ,
+        :Interleukin ;
+    :activates :NaiveCD4TCell ,
+        :CytotoxicTCell ,
+        :RegulatoryTCell ,
+        :NKCell ;
+    :bindsTo :IL2R ;
+    :geneSymbol "IL2" ;
+    rdfs:label "Interleukin-2"@en ;
+    skos:altLabel "IL-2"@en ,
+        "T cell growth factor"@en ;
+    rdfs:comment "Makes activated T cells multiply."@en .
+
+###  https://example.org/immunology#IL22
+:IL22 rdf:type owl:NamedIndividual ,
+        :Interleukin ;
+    :geneSymbol "IL22" ;
+    rdfs:label "Interleukin-22"@en ;
+    skos:altLabel "IL-22"@en ;
+    rdfs:comment "Strengthens the barrier of skin and gut."@en .
+
+###  https://example.org/immunology#IL2R
+:IL2R rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "Interleukin-2 receptor"@en ;
+    skos:altLabel "IL-2R"@en .
+
+###  https://example.org/immunology#IL4
+:IL4 rdf:type owl:NamedIndividual ,
+        :Interleukin ;
+    :activates :BCell ;
+    :bindsTo :IL4R ;
+    :drivesDevelopmentOf :Th2Cell ;
+    :geneSymbol "IL4" ;
+    rdfs:label "Interleukin-4"@en ;
+    skos:altLabel "IL-4"@en ;
+    rdfs:comment "Turns naive CD4 T cells into Th2 cells and makes B cells switch to IgE."@en .
+
+###  https://example.org/immunology#IL4R
+:IL4R rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "Interleukin-4 receptor"@en ;
+    skos:altLabel "IL-4R"@en .
+
+###  https://example.org/immunology#IL5
+:IL5 rdf:type owl:NamedIndividual ,
+        :Interleukin ;
+    :activates :Eosinophil ;
+    :bindsTo :IL5R ;
+    :geneSymbol "IL5" ;
+    rdfs:label "Interleukin-5"@en ;
+    skos:altLabel "IL-5"@en ;
+    rdfs:comment "Needed for the growth and activation of eosinophils."@en .
+
+###  https://example.org/immunology#IL5R
+:IL5R rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "Interleukin-5 receptor"@en ;
+    skos:altLabel "IL-5R"@en .
+
+###  https://example.org/immunology#IL6
+:IL6 rdf:type owl:NamedIndividual ,
+        :Interleukin ;
+    :bindsTo :IL6R ;
+    :drivesDevelopmentOf :PlasmaCell ,
+        :Th17Cell ;
+    :geneSymbol "IL6" ;
+    rdfs:label "Interleukin-6"@en ;
+    skos:altLabel "IL-6"@en ;
+    rdfs:comment "Drives inflammation and helps B cells to become plasma cells."@en .
+
+###  https://example.org/immunology#IL6R
+:IL6R rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "Interleukin-6 receptor"@en ;
+    skos:altLabel "IL-6R"@en .
+
+###  https://example.org/immunology#IgA
+:IgA rdf:type owl:NamedIndividual ,
+        :AntibodyClass ;
+    :foundIn :MALT ;
+    :bindingSites 4 ;
+    :crossesPlacenta false ;
+    rdfs:label "IgA"@en ;
+    skos:altLabel "Immunoglobulin A"@en ;
+    rdfs:comment "The main antibody in saliva, tears, milk and on mucous membranes, there as a pair."@en .
+
+###  https://example.org/immunology#IgD
+:IgD rdf:type owl:NamedIndividual ,
+        :AntibodyClass ;
+    :bindingSites 2 ;
+    :crossesPlacenta false ;
+    rdfs:label "IgD"@en ;
+    skos:altLabel "Immunoglobulin D"@en ;
+    rdfs:comment "Found mainly on naive B cells. Little of it is in the blood."@en .
+
+###  https://example.org/immunology#IgE
+:IgE rdf:type owl:NamedIndividual ,
+        :AntibodyClass ;
+    :bindsTo :FceRI ;
+    :bindingSites 2 ;
+    :crossesPlacenta false ;
+    rdfs:label "IgE"@en ;
+    skos:altLabel "Immunoglobulin E"@en ;
+    rdfs:comment "Takes part in allergies and in the defence against parasites."@en .
+
+###  https://example.org/immunology#IgG
+:IgG rdf:type owl:NamedIndividual ,
+        :AntibodyClass ;
+    :bindsTo :CD16 ,
+        :CD64 ;
+    :bindingSites 2 ;
+    :crossesPlacenta true ;
+    rdfs:label "IgG"@en ;
+    skos:altLabel "Immunoglobulin G"@en ;
+    rdfs:comment "The most common antibody in blood. It protects a child in its first months."@en .
+
+###  https://example.org/immunology#IgM
+:IgM rdf:type owl:NamedIndividual ,
+        :AntibodyClass ;
+    :bindingSites 10 ;
+    :crossesPlacenta false ;
+    rdfs:label "IgM"@en ;
+    skos:altLabel "Immunoglobulin M"@en ;
+    rdfs:comment "The first antibody in a response. Five units are joined together."@en .
+
+###  https://example.org/immunology#ImmuneSuppression
+:ImmuneSuppression rdf:type owl:NamedIndividual ,
+        :ImmuneFunction ;
+    rdfs:label "Immune suppression"@en ;
+    rdfs:comment "Ending or preventing an immune response."@en .
+
+###  https://example.org/immunology#LymphNode
+:LymphNode rdf:type owl:NamedIndividual ,
+        :SecondaryLymphoidOrgan ;
+    rdfs:label "Lymph node"@en ,
+        "Lymphknoten"@de ;
+    rdfs:comment "Filters lymph and brings T cells, B cells and antigens together."@en .
+
+###  https://example.org/immunology#MALT
+:MALT rdf:type owl:NamedIndividual ,
+        :SecondaryLymphoidOrgan ;
+    rdfs:label "Mucosa-associated lymphoid tissue"@en ;
+    skos:altLabel "MALT"@en ;
+    rdfs:comment "Guards the lining of gut, airways and other inner surfaces."@en .
+
+###  https://example.org/immunology#MHC1
+:MHC1 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    rdfs:label "MHC class I"@en ;
+    skos:altLabel "MHC-I"@en ;
+    rdfs:comment "Shows peptides from inside the cell to CD8 T cells."@en .
+
+###  https://example.org/immunology#MHC2
+:MHC2 rdf:type owl:NamedIndividual ,
+        :SurfaceMolecule ;
+    rdfs:label "MHC class II"@en ;
+    skos:altLabel "MHC-II"@en ;
+    rdfs:comment "Shows peptides that the cell has taken up to CD4 T cells."@en .
+
+###  https://example.org/immunology#Macrophage
+:Macrophage rdf:type owl:NamedIndividual ,
+        :MyeloidCell ;
+    :developsFrom :Monocyte ;
+    :expresses :CD14 ,
+        :CD64 ,
+        :MHC2 ;
+    :foundIn :Spleen ;
+    :hasFunction :Phagocytosis ,
+        :AntigenPresentation ;
+    :secretes :IL1B ,
+        :IL6 ,
+        :IL12 ,
+        :TNF ;
+    rdfs:label "Macrophage"@en ;
+    rdfs:comment "Takes up microbes and dead cells, and calls other cells for help."@en .
+
+###  https://example.org/immunology#MastCell
+:MastCell rdf:type owl:NamedIndividual ,
+        :MyeloidCell ;
+    :developsFrom :HSC ;
+    :expresses :FceRI ;
+    :hasFunction :HistamineRelease ;
+    :secretes :TNF ;
+    rdfs:label "Mast cell"@en ,
+        "Mastzelle"@de ;
+    skos:altLabel "Mastocyte"@en ;
+    rdfs:comment "Sits in tissue near blood vessels and releases histamine when its IgE meets an antigen."@en .
+
+###  https://example.org/immunology#MemoryBCell
+:MemoryBCell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :BCell ;
+    :expresses :BCR ,
+        :CD19 ,
+        :CD20 ,
+        :CD27 ;
+    rdfs:label "Memory B cell"@en ;
+    rdfs:comment "A long-lived B cell that responds faster when its antigen returns."@en .
+
+###  https://example.org/immunology#Monocyte
+:Monocyte rdf:type owl:NamedIndividual ,
+        :MyeloidCell ;
+    :developsFrom :CMP ;
+    :expresses :CD14 ;
+    :hasFunction :Phagocytosis ;
+    rdfs:label "Monocyte"@en ;
+    rdfs:comment "Circulates in the blood and becomes a macrophage in tissue."@en .
+
+###  https://example.org/immunology#NKCell
+:NKCell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :CLP ;
+    :expresses :CD16 ,
+        :CD56 ;
+    :hasFunction :CellKilling ;
+    :secretes :IFNG ;
+    rdfs:label "Natural killer cell"@en ;
+    skos:altLabel "NK cell"@en ;
+    rdfs:comment "Kills infected or changed cells without having met them before."@en .
+
+###  https://example.org/immunology#NaiveCD4TCell
+:NaiveCD4TCell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :CLP ;
+    :expresses :CD3 ,
+        :CD4 ,
+        :CD28 ,
+        :TCR ;
+    :foundIn :LymphNode ;
+    :maturesIn :Thymus ;
+    :secretes :IL2 ;
+    rdfs:label "Naive CD4 T cell"@en ;
+    skos:altLabel "Naive helper T cell"@en ;
+    rdfs:comment "A CD4 T cell that has not met its antigen yet."@en .
+
+###  https://example.org/immunology#NaiveCD8TCell
+:NaiveCD8TCell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :CLP ;
+    :expresses :CD3 ,
+        :CD8 ,
+        :CD28 ,
+        :TCR ;
+    :foundIn :LymphNode ;
+    :maturesIn :Thymus ;
+    rdfs:label "Naive CD8 T cell"@en ;
+    rdfs:comment "A CD8 T cell that has not met its antigen yet."@en .
+
+###  https://example.org/immunology#Neutrophil
+:Neutrophil rdf:type owl:NamedIndividual ,
+        :MyeloidCell ;
+    :developsFrom :CMP ;
+    :expresses :CD16 ;
+    :hasFunction :Phagocytosis ;
+    rdfs:label "Neutrophil"@en ;
+    skos:altLabel "Polymorphonuclear leukocyte"@en ;
+    rdfs:comment "The most common white blood cell in human blood, and an early one to reach an infection."@en .
+
+###  https://example.org/immunology#ParasiteDefence
+:ParasiteDefence rdf:type owl:NamedIndividual ,
+        :ImmuneFunction ;
+    rdfs:label "Defence against parasites"@en ;
+    rdfs:comment "Harming parasites that are too large to be taken up."@en .
+
+###  https://example.org/immunology#PeyersPatch
+:PeyersPatch rdf:type owl:NamedIndividual ,
+        :AnatomicalStructure ;
+    :partOf :MALT ;
+    rdfs:label "Peyer's patch"@en ;
+    rdfs:comment "A group of follicles in the wall of the small intestine."@en .
+
+###  https://example.org/immunology#Phagocytosis
+:Phagocytosis rdf:type owl:NamedIndividual ,
+        :ImmuneFunction ;
+    rdfs:label "Phagocytosis"@en ;
+    rdfs:comment "Taking up microbes or dead cells and digesting them."@en .
+
+###  https://example.org/immunology#PlasmaCell
+:PlasmaCell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :BCell ;
+    :expresses :CD138 ;
+    :foundIn :BoneMarrow ,
+        :Spleen ;
+    :hasFunction :AntibodySecretion ;
+    :secretes :IgA ,
+        :IgE ,
+        :IgG ,
+        :IgM ;
+    rdfs:label "Plasma cell"@en ,
+        "Plasmazelle"@de ;
+    skos:altLabel "Antibody-secreting cell"@en ;
+    rdfs:comment "Releases large amounts of one antibody. It has lost CD20."@en .
+
+###  https://example.org/immunology#RegulatoryTCell
+:RegulatoryTCell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :CLP ;
+    :expresses :CD3 ,
+        :CD4 ,
+        :CD25 ,
+        :TCR ;
+    :hasFunction :ImmuneSuppression ;
+    :maturesIn :Thymus ;
+    :secretes :IL10 ,
+        :TGFB ;
+    rdfs:label "Regulatory T cell"@en ;
+    skos:altLabel "Treg"@en ,
+        "Suppressor T cell"@en ;
+    rdfs:comment "Keeps immune responses in check."@en .
+
+###  https://example.org/immunology#Spleen
+:Spleen rdf:type owl:NamedIndividual ,
+        :SecondaryLymphoidOrgan ;
+    rdfs:label "Spleen"@en ,
+        "Milz"@de ;
+    rdfs:comment "Filters blood."@en .
+
+###  https://example.org/immunology#TCR
+:TCR rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    :bindsTo :MHC1 ,
+        :MHC2 ;
+    rdfs:label "T cell receptor"@en ;
+    skos:altLabel "TCR"@en ;
+    rdfs:comment "Recognises a peptide that an MHC molecule shows."@en .
+
+###  https://example.org/immunology#TGFB
+:TGFB rdf:type owl:NamedIndividual ,
+        :Cytokine ;
+    :bindsTo :TGFBR ;
+    :drivesDevelopmentOf :RegulatoryTCell ,
+        :Th17Cell ;
+    :inhibits :CytotoxicTCell ;
+    :geneSymbol "TGFB1" ;
+    rdfs:label "Transforming growth factor beta"@en ;
+    skos:altLabel "TGF-β"@en ;
+    rdfs:comment "Limits immune responses and helps regulatory T cells to develop."@en .
+
+###  https://example.org/immunology#TGFBR
+:TGFBR rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "TGF-beta receptor"@en ;
+    skos:altLabel "TGF-βR"@en .
+
+###  https://example.org/immunology#TNF
+:TNF rdf:type owl:NamedIndividual ,
+        :Cytokine ;
+    :bindsTo :TNFR1 ;
+    :geneSymbol "TNF" ;
+    rdfs:label "Tumour necrosis factor"@en ;
+    skos:altLabel "TNF"@en ,
+        "TNF-alpha"@en ,
+        "Tumor necrosis factor"@en ;
+    rdfs:comment "Drives local inflammation."@en .
+
+###  https://example.org/immunology#TNFR1
+:TNFR1 rdf:type owl:NamedIndividual ,
+        :Receptor ;
+    rdfs:label "TNF receptor 1"@en ;
+    skos:altLabel "TNFR1"@en .
+
+###  https://example.org/immunology#Th17Cell
+:Th17Cell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :NaiveCD4TCell ;
+    :expresses :CD3 ,
+        :CD4 ,
+        :TCR ;
+    :secretes :IL17A ,
+        :IL22 ;
+    rdfs:label "Th17 cell"@en ;
+    skos:altLabel "Type 17 helper T cell"@en ;
+    rdfs:comment "Helps to defend barriers such as skin and gut."@en .
+
+###  https://example.org/immunology#Th1Cell
+:Th1Cell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :NaiveCD4TCell ;
+    :expresses :CD3 ,
+        :CD4 ,
+        :TCR ;
+    :secretes :IFNG ,
+        :IL2 ,
+        :TNF ;
+    rdfs:label "Th1 cell"@en ;
+    skos:altLabel "Type 1 helper T cell"@en ;
+    rdfs:comment "Helps macrophages to destroy microbes that they have taken up."@en .
+
+###  https://example.org/immunology#Th2Cell
+:Th2Cell rdf:type owl:NamedIndividual ,
+        :LymphoidCell ;
+    :developsFrom :NaiveCD4TCell ;
+    :expresses :CD3 ,
+        :CD4 ,
+        :TCR ;
+    :secretes :IL4 ,
+        :IL5 ,
+        :IL13 ;
+    rdfs:label "Th2 cell"@en ;
+    skos:altLabel "Type 2 helper T cell"@en ;
+    rdfs:comment "Helps in the defence against parasitic worms and takes part in allergies."@en .
+
+###  https://example.org/immunology#Thymus
+:Thymus rdf:type owl:NamedIndividual ,
+        :PrimaryLymphoidOrgan ;
+    rdfs:label "Thymus"@en ;
+    rdfs:comment "Where T cells mature."@en .
+
+###  https://example.org/immunology#Tonsil
+:Tonsil rdf:type owl:NamedIndividual ,
+        :AnatomicalStructure ;
+    :partOf :MALT ;
+    rdfs:label "Tonsil"@en ;
+    rdfs:comment "Guards the entrance of the throat."@en .
+
+#################################################################
+#    General axioms
+#################################################################
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( :AnatomicalStructure
+                :CellType
+                :ImmuneFunction
+                :Molecule
+              )
+] .
