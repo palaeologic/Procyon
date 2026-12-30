@@ -46,16 +46,18 @@ export const farClass = (term: RelationshipTerm, direction: "in" | "out") => {
 export const withNoun = (label: string, noun: string, many: boolean) =>
   (new RegExp(`${noun}$`, "i").test(label) ? label : `${label} ${noun}`) + (many ? "s" : "");
 
+/** "An Antibody", but "a Unit": by the first letter, except where it sounds different. */
+const a = (name: string) => `${/^(?!uni|use|eu|one)[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
+
 /** One sentence that means exactly what the question asks. */
 export function inWords({ type, where }: Question, schema: Schema, names: ReadonlyMap<string, string> = new Map()): string {
   const label = (id: string) => [...schema.classes, ...schema.relationships].find(({ item }) => item.id === id)?.item.label ?? names.get(id) ?? id;
   const condition = (one: Condition): string => {
     if (!isLink(one)) return `${label(one.predicate)} ${TESTS[one.test]}${one.value === undefined ? "" : ` “${one.value}”`}`;
     const { predicate, direction, type, item, count = 1, where = [] } = one;
-    const many = typeof count === "number" && count > 1;
-    const amount = count === "none" ? "no" : many ? `at least ${count}` : "a";
-    const end = item ? label(item) : type ? many ? withNoun(label(type), "record", true) : `a ${label(type)}` : "";
-    const link = `${amount} ${withNoun(label(predicate), "link", many)}`;
+    const many = typeof count === "number" && count > 1, name = withNoun(label(predicate), "link", many);
+    const end = item ? label(item) : type ? many ? withNoun(label(type), "record", true) : a(label(type)) : "";
+    const link = count === "none" ? `no ${name}` : many ? `at least ${count} ${name}` : a(name);
     return `${link}${end ? ` ${direction === "out" ? "to" : "from"} ${end}` : direction === "in" ? " from another record" : ""}${where.length ? ` with ${where.map(condition).join(" and ")}` : ""}`;
   };
   return `${withNoun(label(type), "record", true)}${where.length ? ` with ${where.map(condition).join(", and ")}` : ""}`;
@@ -79,7 +81,9 @@ export function markNames(text: string, schema: Schema) {
   schema.classes.forEach(({ item }) => add("c", item));
   schema.relationships.forEach(({ item, literal }) => add(literal ? "a" : "r", item));
   for (const { sign, item, ids } of [...names.values()].sort((a, b) => b.item.label.length - a.item.label.length)) {
-    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(fold(item.label))}(?:e?s)?(?![\\p{L}\\p{N}])`, "gu"), () => `<${sign}${marks.push({ item, ids }) - 1}>`);
+    // Also for several of them: samples, antibodies, analyses.
+    const name = escape(fold(item.label)).replace(/y$/, "(?:y|ie)").replace(/is$/, "(?:is|es)");
+    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${name}(?:e?s)?(?![\\p{L}\\p{N}])`, "gu"), () => `<${sign}${marks.push({ item, ids }) - 1}>`);
   }
   // "Target records" means targets, also when there is a class that is itself called Record.
   return { text: text.replace(/(<c\d+>) (<c\d+>)/g, (both, first: string, second: string) =>

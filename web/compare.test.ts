@@ -65,9 +65,9 @@ describe("a question about numbers, in words", () => {
     expect(problem("Average isotype per site")).toBe("“Isotype” holds text, so there is no average of it.");
     expect(problem("Average taken on of samples")).toBe("“Taken on” holds dates, so there is no average of it.");
     expect(problem("Average dilution of samples")).toBe("“Dilution” isn't an attribute of Sample records.");
-    expect(problem("How many antibodies per month?")).toStartWith("Start with the class");
-    expect(problem("How many Antibody records per month?")).toBe("Antibody records have no date of their own. Say which one, for example “per month of …”.");
-    expect(problem("How many countries per isotype")).toStartWith("Start with the class");
+    expect(problem("How many unicorns per month?")).toStartWith("Start with the class");
+    expect(problem("How many antibodies per month?")).toBe("Antibody records have no date of their own. Say which one, for example “per month of …”.");
+    expect(problem("How many countries per isotype")).toBe("Nothing near Country records fits “Isotype”.");
     expect(problem("How many per site?")).toStartWith("Say which records to count");
     // The link that could join anything leads nowhere for sure.
     expect(problem("How many Antibody records per volume of the site")).toBe("Nothing near Antibody records fits “Volume”.");
