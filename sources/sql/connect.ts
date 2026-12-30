@@ -156,8 +156,8 @@ class Reader {
   timer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly id: string) {
-    // It gets no environment, because that can hold the passwords of other databases.
-    this.process = Bun.spawn([process.execPath, FILE], {
+    // It gets no environment, also not from a .env file, because that can hold the passwords of other databases.
+    this.process = Bun.spawn([process.execPath, "--no-install", "--no-env-file", FILE], {
       stdio: ["ignore", "ignore", "ignore"], env: {}, serialization: "advanced",
       ipc: (message: FromFile) => {
         if ("rows" in message) this.waiting?.resolve(message.rows);
