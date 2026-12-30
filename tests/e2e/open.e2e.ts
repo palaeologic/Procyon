@@ -86,6 +86,23 @@ test("an ontology with instances opens with one command, for one person, and lea
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
 });
 
+test("tables from a spreadsheet and a database open the same way, linked to each other", async ({ page }) => {
+  writeFileSync(join(folder, "markers.csv"), "id,name,gene\n1,CD3,CD3E\n2,CD4,CD4\n");
+  writeFileSync(join(folder, "cell_types.csv"), "id,name,markers\nCT-1,T cell,CD3\nCT-2,Helper T cell,CD3|CD4\n");
+  const make = `new (require("bun:sqlite").Database)(process.argv[1]).run("CREATE TABLE suppliers (id INTEGER PRIMARY KEY, name TEXT, password TEXT); INSERT INTO suppliers VALUES (7, 'Example Antibodies', 'hidden')")`;
+  expect(spawnSync("bun", ["-e", make, join(folder, "lab.db")]).status).toBe(0);
+  const opened = new Opened(join(folder, "markers.csv"), join(folder, "cell_types.csv"), "sqlite:" + join(folder, "lab.db"));
+  await page.goto(await opened.first());
+  await find(page, "helper", /^Helper T cell/);
+  await page.getByRole("main").getByRole("button", { name: /Markers/ }).click();
+  await expect(page.locator(".detail-line")).toContainText("3 records, 2 links");
+  await find(page, "example antibodies", /^Example Antibodies/);
+  await expect(details(page)).not.toContainText("hidden");
+  expect(opened.output).not.toContain("hidden");
+  expect(await opened.stop()).toBe(0);
+  expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
+});
+
 test("two ontologies can be open at once, and neither signs the other out", async ({ page }) => {
   const file = join(folder, "classes.ttl");
   writeFileSync(file, `@prefix : <https://example.org/x#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
@@ -109,7 +126,7 @@ test("two ontologies can be open at once, and neither signs the other out", asyn
 test("what can't be opened says why, without a server and without files", () => {
   const run = (args: string[], more = {}) => spawnSync("bun", ["server/open.ts", ...args], { env: { ...env, ...more } as NodeJS.ProcessEnv, encoding: "utf8" });
   for (const [args, more, message] of [
-    [[], {}, "Name at least one file"], [["package.json"], {}, "package.json: holds no statements"], [["missing.owl"], {}, "missing.owl: cannot be read"],
+    [[], {}, "Name at least one file or database"], [["package.json"], {}, "package.json: holds no statements"], [["missing.owl"], {}, "missing.owl: cannot be read"],
     [["examples/immunology.ttl"], { PROCYON_ORIGIN: "https://explorer.example.org" }, "beside settings for a real deployment"],
     [["examples/immunology.ttl"], { NODE_ENV: "production" }, "in production"],
   ] as const) {

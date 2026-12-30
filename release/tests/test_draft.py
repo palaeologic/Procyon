@@ -224,7 +224,8 @@ class ClassTests(DraftCase):
         self.assertIn("To see the instances instead, add: --show instances", report)
         _, records, report = self.open(many + author, show="instances")
         self.assertEqual(set(records.labels), {"author"})
-        self.assertIn("To see the classes instead, add: --show classes", report)
+        self.assertIn("Showing the instances.", report)
+        self.assertNotIn("To see", report)
 
     def test_a_skos_vocabulary_keeps_its_own_words(self) -> None:
         definitions, records, _ = self.open("""
