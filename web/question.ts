@@ -67,10 +67,19 @@ export const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** What a mark stands for. Several classes can have an attribute or a link of the same name. */
-export interface Named { item: Item; ids: string[] }
+export interface Named {
+  item: Item;
+  ids: string[];
+  /** The mark for what else the same words can mean: "markers" are a link called Markers, or records of the class Marker. */
+  or?: string;
+}
+
+/** Only marks have angle brackets. Those that someone typed are stood in for by characters without a meaning, until `unmark`. */
+const typed = (text: string) => text.replace(/</g, "\uE000").replace(/>/g, "\uE001");
 
 /** Replaces every known name with a mark, longest first, so names can hold any words. */
-export function markNames(text: string, schema: Schema) {
+export function markNames(input: string, schema: Schema) {
+  let text = typed(input);
   const marks: Named[] = [];
   const names = new Map<string, Named & { sign: string }>();
   const add = (sign: string, item: Item) => {
@@ -80,11 +89,16 @@ export function markNames(text: string, schema: Schema) {
   };
   schema.classes.forEach(({ item }) => add("c", item));
   schema.relationships.forEach(({ item, literal }) => add(literal ? "a" : "r", item));
-  for (const { sign, item, ids } of [...names.values()].sort((a, b) => b.item.label.length - a.item.label.length)) {
+  const known = [...names.values()].sort((a, b) => b.item.label.length - a.item.label.length).map(named => ({
     // Also for several of them: samples, antibodies, analyses.
-    const name = escape(fold(item.label)).replace(/y$/, "(?:y|ie)").replace(/is$/, "(?:is|es)");
-    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${name}(?:e?s)?(?![\\p{L}\\p{N}])`, "gu"), () => `<${sign}${marks.push({ item, ids }) - 1}>`);
-  }
+    ...named, words: `${escape(typed(fold(named.item.label))).replace(/y$/, "(?:y|ie)").replace(/is$/, "(?:is|es)")}(?:e?s)?`,
+  }));
+  const mark = (from: number, said: string): string => {
+    const { sign, item, ids } = known[from], next = known.findIndex(({ words }, i) => i > from && new RegExp(`^${words}$`, "u").test(said));
+    const or = next < 0 ? {} : { or: mark(next, said) };
+    return `<${sign}${marks.push({ item, ids, ...or }) - 1}>`;
+  };
+  known.forEach(({ words }, i) => { text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}<])${words}(?![\\p{L}\\p{N}])`, "gu"), said => mark(i, said)); });
   // "Target records" means targets, also when there is a class that is itself called Record.
   return { text: text.replace(/(<c\d+>) (<c\d+>)/g, (both, first: string, second: string) =>
     /^records?$/.test(fold(marks[Number(second.slice(2, -1))].item.label)) ? first : both), marks };
@@ -96,15 +110,18 @@ const VALUE = /^(?:(no|without(?: any| an?)?) )?(<a\d+>)(?: (?:(has no value|is 
 
 export function interpret(input: string, schema: Schema): Reading {
   const folded = fold(input).replace(/[?.!]+$/, "").replace(/[“”"]/g, "").replace(/\s+/g, " ").trim().replace(/ (?:are there|do we have|exist)$/, "");
-  const { text, marks } = markNames(folded, schema);
+  const { text: marked, marks } = markNames(folded, schema);
+  const at = (mark?: string) => mark === undefined ? undefined : marks[Number(mark.slice(2, -1))];
+  // A question starts with a class, also when a link has the same name.
+  const text = marked.replace(ANY, first => meanings(first, at).find(mark => mark.startsWith("<c")) ?? first);
   const [, start, rest] = /^(?:which|what|find|show(?: me)?|list|all|every)?(?: all| every| the)? ?(<c\d+>)(?: records?)?(?: (?:that |which |who )?(?:(?:have|has|with|having|where|whose)\b)?(.*))?$/.exec(text) ?? [];
   if (!start) return { problem: "Start with the class you are looking for.", starts: schema.classes.filter(term => term.records > 0).slice(0, 4).map(({ item }) => `Which ${withNoun(item.label, "record", true)} have `) };
-  const at = (mark?: string) => mark === undefined ? undefined : marks[Number(mark.slice(2, -1))];
   const type = at(start)!.item.id;
   const readings: (Condition | Condition[])[] = [];
   const clauses = (rest ?? "").trim().split(/\s*(?:,\s*and\s|,|\sand\s|\sbut\s)\s*/).map(clause => clause.replace(/^(?:that |which )?(?:have|has|with|having|whose|where)\b/, "").trim()).filter(Boolean);
   for (const clause of clauses) {
-    const reading = value(clause, at, type, schema) ?? link(clause, at, type, schema);
+    const tried = meanings(clause, at).map(one => value(one, at, type, schema) ?? link(one, at, type, schema));
+    const reading = tried.find(one => !("problem" in one)) ?? tried[0];
     if ("problem" in reading) return { problem: unmark(reading.problem, at) };
     readings.push(reading);
   }
@@ -115,7 +132,14 @@ export function interpret(input: string, schema: Schema): Reading {
   return { problem, choices: (readings[unclear] as Condition[]).map(choice => ({ type, where: readings.map(one => Array.isArray(one) ? choice : one) })) };
 }
 type At = (mark?: string) => Named | undefined;
-export const unmark = (text: string, at: At) => text.replace(/<[car]\d+>/g, mark => at(mark)!.item.label);
+const ANY = /<[car]\d+>/;
+const each = (text: string, change: (mark: string) => string) => text.replace(new RegExp(ANY, "g"), change);
+export const unmark = (text: string, at: At) => each(text, mark => at(mark)!.item.label).replace(/\uE000/g, "<").replace(/\uE001/g, ">");
+/** The same words, first by the longest names in them, and then by what else those can mean. */
+function meanings(text: string, at: At): string[] {
+  const other = each(text, mark => at(mark)!.or ?? mark);
+  return other === text ? [text] : [text, ...meanings(other, at)];
+}
 
 function value(clause: string, at: At, type: string, schema: Schema): ValueCondition | { problem: string } | undefined {
   const parts = VALUE.exec(clause.replace(/^an? /, ""));

@@ -43,6 +43,18 @@ describe("a question in words", () => {
     expect(attributes(several).map(({ item }) => item.id)).toContain("Receptor_status");
   });
 
+  test("reads the same words as a class or as a link, by where they stand", () => {
+    // A field called `receptors` becomes a link with the plural name of the class that it leads to.
+    const named: Schema = { ...schema, relationships: schema.relationships.map(term => term.item.id === "recorded" ? { ...term, item: { ...term.item, label: "Receptors" } }
+      : term.item.id === "associated" ? { ...term, from: ["Record"], to: ["Receptor"] } : term) };
+    for (const [text, question] of [
+      ["Which receptors are there?", { type: "Receptor", where: [] }],
+      ["targets with at least 2 receptors", { type: "Target", where: [{ ...recorded, count: 2 }] }],
+      // Such a link doesn't start from every record, so here only the class can be meant.
+      ["Which records have no receptors?", { type: "Record", where: [{ predicate: "associated", direction: "out", type: "Receptor", count: "none" }] }],
+    ] satisfies [string, Question][]) expect(interpret(text, named)).toEqual({ question });
+  });
+
   test("can combine links, exclusions and values", () => {
     expect(read("Which targets have at least 2 recorded links to receptors, no association and status is recorded?")).toEqual({
       type: "Target", where: [{ ...recorded, type: "Receptor", count: 2 }, { predicate: "associated", direction: "out", count: "none" },
@@ -53,6 +65,7 @@ describe("a question in words", () => {
       expect(read(text)).toEqual({ type: "Target", where: [{ predicate: "status", test: "absent" }] });
     }
     expect(read("targets with a status")).toEqual({ type: "Target", where: [{ predicate: "status", test: "present" }] });
+    expect(read("targets with size is <5 <c0>")).toEqual({ type: "Target", where: [{ predicate: "size", test: "is", value: "<5 <c0>" }] });
     for (const text of ["list targets", "Which targets are there?", "What targets do we have?"]) expect(read(text)).toEqual({ type: "Target", where: [] });
   });
 
@@ -77,7 +90,7 @@ describe("a question in words", () => {
 
   test("says what it doesn't understand, and never sends the words themselves", () => {
     for (const text of ["", "hello", "which unicorns have links", "targets with exactly 2 recorded links", "targets with 0 or more recorded links",
-      "SELECT * WHERE { ?s ?p ?o }", "targets with recorded link; drop table"]) expect(read(text)).toHaveProperty("problem");
+      "SELECT * WHERE { ?s ?p ?o }", "targets with recorded link; drop table", "targets with size < 200", "targets with <c0>", "which <c9>"]) expect(read(text)).toHaveProperty("problem");
   });
 
   test("and back again means the same, and is always a valid request", () => {

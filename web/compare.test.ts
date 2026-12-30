@@ -38,6 +38,13 @@ describe("a question about numbers, in words", () => {
     expect(read("How many sites have a country?")).toEqual({ type: "Site", where: [{ predicate: "Lies_in", direction: "out", type: "Country" }], measure: "records", by: [] } as never);
   });
 
+  test("counts records whose class has the name of a link", () => {
+    const named: Schema = { ...schema, relationships: [...schema.relationships, term("Antibodies", ["Site"], ["Antibody"])] };
+    for (const text of ["How many antibodies per site?", "How many antibodies does each site have?", "Antibodies by site"]) {
+      expect(readCount(text, named)).toEqual({ question: { type: "Antibody", where: [] }, counting: { measure: "records", by: [{ by: "record", along: [{ predicate: "Antibodies", direction: "in" }] }] } });
+    }
+  });
+
   test("adds up and compares an attribute, and finds out whose it is", () => {
     expect(read("Average dilution per isotype")).toEqual({ type: "Staining", where: [], measure: "average", of: "Dilution", by: [isotype] } as never);
     expect(read("What is the total volume of samples?")).toEqual({ type: "Sample", where: [], measure: "sum", of: "Volume", by: [] } as never);
