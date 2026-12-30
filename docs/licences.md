@@ -46,6 +46,8 @@ Read what the command reports:
 
 A package may also carry code of others that its metadata doesn't mention. Search its published files for "copyright" and "license". If you find something, add it to [notices/parts.json](../notices/parts.json), as we did for `cytoscape`.
 
+**A file made from someone else's work**, such as the outline of the world in `web/world.txt`, goes into [notices/files.json](../notices/files.json) with its licence and the script that made it.
+
 Commit `THIRD_PARTY_NOTICES.md` together with the change.
 
 ## Updating Bun

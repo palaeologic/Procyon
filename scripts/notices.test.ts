@@ -89,6 +89,17 @@ test("parts of a Python wheel pass when their licences do, and tools that only b
   expect(check(root)).toEqual([]);
 });
 
+test("a file made from someone else's work is listed like a package, and has to be there", () => {
+  put("notices/files.json", { "web/atlas.txt": { name: "Old atlas", version: "3", licence: "ISC", source: "https://example.org/atlas", note: "Redrawn.", texts: ["atlas.txt"] } });
+  put("notices/atlas.txt", "ISC License\nCopyright Atlas");
+  expect(write(root)).toEqual(["web/atlas.txt: listed in notices/files.json but missing"]);
+  put("web/atlas.txt", "1 2 3");
+  expect(write(root)).toEqual([]);
+  expect(readFileSync(join(root, "THIRD_PARTY_NOTICES.md"), "utf8")).toContain("| [Old atlas](https://example.org/atlas) | 3 | ISC |");
+  swap("notices/files.json", "ISC", "GPL-3.0-only");
+  expect(check(root)).toContainEqual(expect.stringContaining("copyleft"));
+});
+
 test("one text used twice is printed once", () => {
   put("node_modules/app/LICENSE", "Shared terms\r\nof both  \r\n");
   put("node_modules/deep/LICENSE", "Shared terms\nof both");
