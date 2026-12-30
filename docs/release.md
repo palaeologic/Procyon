@@ -8,21 +8,35 @@ python -m release publish demo/release-2.json --to .local/releases
 
 One run reads the files, refuses anything outside the profile, validates with SHACL, calculates conclusions with their proofs, writes the files described in [contract/release.ts](../contract/release.ts), and only then switches one pointer. If any step fails, the live version stays exactly as it was.
 
+It needs Python 3.10 to 3.14 on macOS or Linux, and a local disk for the release directory.
+
+```sh
+pip install --require-hashes --only-binary=:all: -r requirements.txt
+```
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `publish CONFIG` | Build, validate and activate a release |
 | `check CONFIG` | Do everything except activate, and print a summary |
-| `status` | Show the live release, the two before it, and any late or quarantined graphs |
+| `status` | Show the live release, up to two before it, and any late or quarantined graphs |
 | `rollback` | Return to the previous release at once |
-| `late GRAPH` | Mark a graph, and everything calculated from it, as overdue. `--clear` removes the marks |
-| `quarantine GRAPH` | Stop anyone reading a graph and its conclusions, in every version. `--lift` ends it |
-| `verify` | Rebuild the projection from the released RDF and compare every byte |
+| `late GRAPH` | Mark a graph, and everything built from it, as overdue. `--clear` removes the marks |
+| `quarantine GRAPH` | Stop anyone reading a graph and everything built from it, in every version. `--lift` ends it |
+| `forget` | Delete every earlier version and keep only what is live |
+| `verify` | Rebuild every graph from the released RDF and compare every byte |
 
-Every command takes `--to DIR` for the release directory. `publish` also takes `--at TIME`, for builds that must be repeatable to the byte.
+Every command takes `--to DIR` for the release directory, which is `.local/releases` if left out. `publish` and `check` also take `--at TIME`, the release time in UTC, for builds that must be repeatable to the byte.
 
-Error messages name the file, the check and how many statements failed. They never print a value, label or identifier from the data, because logs travel further than data should.
+- **What a mark covers.** Conclusions are built from their record graph and its ontology, and a record graph is built from its ontology. So a mark on an ontology covers everything that uses it.
+- **`late` ends by itself** when the graph gets a new version, not when some other graph does. It stays after a rollback.
+- **`quarantine` never ends by itself**, not even when the graph gets a new version or leaves the release.
+- **`rollback` drops the release it leaves**, so a second rollback goes one step further back and never returns to a bad release. Its files stay on disk until the next `publish` or `forget`, because a server may still be reading them.
+- **`forget` withdraws old content.** Readers with the history capability can compare a graph with the version before it. When an earlier version held something it should not have, publish the corrected version and then run `forget`. You can't roll back after that.
+- **Marks and rollback don't wait for a running `publish`.** If the live release changes during a build, that build is refused and has to be run again.
+
+Error messages name the file or graph, the check and how many statements failed. They never print a value, label or identifier from the data, because logs travel further than data should.
 
 ## Configuration
 
@@ -61,7 +75,18 @@ A release is described by one JSON file. Unknown fields are refused, so a typing
 - `audience` groups graphs that are released together. It never gives anyone access. That comes only from the access catalog or the host's permission service.
 - A file may name its expected `sha256`. For TriG and N-Quads it may also name the `graph` to read, so a host can point at one dataset holding many named graphs.
 - Turtle, TriG, N-Triples and N-Quads are accepted. Formats that can fetch remote documents, such as JSON-LD, are not.
-- A graph whose content changed must get a new `version`. A graph that did not change keeps its file, version and release time, so its readers see no trace of an update to some other graph.
+- `origin` is the name readers see. `id` and `version` hold up to 64 letters, digits, hyphens and underscores, and a `version` may also hold dots.
+- `rules` lists the rules to switch on. The ontology graph declares them, so changing the list changes the ontology and needs a new version of it.
+- `mapping` is your own version number for the way records were turned into RDF. It is part of every fingerprint, so changing it changes every graph.
+- `staleAt` is the release time plus `freshDays`.
+
+### Versions
+
+A graph whose content, `origin`, `sourceAt` or any other setting changed must get a new `version`. Release refuses it otherwise. The version of a graph of conclusions is made from both its sources: `2+1` was calculated from version 2 of the records and version 1 of the ontology.
+
+A graph that did not change keeps its version, release time, stale time and file, so its readers see no trace of an update to some other graph. If only its ontology changed, one digest in `requires` changes and nothing else.
+
+Each manifest entry also keeps, in `before`, the entry of the version it replaced. "What changed" compares a graph with that version, and not with the previous release. Otherwise a release that only updated a hidden graph would empty the list of changes, and so give the hidden update away. The files of a replaced version stay for as long as some retained manifest names it.
 
 ## What a record graph may contain
 
@@ -78,20 +103,40 @@ A release is described by one JSON file. Unknown fields are refused, so a typing
 
 Anything else is refused. So is a blank node, and a link to a record that this same graph doesn't describe, because that would name something its readers may not know about.
 
-An ontology graph may contain classes, relationships, labels, descriptions, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `rdfs:domain`, `rdfs:range` and `procyon:chainOf`. Other OWL constructs are left out, and the summary says how many.
+- Every record needs a label. It may have one label, one code and one description, each plain text. Language tags on them are not kept.
+- An attribute is plain text, with or without a language, or has an XSD datatype.
+- A record may have several classes. Explorer shows the narrowest one, or the first by identifier if several are equally narrow.
+- No source may use IRIs that start with `urn:procyon:`. Release names its own nodes that way.
+
+An ontology graph may contain classes, relationships, labels, descriptions, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `rdfs:domain`, `rdfs:range` and `procyon:chainOf`. The same limits on labels and descriptions apply. An `rdfs:range` may also be an XSD datatype, which says that the relationship is an attribute. Everything else, such as other OWL constructs and statements about terms the ontology doesn't declare, is left out, and the summary says how many statements that was.
+
+Release adds the standard terms to every ontology graph, with fixed labels and descriptions:
+
+- `rdf:type` and the three kinds of match, always. Declaring them on first use would show readers that some graph they can't see had begun to use them.
+- The other standard predicates in the paragraph above, when the ontology uses them.
+- The rules that are switched on.
 
 ### Content that must never appear
 
-The `policy` file lists predicate IRIs and text patterns that Procyon refuses to load. Release checks them against every statement, and Explorer checks them again before showing anything. Use the patterns for content that could hide inside a name, not only in a field of its own. This is a second line of defence. The publisher must remove such content before it reaches Procyon.
+The `policy` file lists predicate IRIs and text patterns that Procyon refuses to load. Release checks them against every statement, IRIs included, and Explorer checks them again before showing anything. A prohibited predicate may not be described in an ontology either. Release reads the patterns as Python regular expressions and Explorer as JavaScript ones, so use only syntax that means the same in both. Use the patterns for content that could hide inside a name, not only in a field of its own. This is a second line of defence. The publisher must remove such content before it reaches Procyon.
 
 ### Review notes
 
 Notes give a reader context. They are never treated as errors, and a note only ever describes the one graph it belongs to.
 
-- **Repeated**: the source stated the same thing more than once. It is counted once.
+- **Repeated**: the source stated the same thing more than once. It is counted once. A record gets one such note, which names the linked record if one link was repeated, and otherwise says how many statements were.
 - **Missing**: a SHACL shape with `sh:severity sh:Warning` and `sh:minCount` was not met. The note is the shape's own `sh:message`.
 - **Uncertain**: the publisher added `procyon:uncertain`. State no link for an uncertain match.
-- **Limit**: a chain of links goes on beyond the longest one that is calculated.
+- **Other**: the publisher added `procyon:note`.
+- **Limit**: a chain of links goes on beyond the longest one that is calculated. This note belongs to the graph of conclusions. All others belong to the graph that was read.
+
+### Shapes
+
+The `shapes` file is Turtle or N-Triples and uses SHACL Core. SPARQL and JavaScript shapes and `owl:imports` are refused, because they could reach the network. Each ontology is validated alone, and each record graph together with its ontology, before anything is concluded. So a shape that asks for a class fails when that class would only be calculated.
+
+Only a missing value can be a warning, and its shape needs one `sh:message`. Any other result stops the release, whatever its severity.
+
+For large graphs, give each property a shape and a target of its own, as [demo/shapes.ttl](../demo/shapes.ttl) does. pySHACL then checks all records at once instead of one by one, which made the demo's shapes about three times faster.
 
 ## Reasoning
 
@@ -106,12 +151,14 @@ Each record graph is reasoned over alone, with its ontology. No conclusion ever 
 | `rule_chain` | one summary link | two to four recorded links in a row, and `procyon:chainOf` |
 
 - A statement the source already makes is not concluded again.
+- Rules apply to links and classes. Attributes are never concluded, and are never part of a proof.
+- "Kind of" steps between relationships and classes are part of the domain and range rules, even when `subproperty` and `subclass` are switched off.
 - Every proof rests on original facts only: the recorded links in order, then the definitions in order. There are no conclusions built on hidden intermediate conclusions.
 - One explanation is kept per conclusion: the first rule in the table that applies, then the fewest facts, then the first in identifier order. The same input always gives the same explanation.
 
 ### Why chains stop at four links
 
-RDFS has no transitive relationships, so `procyon:chainOf` is Procyon's one addition. Without a limit, a chain of *n* links produces about *n*²/2 conclusions, and explanations too long to check by eye. Four links keep both small. When a chain goes on, a note says so. To connect two records without storing anything, use path search in Explorer, which looks up to four links away and reports an ordinary path, never a calculated fact.
+RDFS has no transitive relationships, so `procyon:chainOf` is Procyon's one addition. Without a limit, a chain of *n* links produces about *n*²/2 conclusions, and explanations too long to check by eye. Four links keep both small. When a chain goes on, a note says so. A chain never visits the same record twice, so a circle of links ends. To connect two records without storing anything, use path search in Explorer, which looks up to four links away and reports an ordinary path, never a calculated fact.
 
 ### Fingerprints
 
@@ -127,10 +174,20 @@ premise set-a@2 target014 recordedReceptor receptor008
 premise definitions@1 recordedReceptor rdfs_subPropertyOf recordedAssociation
 ```
 
+The fingerprint of this text is `167f27872578213d622a8d35ff28b262388266e45993c14ae91daf3f7a191c4a`.
+
 ## Identifiers
 
-An IRI inside one of the configured `namespaces` becomes the namespace's prefix plus the rest of the IRI, if that gives 1 to 64 letters, digits, hyphens or underscores. Any other IRI becomes `x` and the first 22 characters of its SHA-256 in base64url. Two IRIs that would share an identifier stop the release. IRIs of records never reach Explorer, and must never contain restricted information.
+An IRI inside one of the configured `namespaces` becomes the namespace's prefix plus the rest of the IRI, if that gives 1 to 64 letters, digits, hyphens or underscores. Any other IRI becomes `x` and the first 22 characters of its SHA-256 in base64url. If one namespace lies inside another, the longer one counts. Standard terms have fixed identifiers, such as `rdf_type`. Two IRIs that would share an identifier stop the release. IRIs of records never reach Explorer, and must never contain restricted information.
 
 ## Released RDF
 
-Each graph is also written as sorted N-Quads under a name of its own, `urn:procyon:graph:<id>:<version>` unless the configuration gives an `iri`. It holds every statement that Explorer can show, plus each generated note as a `procyon:Note`, so `verify` can rebuild the projection from the RDF alone. A graph of conclusions records each proof with [PROV-O](https://www.w3.org/TR/prov-o/): the statement `prov:wasGeneratedBy` an activity named by its fingerprint, which `prov:used` the premises in order and followed the rule as its plan.
+Each graph is also written as sorted N-Quads under a name of its own, `urn:procyon:graph:<id>:<version>` unless the configuration gives an `iri`. It holds every statement that Explorer can show, so `verify` can rebuild the projection from the RDF alone. Labels are written as `rdfs:label`, codes as `dcterms:identifier` and descriptions as `dcterms:description`, whichever predicate the source used.
+
+- **Notes.** A note from the publisher stays as it was stated. Each generated note becomes a `procyon:Note`, with the record as its `dcterms:subject`, a `procyon:reason` and the text as its `rdfs:comment`.
+- **Statements.** A statement is named after its graph, version and identifiers, such as `urn:procyon:statement:set-a@2:target014:recordedReceptor:receptor008`. In a graph of conclusions each conclusion is described under that name with `rdf:subject`, `rdf:predicate` and `rdf:object`.
+- **Proofs.** [PROV-O](https://www.w3.org/TR/prov-o/) records each one. The conclusion `prov:wasGeneratedBy` an activity named by its fingerprint, `urn:procyon:proof:<fingerprint>`. That activity `prov:used` its premises, and `rdf:_1`, `rdf:_2` and so on give their order. Its `prov:qualifiedAssociation` names the reasoner as the agent and the rule as the plan.
+
+The few terms of Procyon's own are described in [vocab/procyon.ttl](../vocab/procyon.ttl). Their namespace, `https://w3id.org/procyon/vocab#`, is proposed and not registered yet.
+
+`verify` reads the RDF of every ontology and record graph, builds the projection again, repeats the reasoning, writes the RDF again, and compares all of it with the files. For a version that is only kept as `before`, it checks the digests. A graph of conclusions made by another version of the reasoner can't be repeated, and `verify` says so.

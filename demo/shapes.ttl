@@ -1,0 +1,52 @@
+# What the demo's records must look like. A shape with severity sh:Warning adds a note.
+# Anything else that fails stops the release.
+#
+# Each property has a shape and a target of its own instead of sharing a node shape, because
+# pySHACL then checks all records at once, which is several times faster.
+@prefix : <https://example.org/procyon/demo/terms#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix shape: <https://example.org/procyon/demo/shapes#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+shape:label a sh:PropertyShape ;
+    sh:targetSubjectsOf rdfs:label ; sh:path rdfs:label ;
+    sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ; sh:maxLength 90 .
+
+shape:status a sh:PropertyShape ;
+    sh:targetSubjectsOf :status ; sh:path :status ;
+    sh:maxCount 1 ; sh:in ( "Recorded" "Archived" "Draft" ) .
+
+shape:recordedOn a sh:PropertyShape ;
+    sh:targetSubjectsOf :recordedOn ; sh:path :recordedOn ;
+    sh:maxCount 1 ; sh:datatype xsd:date .
+
+shape:batch a sh:PropertyShape ;
+    sh:targetSubjectsOf :batch ; sh:path :batch ;
+    sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 .
+
+shape:cataloguedIn a sh:PropertyShape ;
+    sh:targetSubjectsOf :cataloguedIn ; sh:path :cataloguedIn ; sh:class :Collection .
+
+shape:partOf a sh:PropertyShape ;
+    sh:targetSubjectsOf :partOf ; sh:path :partOf ; sh:maxCount 1 ; sh:class :Collection .
+
+shape:includesPeptide a sh:PropertyShape ;
+    sh:targetSubjectsOf :includesPeptide ; sh:path :includesPeptide ; sh:class :Peptide .
+
+shape:includesAllele a sh:PropertyShape ;
+    sh:targetSubjectsOf :includesAllele ; sh:path :includesAllele ; sh:class :Allele .
+
+shape:derivedFrom a sh:PropertyShape ;
+    sh:targetSubjectsOf :derivedFrom ; sh:path :derivedFrom ; sh:class :AntigenOrf .
+
+# The class of a linked receptor may be missing, because a rule can work it out.
+shape:recordedReceptor a sh:PropertyShape ;
+    sh:targetSubjectsOf :recordedReceptor ; sh:path :recordedReceptor ; sh:nodeKind sh:IRI .
+
+# A record set may mention a target without describing it in full. One that names its peptide
+# should name its allele too.
+shape:completeTarget a sh:PropertyShape ;
+    sh:targetSubjectsOf :includesPeptide ; sh:path :includesAllele ;
+    sh:minCount 1 ; sh:severity sh:Warning ;
+    sh:message "No allele is recorded for this target." .

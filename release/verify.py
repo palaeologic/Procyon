@@ -1,120 +1,113 @@
-"""Offline admission for an externally published, closed v1 RDF projection."""
+"""Rebuild every live and earlier graph from its RDF and compare all bytes."""
 
-from datetime import datetime
-from hashlib import sha256
-import json
-from pathlib import Path
-import re
+from typing import Any
 
-from .builder import ID, validate_graphs
-from .rdf import validate_and_export
-from .reasoner import digest, require, statement
+from .build import conclude
+from .content import Content, project
+from .errors import Problems, ReleaseError
+from .ontology import Ontology, enabled_rules, read_ontology
+from .rdf import Evidence, References, export, read_released
+from .reasoner import VERSION
+from .records import RecordReader
+from .store import Store, measure
+from .terms import Names
 
-VERSIONS = {"v", "ontology", "reasoner", "mapping", "release"}
-CATALOG = {"id", "origin", "audience", "kind", "role", "requires"}
-META = {"state", "sourceAt", "releasedAt", "staleAt", "version", "items", "facts",
-        "checksum", "count"}
-ROLES = {"records": ["ontology"], "conclusions": ["records", "ontology"], "ontology": []}
-VERSION = re.compile(r"[0-9]{1,10}(?:\.[0-9]{1,10}){0,3}")
+Entry = dict[str, Any]
 
 
-def unique(pairs):
-    obj = dict(pairs)
-    require(len(obj) == len(pairs))
-    return obj
+def verify(store: Store) -> int:
+    """Check everything active.json leads to, and return the number of graphs rebuilt."""
+    active = store.live()
+    rebuilt: set[tuple[str, str]] = set()
+    for name in [active.current, *active.previous]:
+        manifest = store.manifest(name)
+        if name == active.current and not set(active.late) <= {g["id"] for g in manifest["graphs"]}:
+            raise ReleaseError("active.json: marks a graph as late that is not live")
+        for entry in manifest["graphs"]:
+            if "before" in entry:
+                store.check("graphs", entry["before"]["sha256"])
+                store.check("rdf", entry["before"]["rdf"])
+        _Rebuild(store, manifest, rebuilt).run()
+    return len(rebuilt)
 
 
-def profile_digest(graph):
-    """Pin catalog, item declarations, literal assertions and all ontology statements."""
-    fixed = {k: graph[k] for k in CATALOG}
-    fixed["items"] = graph["items"]
-    declarations = [{k: v for k, v in f.items() if k != "id"}
-                    for f in graph["facts"] if graph["role"] == "ontology" or "value" in f]
-    fixed["declarations"] = sorted(digest(row) for row in declarations)
-    return digest(fixed)
+class _Rebuild:
+    def __init__(self, store: Store, manifest: dict[str, Any],
+                 done: set[tuple[str, str]]) -> None:
+        self._store = store
+        self._entries = {entry["id"]: entry for entry in manifest["graphs"]}
+        self._names = Names(manifest["namespaces"])
+        self._done = done
+        self._ontologies: dict[str, tuple[Ontology, frozenset[str]]] = {}
 
+    def run(self) -> None:
+        by_role: dict[str, list[Entry]] = {"ontology": [], "records": [], "conclusions": []}
+        for entry in self._entries.values():
+            by_role[entry["role"]].append(entry)
+        for entry in by_role["ontology"]:
+            self._rebuild_ontology(entry)
+        inferred = {entry["requires"][0]["id"]: entry for entry in by_role["conclusions"]}
+        for entry in by_role["records"]:
+            content = self._rebuild_records(entry)
+            if conclusions := inferred.pop(entry["id"], None):
+                self._rebuild_conclusions(conclusions, entry, content)
+        if inferred:
+            raise ReleaseError("manifest: conclusions without their record graph")
 
-def check_partition(graph, graphs, approved):
-    require(set(graph) == CATALOG | META)
-    require(profile_digest(graph) == approved[graph["id"]])
-    require(VERSION.fullmatch(graph["version"]))
-    require(graph["kind"] == ("Calculated" if graph["role"] == "conclusions" else "Original"))
-    require([graphs[k]["role"] for k in graph["requires"]] == ROLES[graph["role"]])
-    source, release, deadline = [datetime.strptime(graph[key], "%Y-%m-%dT%H:%M:%SZ")
-                                 for key in ["sourceAt", "releasedAt", "staleAt"]]
-    require(source <= release < deadline)
-    require(type(graph["count"]) is int and graph["count"] == len(graph["facts"]))
-    require(graph["checksum"] == digest({k: graph[k] for k in ("items", "facts")}))
-    for key in ["items", "facts"]:
-        require(isinstance(graph[key], list))
-        ids = [row["id"] for row in graph[key]]
-        require(ids == sorted(set(ids)) and all(ID.fullmatch(v) for v in ids))
+    def _rebuild_ontology(self, entry: Entry) -> None:
+        name = f"rdf/{entry['rdf']}.nq"
+        quads, notes = read_released(name, self._store.read("rdf", entry["rdf"]), entry["iri"])
+        statements = [quad.triple for quad in quads]
+        rules = frozenset(enabled_rules(statements))
+        ontology = read_ontology(name, statements, self._names, rules)
+        ontology.content.notes = [
+            (self._names.id(iri), reason, text) for iri, reason, text in notes]
+        ontology.content.arrange()
+        self._ontologies[entry["id"]] = ontology, rules
+        self._compare(entry, ontology.content, [])
 
-    dependencies = [graphs[k] for k in graph["requires"]]
-    types = {x["id"]: x for dep in dependencies for x in dep["items"]}
-    for item in graph["items"]:
-        fields = {"id", "label", "category", "type", "typeLabel"}
-        require(set(item) in (fields, fields | {"description"}))
-        require(all(isinstance(v, str) and 0 < len(v) <= 2048 for v in item.values()))
-        require(ID.fullmatch(item["type"]))
-        if graph["role"] == "records":
-            require(item["category"] == "entity" and types[item["type"]]["category"] == "class")
-            require(item["typeLabel"] == types[item["type"]]["label"])
-        else:
-            require(graph["role"] == "ontology" and item["category"] in {"class", "rule", "relationship"})
+    def _rebuild_records(self, entry: Entry) -> Content:
+        name = f"rdf/{entry['rdf']}.nq"
+        source = self._source(entry, "ontology")
+        ontology, _ = self._ontologies[source["id"]]
+        quads, notes = read_released(name, self._store.read("rdf", entry["rdf"]), entry["iri"])
+        reader = RecordReader(entry["id"], self._names, ontology,
+                              ontology.content.labels.keys(), Problems())
+        reader.read(name, quads)
+        content = reader.finish(
+            (self._names.id(iri), reason, text) for iri, reason, text in notes)
+        content.arrange()
+        self._compare(entry, content, [source])
+        return content
 
-    for fact in graph["facts"]:
-        literal = "value" in fact
-        review = fact.get("review", False)
-        require(type(review) is bool and (not review or literal))
-        if literal:
-            require(graph["role"] == "records")
-            require(isinstance(fact["value"], str) and 0 < len(fact["value"]) <= 2048)
-        row = statement(graph, fact["s"], fact["p"], fact["value" if literal else "o"],
-                        literal=literal, review=review)
-        if graph["role"] == "conclusions":
-            row["proof"] = fact["proof"]  # validate_graphs reconstructs this independently.
-        require(row == fact)
+    def _rebuild_conclusions(self, entry: Entry, records: Entry, content: Content) -> None:
+        if entry.get("reasoner") != VERSION:
+            raise ReleaseError(f"{entry['id']}: made by another version of the reasoner")
+        source = self._source(records, "ontology")
+        ontology, rules = self._ontologies[source["id"]]
+        conclusions, evidence = conclude(
+            content.facts, ontology.content.facts, rules,
+            References(*(f"{each['id']}@{each['version']}"
+                         for each in (entry, records, source))), entry["mapping"])
+        self._compare(entry, conclusions, [records, source], evidence)
 
+    def _source(self, entry: Entry, role: str) -> Entry:
+        for required in entry["requires"]:
+            source = self._entries.get(required["id"])
+            if source and source["role"] == role:
+                return source
+        raise ReleaseError(f"{entry['id']}: requires a graph that is not in its manifest")
 
-def verify(manifest, policy_path):
-    """Return a file pin for the operator. Do not copy data or update grants."""
-    policy_path = Path(policy_path)
-    manifest = Path(manifest)
-    require(manifest.suffix == ".json")
-    policy = json.loads(policy_path.read_bytes(), object_pairs_hook=unique)
-    require(set(policy) == {"versions", "prohibited", "namespace", "iri", "shapesChecksum", "approved"})
-    namespace = policy["namespace"]
-    require(re.fullmatch(r"urn:[a-z0-9-]{2,40}:", namespace))
-    versions = policy["versions"]
-    require(set(versions) == VERSIONS and versions["v"] == 1)
-    require(all(VERSION.fullmatch(versions[k]) for k in VERSIONS - {"v"}))
-    prohibited = policy["prohibited"]
-    require(isinstance(prohibited, list) and prohibited)
-
-    raw = manifest.read_bytes()
-    bundle = json.loads(raw, object_pairs_hook=unique)
-    require(set(bundle) == VERSIONS | {"graphs", "validation", "rdfChecksum"})
-    require(type(bundle["v"]) is int and all(bundle[k] == v for k, v in versions.items()))
-    require(bundle["validation"] == "passed" and isinstance(bundle["graphs"], list))
-    graphs = {g["id"]: g for g in bundle["graphs"]}
-    require(graphs and set(graphs) == set(policy["approved"]))
-    for graph in bundle["graphs"]:
-        check_partition(graph, graphs, policy["approved"])
-    validate_graphs(bundle["graphs"], prohibited, versions)
-    aliases = policy["iri"]
-    relations = {x["id"] for g in graphs.values() for x in g["items"]
-                 if x["category"] == "relationship"}
-    require(set(aliases) <= relations and len(set(aliases.values())) == len(aliases))
-    require(all(a not in prohibited and re.fullmatch(r"https?://[a-zA-Z0-9.#_/-]+", a)
-                for a in aliases.values()))
-    require(all(namespace + "term:" + key not in prohibited for key in relations))
-
-    # Never parse the supplied N-Quads. Reconstruct the one permitted dataset,
-    # including each proof, and compare the exact bytes with the supplied file.
-    shapes = (policy_path.parent / "shapes.ttl").read_bytes()
-    require(sha256(shapes).hexdigest() == policy["shapesChecksum"])
-    expected = validate_and_export(bundle["graphs"], aliases, shapes, prohibited, versions, namespace)
-    require(bundle["rdfChecksum"] == sha256(expected).hexdigest())
-    require(manifest.with_suffix(".nq").read_bytes() == expected)
-    return sha256(raw).hexdigest()
+    def _compare(self, entry: Entry, content: Content, sources: list[Entry],
+                 evidence: Evidence | None = None) -> None:
+        requires = [{"id": source["id"], "sha256": source["sha256"]} for source in sources]
+        if entry["requires"] != requires or entry["counts"] != content.counts():
+            raise ReleaseError(f"{entry['id']}: its manifest entry doesn't match its content")
+        if (entry["sha256"], entry["rdf"]) not in self._done:
+            self._store.check("graphs", entry["sha256"])
+            self._store.check("rdf", entry["rdf"])
+            if (measure("graphs", project(content, self._names)) != entry["sha256"]
+                    or measure("rdf", export(content, self._names, entry["iri"], evidence))
+                    != entry["rdf"]):
+                raise ReleaseError(f"{entry['id']}: rebuilding it gives different bytes")
+            self._done.add((entry["sha256"], entry["rdf"]))

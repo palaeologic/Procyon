@@ -1,81 +1,199 @@
-"""Portable N-Quads export. Evidence inherits its enclosing graph's audience."""
+"""Write a graph as sorted N-Quads, and read one back. Conclusions carry PROV-O proofs."""
 
-from pyshacl import validate
-from rdflib import Dataset, Graph, Literal, Namespace, URIRef
-from rdflib.namespace import DCTERMS, PROV, RDF, RDFS, SH
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
+from hashlib import sha256
+from itertools import islice
+from typing import NamedTuple
 
-from .reasoner import require
+from pyoxigraph import NamedNode, Quad, RdfFormat
 
-# These URNs are local to the synthetic publisher and never dereferenced.
-TERM = Namespace("urn:demo:term:")
-GRAPH = Namespace("urn:demo:graph:")
-FACT = Namespace("urn:demo:fact:")
-RUN = Namespace("urn:demo:proof:")
+from .content import Content, Note
+from .errors import ReleaseError
+from .reasoner import VERSION, Fact, Proof
+from .read import parse
+from .terms import DCTERMS, PROCYON, PROV, RANGE, RDF, RDFS, RESERVED, RULES, XSD, Names
 
-
-def describe_statement(g, f, term, versions, namespace):
-    facts = Namespace(namespace + "fact:")
-    triple = term(f["s"]), term(f["p"]), term(f["o"]) if "o" in f else Literal(f["value"])
-    g.add(triple)
-    ref = facts[f["id"]]
-    g.add((ref, RDF.type, RDF.Statement))
-    g.add((ref, RDF.type, PROV.Entity))
-    for prop, node in zip((RDF.subject, RDF.predicate, RDF.object), triple):
-        g.add((ref, prop, node))
-    g.add((ref, DCTERMS.isPartOf, g.identifier))
-    if "proof" not in f:
-        return
-
-    proof = f["proof"]
-    activity = URIRef(namespace + "proof:" + proof["fingerprint"])
-    g.add((ref, PROV.wasGeneratedBy, activity))
-    g.add((activity, RDF.type, PROV.Activity))
-    g.add((activity, DCTERMS.identifier, Literal(proof["fingerprint"])))
-    g.add((activity, PROV.used, term(proof["rule"])))
-    for key in ["release", "reasoner", "ontology", "mapping"]:
-        g.add((activity, PROV.used, URIRef(f"{namespace}{key}:{versions[key]}")))
-    for index, key in enumerate(proof["premises"], start=1):
-        g.add((activity, PROV.used, facts[key]))
-        g.add((activity, URIRef(f"{RDF}_{index}"), facts[key]))
-        g.add((ref, PROV.wasDerivedFrom, facts[key]))
+NOTE = RESERVED + "note:"
+PROOF = RESERVED + "proof:"
+STATEMENT = RESERVED + "statement:"
+ASSOCIATION = RESERVED + "association:"
+REASONER = f"{RESERVED}reasoner:{VERSION}"
+CATEGORY_CLASSES = {
+    "class": RDFS + "Class",
+    "relationship": RDF + "Property",
+    "rule": PROV + "Plan",
+}
+PUBLISHED_NOTES = {"uncertain": PROCYON + "uncertain", "other": PROCYON + "note"}
+ESCAPES = {code: f"\\u{code:04X}" for code in [*range(0x20), 0x7F]}
+ESCAPES |= {ord(char): "\\" + short for char, short in {
+    "\b": "b", "\t": "t", "\n": "n", "\f": "f", "\r": "r", '"': '"', "\\": "\\"}.items()}
 
 
-def validate_and_export(partitions, aliases, shape_bytes, prohibited, versions, namespace="urn:demo:"):
-    shapes = Graph().parse(data=shape_bytes, format="turtle")
-    supported = {RDF.type, SH.targetClass, SH.targetSubjectsOf, SH.property, SH.path,
-                 SH.datatype, SH.minLength, SH.maxLength, SH.minCount, SH.maxCount,
-                 SH["class"], SH.nodeKind}
-    require(len(shapes) > 0 and set(shapes.predicates()) <= supported)
-    dataset = Dataset()
-    terms = Namespace(namespace + "term:")
-    graphs = Namespace(namespace + "graph:")
-    types = {"class": RDFS.Class, "relationship": RDF.Property, "rule": PROV.Plan}
+class References(NamedTuple):
+    """`<id>@<version>` of a graph of conclusions and of its two sources."""
 
-    def term(key):
-        return URIRef(aliases.get(key, terms[key]))
+    graph: str
+    records: str
+    ontology: str
 
-    for part in partitions:
-        graph = dataset.graph(graphs[part["id"]])
-        graph.add((graph.identifier, DCTERMS.hasVersion, Literal(part["version"])))
-        for item in part["items"]:
-            node = term(item["id"])
-            graph.add((node, RDF.type, types.get(item["category"], term(item["type"]))))
-            graph.add((node, RDFS.label, Literal(item["label"])))
-            if "description" in item:
-                graph.add((node, RDFS.comment, Literal(item["description"])))
-        for fact in part["facts"]:
-            describe_statement(graph, fact, term, versions, namespace)
-        require(not any(str(p) in prohibited for p in graph.predicates()))
 
-    # Validate each audience separately. A type in a different record set must
-    # never satisfy a required class constraint for this one.
-    for part in partitions:
-        projection = Graph()
-        for key in [part["id"], *part["requires"]]:
-            projection += dataset.graph(graphs[key])
-        conforms, _, _ = validate(projection, shacl_graph=shapes, inference="none",
-                                  do_owl_imports=False, advanced=False, js=False)
-        require(conforms)
-    # No blank nodes in these named graphs. Sorting is sufficient for stable bytes.
-    lines = dataset.serialize(format="nquads").strip().split("\n")
-    return ("\n".join(sorted(lines)) + "\n").encode()
+class Evidence(NamedTuple):
+    """What a graph of conclusions needs in order to name its premises."""
+
+    names: References
+    records: list[Fact]
+    ontology: list[Fact]
+    fingerprints: list[str]
+
+
+def literal(value: str, datatype: str = "", language: str = "") -> str:
+    text = f'"{value.translate(ESCAPES)}"'
+    if language:
+        return f"{text}@{language}"
+    return f"{text}^^<{XSD}{datatype}>" if datatype else text
+
+
+def export(content: Content, names: Names, graph_iri: str,
+           evidence: Evidence | None = None) -> Iterator[bytes]:
+    """The whole graph as N-Quads in byte order, without ever holding all of it in memory."""
+    end = f" <{graph_iri}> .\n"
+    blocks = _merge(_about_terms(content, names, end), _generated(content, names, end, evidence))
+    while batch := list(islice(blocks, 1000)):
+        yield "".join(batch).encode()
+
+
+def _merge(own: Iterator[str], generated: Iterator[str]) -> Iterator[str]:
+    """No source uses the reserved prefix, so Procyon's own nodes form one unbroken run."""
+    for block in own:
+        if block > f"<{RESERVED}":
+            yield from generated
+            yield block
+            yield from own
+            return
+        yield block
+    yield from generated
+
+
+def read_released(name: str, data: bytes, graph_iri: str) -> tuple[list[Quad], list[Note]]:
+    """The statements of a released graph, and its generated notes with record IRIs."""
+    quads: list[Quad] = []
+    notes: dict[str, dict[str, str]] = defaultdict(dict)
+    graph = NamedNode(graph_iri)
+    for quad in parse(name, data, RdfFormat.N_QUADS):
+        if quad.graph_name != graph:
+            raise ReleaseError(f"{name}: a statement in another graph")
+        subject = getattr(quad.subject, "value", "")
+        if subject.startswith(NOTE):
+            notes[subject][quad.predicate.value] = getattr(quad.object, "value", "")
+        else:
+            quads.append(quad)
+    try:
+        return quads, [(note[DCTERMS + "subject"], note[PROCYON + "reason"],
+                        note[RDFS + "comment"]) for note in notes.values()]
+    except KeyError:
+        raise ReleaseError(f"{name}: an incomplete note") from None
+
+
+def _block(subject: str, pairs: Iterable[tuple[str, str]], end: str) -> str:
+    """All statements about one subject. `pairs` are predicate IRIs and written objects."""
+    return "".join(sorted(f"<{subject}> <{predicate}> {target}{end}"
+                          for predicate, target in pairs))
+
+
+def _about_terms(content: Content, names: Names, end: str) -> Iterator[str]:
+    facts, values = _by_subject(content.facts), _by_subject(content.values)
+    published: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for key, reason, text in content.notes:
+        if reason in PUBLISHED_NOTES:
+            published[key].append((PUBLISHED_NOTES[reason], literal(text)))
+    subjects = {names.iri(key): key for key in facts.keys() | content.labels.keys()}
+    for iri in sorted(subjects, key=lambda iri: f"<{iri}>"):
+        key = subjects[iri]
+        pairs = list(published.get(key, ()))
+        if key in content.labels:
+            pairs.append((RDFS + "label", literal(content.labels[key])))
+        if key in content.descriptions:
+            pairs.append((DCTERMS + "description", literal(content.descriptions[key])))
+        if key in content.codes:
+            pairs.append((DCTERMS + "identifier", literal(content.codes[key])))
+        if key in content.categories:
+            category = CATEGORY_CLASSES[content.categories[key]]
+            pairs.append((RDF + "type", f"<{category}>"))
+        first, last = facts.get(key, (0, 0))
+        pairs += [(names.iri(predicate), f"<{names.iri(target)}>")
+                  for _, predicate, target in content.facts[first:last]]
+        first, last = values.get(key, (0, 0))
+        # The range of an attribute is kept as a value but is an IRI in RDF.
+        pairs += [(names.iri(predicate), f"<{XSD}{value}>" if predicate == RANGE
+                   else literal(value, datatype, language))
+                  for _, predicate, value, datatype, language in content.values[first:last]]
+        yield _block(iri, pairs, end)
+
+
+def _by_subject(rows: list[tuple]) -> dict[str, tuple[int, int]]:
+    """Where each subject's rows start and end. Rows of one subject follow each other."""
+    spans: dict[str, tuple[int, int]] = {}
+    start = 0
+    for i in range(1, len(rows) + 1):
+        if i == len(rows) or rows[i][0] != rows[start][0]:
+            spans[rows[start][0]] = (start, i)
+            start = i
+    return spans
+
+
+def _generated(content: Content, names: Names, end: str,
+               evidence: Evidence | None) -> Iterator[str]:
+    """Nodes that Procyon names itself. The kinds follow in the byte order of their names."""
+    if evidence:
+        for rule in sorted({proof.rule for proof in content.proofs or ()}):
+            yield _block(ASSOCIATION + rule, [
+                (RDF + "type", f"<{PROV}Association>"),
+                (PROV + "agent", f"<{REASONER}>"),
+                (PROV + "hadPlan", f"<{RULES[rule].iri}>")], end)
+    yield from _notes(content, names, end)
+    if evidence:
+        yield from _proofs(content.proofs or [], evidence, end)
+        yield _block(REASONER, [(RDF + "type", f"<{PROV}SoftwareAgent>"),
+                                (DCTERMS + "hasVersion", literal(VERSION))], end)
+        yield from _statements(content.facts, names, evidence, end)
+
+
+def _notes(content: Content, names: Names, end: str) -> Iterator[str]:
+    blocks = []
+    for key, reason, text in content.notes:
+        if reason in PUBLISHED_NOTES:
+            continue
+        iri = names.iri(key)
+        digest = sha256("\n".join((iri, reason, text)).encode()).hexdigest()
+        blocks.append(_block(NOTE + digest, [
+            (RDF + "type", f"<{PROCYON}Note>"), (DCTERMS + "subject", f"<{iri}>"),
+            (PROCYON + "reason", literal(reason)), (RDFS + "comment", literal(text))], end))
+    yield from sorted(blocks)
+
+
+def _proofs(proofs: list[Proof], evidence: Evidence, end: str) -> Iterator[str]:
+    prints = evidence.fingerprints
+    for i in sorted(range(len(prints)), key=prints.__getitem__):
+        rule, records, ontology = proofs[i]
+        premises = [_statement(evidence.names.records, evidence.records[j]) for j in records]
+        premises += [_statement(evidence.names.ontology, evidence.ontology[j]) for j in ontology]
+        pairs = [(RDF + "type", f"<{PROV}Activity>"),
+                 (PROV + "qualifiedAssociation", f"<{ASSOCIATION}{rule}>")]
+        for n, premise in enumerate(premises, 1):
+            pairs += [(PROV + "used", f"<{premise}>"), (f"{RDF}_{n}", f"<{premise}>")]
+        yield _block(PROOF + prints[i], pairs, end)
+
+
+def _statements(facts: list[Fact], names: Names, evidence: Evidence, end: str) -> Iterator[str]:
+    for i in sorted(range(len(facts)), key=lambda i: _statement(evidence.names.graph, facts[i])):
+        subject, predicate, target = facts[i]
+        yield _block(_statement(evidence.names.graph, facts[i]), [
+            (RDF + "subject", f"<{names.iri(subject)}>"),
+            (RDF + "predicate", f"<{names.iri(predicate)}>"),
+            (RDF + "object", f"<{names.iri(target)}>"),
+            (PROV + "wasGeneratedBy", f"<{PROOF}{evidence.fingerprints[i]}>")], end)
+
+
+def _statement(graph: str, fact: Fact) -> str:
+    return f"{STATEMENT}{graph}:{':'.join(fact)}"

@@ -1,0 +1,5 @@
+# What version 2 of record set A adds to version 1.
+@prefix : <https://example.org/procyon/demo/terms#> .
+@prefix id: <https://example.org/procyon/demo/id/> .
+
+id:target014 :recordedReceptor id:receptor026 .
