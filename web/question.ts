@@ -29,7 +29,8 @@ export function attributes(schema: Schema, type?: string): RelationshipTerm[] {
   return schema.relationships.filter(term => term.literal && fits(term.from));
 }
 
-function broader(schema: Schema, type: string): string[] {
+/** A class and every broader one. */
+export function broader(schema: Schema, type: string): string[] {
   const found = [type];
   for (const id of found) for (const next of schema.classes.find(({ item }) => item.id === id)?.broader ?? []) if (!found.includes(next)) found.push(next);
   return found;
@@ -60,14 +61,14 @@ export function inWords({ type, where }: Question, schema: Schema, names: Readon
   return `${withNoun(label(type), "record", true)}${where.length ? ` with ${where.map(condition).join(", and ")}` : ""}`;
 }
 
-const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+export const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** What a mark stands for. Several classes can have an attribute or a link of the same name. */
-interface Named { item: Item; ids: string[] }
+export interface Named { item: Item; ids: string[] }
 
 /** Replaces every known name with a mark, longest first, so names can hold any words. */
-function markNames(text: string, schema: Schema) {
+export function markNames(text: string, schema: Schema) {
   const marks: Named[] = [];
   const names = new Map<string, Named & { sign: string }>();
   const add = (sign: string, item: Item) => {
@@ -110,7 +111,7 @@ export function interpret(input: string, schema: Schema): Reading {
   return { problem, choices: (readings[unclear] as Condition[]).map(choice => ({ type, where: readings.map(one => Array.isArray(one) ? choice : one) })) };
 }
 type At = (mark?: string) => Named | undefined;
-const unmark = (text: string, at: At) => text.replace(/<[car]\d+>/g, mark => at(mark)!.item.label);
+export const unmark = (text: string, at: At) => text.replace(/<[car]\d+>/g, mark => at(mark)!.item.label);
 
 function value(clause: string, at: At, type: string, schema: Schema): ValueCondition | { problem: string } | undefined {
   const parts = VALUE.exec(clause.replace(/^an? /, ""));

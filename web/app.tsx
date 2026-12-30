@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Item } from "../contract/explorer";
 import type { Session, View } from "../contract/session";
-import { Ask } from "./ask";
+import { Ask, nothingAsked, type Asking } from "./ask";
 import { DataProvider, useData } from "./data";
 import { Definitions } from "./definitions";
 import { Details } from "./details";
@@ -37,6 +37,7 @@ function Shell({ signOut }: { signOut: () => void }) {
   const [section, setSection] = useState<Section>("explore");
   const [panel, setPanel] = useState<Panel>("graph");
   const [search, setSearch] = useState<SearchState>({ text: "" });
+  const [asking, setAsking] = useState(nothingAsked);
   const [about, setAbout] = useState(false);
   const [missing, setMissing] = useState(false);
   const [dark, toggleTheme] = useTheme();
@@ -45,6 +46,7 @@ function Shell({ signOut }: { signOut: () => void }) {
   useEffect(() => { if (outdated && !work) update(); }, [outdated, work, update]);
 
   const openRecord = useCallback((item: Item) => { setSection("explore"); openItem(item); }, [openItem]);
+  const ask = useCallback((next: Partial<Asking>) => setAsking(old => ({ ...old, ...next })), []);
   const openSaved = useCallback((view: View) => { setSection("explore"); void openView(view); }, [openView]);
   useEffect(() => { document.title = `${SECTIONS.find(([key]) => key === section)![1]} · ${session.title}`; }, [section, session.title]);
   useEffect(() => {
@@ -78,7 +80,7 @@ function Shell({ signOut }: { signOut: () => void }) {
       {section === "explore" && <nav className="panels" aria-label="Panels">{PANELS.map(([key, label, icon]) =>
         <button key={key} type="button" aria-current={panel === key ? "true" : undefined} onClick={() => setPanel(key)}><Icon name={icon}/>{label}</button>)}</nav>}
       {section === "explore" && <Explore dark={dark} panel={panel} setPanel={setPanel} search={search} setSearch={change} go={setSection}/>}
-      {section === "ask" && <Ask open={openRecord}/>}
+      {section === "ask" && <Ask state={asking} change={ask} open={openRecord}/>}
       {section === "definitions" && <div className="with-details"><Definitions dark={dark} browse={browse}/><Details terms/></div>}
       {section === "saved" && <Saved open={openSaved}/>}
       {(session.notice || session.mode === "local") && <footer className="bottom"><span>{session.notice ?? "Only you can see this, and only on this computer. Nothing is kept when you stop Procyon."}</span><a href="/licences.txt" target="_blank" rel="noreferrer">Licences</a></footer>}

@@ -240,6 +240,7 @@ tr[aria-current] { background: var(--accent-soft); }
 .words .row { flex-wrap: nowrap; margin-top: 5px; }
 .words input { flex: 1; min-height: 44px; font-size: 1.03rem; }
 .words .hint { margin-top: 8px; }
+.examples { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 3px; font-size: .92rem; }
 .builder { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
 .fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fields input[type="number"] { width: 84px; }
@@ -251,7 +252,34 @@ tr[aria-current] { background: var(--accent-soft); }
 .meaning { display: flex; align-items: start; gap: 9px; margin: 16px 0 12px; padding-top: 14px; border-top: 1px solid var(--line); font-weight: 560; }
 .meaning .icon { color: var(--accent); margin-top: 2px; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 9px; background: var(--raised); font: .82rem/1.5 ui-monospace, Menlo, monospace; }
+/* Tall enough to start at the top of the page before its content has arrived. */
+.answer { min-height: 72vh; padding-top: 6px; }
 .answer table { margin-top: 12px; }
+.answer .switch { width: fit-content; max-width: 100%; flex-wrap: wrap; margin-top: 14px; background: var(--paper); border: 1px solid var(--line); }
+.answer .switch .button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: none; }
+.answer .builder { margin-top: 12px; }
+.builder .fields + .fields { margin-top: 9px; }
+.fields + .row { margin-top: 9px; gap: 4px 18px; }
+.numbers { margin-top: 16px; transition: opacity .15s; }
+.numbers.old { opacity: .45; }
+.numbers > .row { margin-top: 14px; }
+.whole { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.whole div { flex: 1 1 120px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.whole dt { color: var(--muted); font-size: .87rem; }
+.whole dd { font-size: 1.22rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.numbers .count { text-align: right; font-variant-numeric: tabular-nums; }
+.numbers td .link, .whole .link { min-width: 32px; min-height: 28px; text-align: right; }
+.whole .link { text-align: left; }
+.numbers th { vertical-align: bottom; }
+.numbers thead th:not(:has(button)) { padding-bottom: 12px; }
+.numbers th button { text-align: left; }
+.numbers th[scope="row"] { min-width: 96px; color: inherit; font-size: inherit; font-weight: 500; vertical-align: middle; }
+.numbers .measure { width: 40%; min-width: 180px; padding-left: 14px; }
+.measure > div { display: flex; align-items: center; gap: 12px; }
+.measure > div > span:first-child { flex: none; min-width: 66px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bar { position: relative; flex: 1; height: 14px; border-radius: 4px; background: var(--raised); overflow: hidden; }
+.bar i { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 4px; background: var(--accent); }
+.bar i.below { background: var(--amber); }
 .picker { margin-top: 9px; }
 .picker > input { display: block; width: 100%; margin-top: 4px; }
 .picker-list { max-height: 220px; overflow-y: auto; margin-top: 4px; }
@@ -304,6 +332,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
   .table-view caption { max-width: calc(100vw - 36px); }
   .words .row { flex-wrap: wrap; }
 }
+@media (max-width: 460px) {
+  .removable > span:first-child { flex: 1; }
+  .removable > .button { order: 1; }
+  .removable > select, .removable > input { order: 2; }
+  .removable > select { flex: 1 1 100%; }
+}
 @media (max-width: 460px) { .brand b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-@media (forced-colors: active) { .button, .chips button, .kind { border: 1px solid; } .mark { forced-color-adjust: none; } }
+@media (forced-colors: active) { .bar i { background: CanvasText; } .button, .chips button, .kind { border: 1px solid; } .mark { forced-color-adjust: none; } }
