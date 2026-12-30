@@ -9,7 +9,7 @@ A deployment has these parts. You bring the ones in the second half of the table
 | Release step, `python -m release` | Turns RDF files into a checked version in a folder. Runs offline, wherever your data is prepared |
 | Server, `host.js` | Reads that folder, signs people in, checks access and answers |
 | Identity provider | Signs people in with OpenID Connect |
-| Access catalog or permission service | Says who may see which graphs |
+| Access catalog or permission service, optional | Says who may see which graphs. Without one, everyone who signs in sees everything |
 | Reverse proxy | Accepts HTTPS and passes requests on |
 | PostgreSQL, optional | Keeps saved views |
 
@@ -47,8 +47,8 @@ All settings are environment variables. The server doesn't start if one is missi
 | `PROCYON_RELEASES` | Yes | Release directory |
 | `PROCYON_POLICY` | Yes | File that says what must never be shown |
 | `PROCYON_PINS` | | File of approved releases. See [Approve releases](#approve-releases) |
-| `PROCYON_ACCESS_FILE` | One of these two | Access catalog |
-| `PROCYON_ACCESS_URL` | One of these two | HTTPS address of your permission service |
+| `PROCYON_ACCESS_FILE` | | Access catalog. See [Access](#access) |
+| `PROCYON_ACCESS_URL` | | HTTPS address of your permission service, instead of the file |
 | `PROCYON_ACCESS_TOKEN` | With the URL | Token that Procyon shows to that service |
 | `PROCYON_DATABASE_URL` | | PostgreSQL address. Without it nobody can save views |
 | `PROCYON_DATABASE_CA_FILE` | | Certificate of a private authority that signed the database's certificate |
@@ -75,7 +75,9 @@ If a private authority signed the provider's certificate, give Bun that authorit
 
 ## Access
 
-Procyon asks before every answer and once more before it sends it. If it gets no usable reply, the reader gets no data. Choose one of two ways.
+**Without access rules, everyone who can sign in may read every graph and use every feature.** That is the default, and the server's log says so when it starts. Your identity provider then decides alone who gets in, so check there who may use the application.
+
+**With access rules, readers are separated by graph.** Give an access catalog or a permission service, never both. Procyon asks before every answer and once more before it sends it. If it gets no usable reply, the reader gets no data. A setting that is empty or only half there stops the server instead of opening everything.
 
 ### Access catalog
 

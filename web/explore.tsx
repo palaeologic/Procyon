@@ -87,14 +87,18 @@ function Beginning() {
   </div>;
 }
 
+/** Classes on the start page before someone asks for all of them. */
+const FIRST = 12;
+
 /** The first thing a new reader sees: what is here, and three ways in. */
 function Start({ browse, go }: { browse: (type: string) => void; go: (section: "ask" | "definitions" | "saved") => void }) {
-  const { types, lookOf, session, catalog, can, graphs } = useData();
+  const { types, entries, lookOf, session, catalog, can, graphs } = useData();
   const { openView } = useExplorer();
-  // A class that others belong to would only repeat their records here.
-  const broader = new Set(useAnswer("schema", {}).last?.data?.classes.flatMap(term => term.broader));
+  const [all, setAll] = useState(false);
+  // A class without records of its own would only repeat those of narrower classes.
+  const own = new Set(entries.filter(({ graph }) => graph.role === "records").flatMap(({ contents }) => contents.map(({ item }) => item.id)));
   const example = useAnswer("describe", session.start ? { id: session.start, limit: 1 } : undefined).last?.data?.item;
-  const classes = types.filter(({ item, count }) => count > 0 && !broader.has(item.id));
+  const classes = types.filter(({ item }) => own.has(item.id)).sort((a, b) => b.count - a.count);
   const way = (icon: IconName, title: string, text: string, onClick: () => void) => <button type="button" onClick={onClick}><Icon name={icon} size={22}/><b>{title}</b><span>{text}</span></button>;
   if (catalog.last?.data && !graphs.length) {
     return <div className="start"><h1>There is nothing here for you yet</h1><p className="lead">You are signed in, but there is no data you can see. If you expected some, ask the person who manages access.</p></div>;
@@ -103,8 +107,9 @@ function Start({ browse, go }: { browse: (type: string) => void; go: (section: "
     <h1>What are you looking for?</h1>
     <p className="lead">Search on the left, or start with a class of records.</p>
     {!catalog.last?.data && <ListState pages={catalog} what="your data"/>}
-    <div className="classes">{classes.map(({ item, count }) => <button key={item.id} type="button" onClick={() => browse(item.id)}>
+    <div className="classes">{classes.slice(0, all ? undefined : FIRST).map(({ item, count }) => <button key={item.id} type="button" onClick={() => browse(item.id)}>
       <Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={36}/><span><b>{item.label}</b><small>{plural(count, "record")}</small></span></button>)}</div>
+    {classes.length > FIRST && !all && <p className="row more"><Button label={`Show all ${number(classes.length)} classes`} onClick={() => setAll(true)}/></p>}
     <div className="ways-in">
       {example && way("explore", `Try ${example.label}`, "Open an example and follow its links.", () => void openView({ v: 1, seed: example.id, steps: [], layout: "radial", table: false }))}
       {classes.length > 0 && way("ask", "Ask a question", "Find records by how they are linked.", () => go("ask"))}

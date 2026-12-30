@@ -1,12 +1,12 @@
 /** Procyon Explorer for a real deployment. Every setting is described in docs/deploy.md. */
 import { join } from "node:path";
-import { CatalogFile, PermissionService } from "./access.ts";
+import { CatalogFile, Everyone, PermissionService, type AccessProvider } from "./access.ts";
 import { application, listen } from "./app.ts";
-import { BadSettings, hostConfig } from "./config.ts";
+import { BadSettings, hostConfig, type HostConfig } from "./config.ts";
 import { readAssets } from "./http.ts";
 import { report, whereabouts } from "./log.ts";
 import { Pool } from "./pool.ts";
-import { readPolicy, ReleaseDirectory, Unusable } from "./releases.ts";
+import { readPolicy, ReleaseDirectory, Unusable, type ReleaseSource } from "./releases.ts";
 import { Sessions } from "./sessions.ts";
 import { providerSignIn } from "./signin.ts";
 import { PostgresViews } from "./views.ts";
@@ -22,15 +22,20 @@ async function start() {
   const pool = new Pool({ file: digest => releases.file(digest), policy, report });
   const server = listen(application({
     origins: [config.provider.origin], signIn: await providerSignIn(config.provider), releases, pool, report,
-    access: "url" in config.access ? new PermissionService(config.access.url, config.access.token) : new CatalogFile(config.access.file),
+    access: rules(config.access, releases),
     sessions: new Sessions(config.sessionMinutes), assets: readAssets(webDirectory),
     views: config.database && new PostgresViews(config.database.address, config.database.authority),
     title: config.title, notice: config.notice, isolation: config.isolation,
   }), config.listen.hostname, config.listen.port);
-  report("started", `${config.isolation} isolation`);
+  report("started", config.access ? `${config.isolation} isolation` : "No access rules: everyone who signs in can read every graph");
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => void server.stop().then(() => { pool.close(); process.exit(0); }));
   }
+}
+
+function rules(access: HostConfig["access"], releases: ReleaseSource): AccessProvider {
+  if (!access) return new Everyone(releases);
+  return "url" in access ? new PermissionService(access.url, access.token) : new CatalogFile(access.file);
 }
 
 if (import.meta.main) {

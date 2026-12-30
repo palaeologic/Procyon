@@ -113,3 +113,5 @@ export const SUBPROPERTY = "rdfs_subPropertyOf";
 export const DOMAIN = "rdfs_domain";
 export const RANGE = "rdfs_range";
 export const CHAIN = "procyon_chainOf";
+/** Another name of a record. It is an attribute that search looks at too. */
+export const OTHER_NAME = "skos_altLabel";

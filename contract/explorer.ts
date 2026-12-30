@@ -229,7 +229,8 @@ export interface Outputs {
   relationshipCounts: { item: Item; groups: Group[] };
   expand: { edges: Fact[] };
   explain: { conclusion: Fact; proof: Proof };
-  definitions: { item: Item; facts: Fact[] };
+  /** Notes come with every page. */
+  definitions: { item: Item; facts: Fact[]; notes: Note[] };
   /** Shortest paths only. Each step is one fact, in its recorded direction. */
   path: { paths: Fact[][] };
   /** `counts` lines up with the link conditions of the question, in order. `values` answers `within.of`. */

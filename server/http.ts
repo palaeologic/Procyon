@@ -44,9 +44,14 @@ export function readAssets(directory: string): Map<string, Response> {
   return assets;
 }
 
-/** Cookies that scripts can't read and other sites can't send. In a deployment they are tied to HTTPS and this host. */
-export function cookies(secure: boolean) {
-  const prefix = secure ? "__Host-procyon-" : "procyon-";
+/**
+ * Cookies that scripts can't read and other sites can't send. In a deployment they are tied to
+ * HTTPS and this host. Browsers don't tell ports apart, so on one's own computer the name does.
+ */
+export function cookies(origin: string) {
+  const { protocol, port } = new URL(origin);
+  const secure = protocol === "https:";
+  const prefix = secure ? "__Host-procyon-" : `procyon-${port}-`;
   return {
     set: (name: string, value: string, seconds: number) =>
       `${prefix}${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secure ? "; Secure" : ""}`,

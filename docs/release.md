@@ -18,6 +18,7 @@ pip install --require-hashes --only-binary=:all: --no-deps -r requirements.txt
 
 | Command | What it does |
 |---|---|
+| `draft FILE… --into DIR` | Turn RDF files of any kind into the sources of a release. See [Start from any RDF file](#start-from-any-rdf-file) |
 | `publish CONFIG` | Build, validate and activate a release |
 | `check CONFIG` | Do everything except activate, and print a summary |
 | `status` | Show the live release, up to two before it, and any late or quarantined graphs |
@@ -37,6 +38,33 @@ Every command takes `--to DIR` for the release directory, which is `.local/relea
 - **Marks and rollback don't wait for a running `publish`.** If the live release changes during a build, that build is refused and has to be run again.
 
 Error messages name the file or graph, the check and how many statements failed. They never print a value, label or identifier from the data, because logs travel further than data should.
+
+## Start from any RDF file
+
+Release is strict, because a publisher should decide what readers see. An ontology straight out of an editor therefore fails many of its checks. `draft` decides for you and shows you the result:
+
+```sh
+python -m release draft my-ontology.owl more-data.ttl --into my-release
+python -m release publish my-release/release.json
+```
+
+It reads Turtle, TriG, N-Triples, N-Quads, RDF/XML and JSON-LD, and recognises what is really inside an `.owl` file. For OWL/XML, functional or Manchester syntax and OBO, it says how to convert them. The new folder holds the ontology, the records, shapes, a policy and the configuration, all to be read and changed. `bun run open` uses the same step.
+
+| In your files | In the draft |
+|---|---|
+| Classes with instances | Definitions, and the instances are the records |
+| Classes without instances, or with very few | The classes are the records, with "Kind of" links between them. A restriction such as "part of some organ" becomes a link too. `--show instances` or `--show classes` decides otherwise |
+| A class that an instance links to | A record, so that it can be on the graph |
+| Classes and relationships that nobody declared | Declared, with names made from their addresses |
+| Several names, texts or codes for one record | One of each is shown: English or without a language first, `skos:prefLabel` before `rdfs:label`. The others stay as "Also called" or as a comment |
+| A record without a name | It gets one from its address, and a note that says so |
+| A link to something that no file describes | A record with a note, or a plain address if it looks like a web page |
+| A blank node with a class of yours | A record such as "Measurement 1" |
+| Other OWL statements about your classes | Passed on to Release |
+| `owl:imports` | Never downloaded. The report says how many are missing |
+| Text that could be an amino-acid or nucleotide sequence | Left out. `--policy FILE` uses a policy of yours instead |
+
+The report counts what was left out and why, and never quotes any of it.
 
 ## Configuration
 
@@ -74,7 +102,7 @@ A release is described by one JSON file. Unknown fields are refused, so a typing
 
 - `audience` groups graphs that are released together. It never gives anyone access. That comes only from the access catalog or the host's permission service.
 - A file may name its expected `sha256`. For TriG and N-Quads it may also name the `graph` to read, so a host can point at one dataset holding many named graphs.
-- Turtle, TriG, N-Triples and N-Quads are accepted. Formats that can fetch remote documents, such as JSON-LD, are not.
+- Turtle, TriG, N-Triples and N-Quads are accepted. `draft` converts other formats.
 - `origin` is the name readers see. `id` and `version` hold up to 64 letters, digits, hyphens and underscores, and a `version` may also hold dots.
 - `rules` lists the rules to switch on. The ontology graph declares them, so changing the list changes the ontology and needs a new version of it.
 - `mapping` is your own version number for the way records were turned into RDF. It is part of every fingerprint, so changing it changes every graph.
@@ -96,6 +124,7 @@ Each manifest entry also keeps, in `before`, the entry of the version it replace
 | `rdfs:label` or `skos:prefLabel` | Its label |
 | `skos:notation` or `dcterms:identifier` | Its short code |
 | `rdfs:comment`, `skos:definition` or `dcterms:description` | Its description |
+| `skos:altLabel` | "Also called", another name. Search finds the record by it. There can be several |
 | A relationship from the ontology, to another record | A link |
 | A relationship from the ontology, to a literal | An attribute |
 | `skos:exactMatch`, `skos:closeMatch` or `owl:sameAs` | A link. The two records are never merged |
@@ -105,6 +134,7 @@ Anything else is refused. So is a blank node, and a link to a record that this s
 
 - Every record needs a label. It may have one label, one code and one description, each plain text. Language tags on them are not kept.
 - An attribute is plain text, with or without a language, or has an XSD datatype.
+- No text may be longer than 4,096 characters.
 - A record may have several classes. Explorer shows the narrowest one, or the first by identifier if several are equally narrow.
 - No source may use IRIs that start with `urn:procyon:`. Release names its own nodes that way.
 
@@ -112,7 +142,7 @@ An ontology graph may contain classes, relationships, labels, descriptions, `rdf
 
 Release adds the standard terms to every ontology graph, with fixed labels and descriptions:
 
-- `rdf:type` and the three kinds of match, always. Declaring them on first use would show readers that some graph they can't see had begun to use them.
+- `rdf:type`, `skos:altLabel` and the three kinds of match, always. Declaring them on first use would show readers that some graph they can't see had begun to use them.
 - The other standard predicates in the paragraph above, when the ontology uses them.
 - The rules that are switched on.
 

@@ -12,7 +12,7 @@ import { application, type Options } from "../server/app.ts";
 import { Pool, type PoolOptions } from "../server/pool.ts";
 import { ReleaseDirectory, type Trust } from "../server/releases.ts";
 import { Sessions } from "../server/sessions.ts";
-import { demoSignIn } from "../server/signin.ts";
+import { codeSignIn } from "../server/signin.ts";
 import { MemoryViews } from "../server/views.ts";
 
 export const ORIGIN = "http://127.0.0.1:8061";
@@ -78,7 +78,7 @@ export function server({ directory = new Directory(), access, trust, pool: poolO
   const pool = new Pool({ file: name => releases.file(name), policy: openPolicy, report, ...poolOptions });
   cleanup.push(() => { pool.close(); directory.remove(); });
   const respond = application({
-    origins: [ORIGIN], signIn: demoSignIn("urn:test", ["Reader", "Reviewer", "Visitor"], (person, code) => codes.set(person, code)),
+    origins: [ORIGIN], signIn: codeSignIn("demo", "urn:test", ["Reader", "Reviewer", "Visitor"], (person, code) => codes.set(person, code)),
     access: access ?? { decide: who => Promise.resolve(resolve(people, who)) },
     releases, pool, report, sessions: new Sessions(60), views: new MemoryViews(),
     assets: new Map([["/", new Response("<!doctype html>")]]), title: "Test", isolation: "workers", ...options,

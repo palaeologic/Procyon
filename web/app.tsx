@@ -11,7 +11,7 @@ import { ExplorerContext, useExplorerState } from "./explorer";
 import { Button, Icon, Logo, type IconName } from "./parts";
 import { fetchView, Saved, takeView } from "./saved";
 import type { SearchState } from "./search";
-import { day } from "./words";
+import { day, moment } from "./words";
 
 type Section = "explore" | "ask" | "definitions" | "saved";
 const SECTIONS: [Section, string, IconName][] = [["explore", "Explore", "explore"], ["ask", "Ask", "ask"], ["definitions", "Definitions", "book"], ["saved", "Saved views", "saved"]];
@@ -64,7 +64,7 @@ function Shell({ signOut }: { signOut: () => void }) {
     <a className="skip" href="#main">Skip to the main part</a>
     <div className="shell">
       <header className="top">
-        <div className="brand"><Logo/><b>{session.title}</b></div>
+        <div className="brand"><Logo/><b title={session.title}>{session.title}</b></div>
         <nav aria-label="Sections">{SECTIONS.filter(([key]) => key !== "saved" || can("save")).map(([key, label, icon]) =>
           <button key={key} type="button" title={label} aria-current={section === key ? "page" : undefined} onClick={() => setSection(key)}><Icon name={icon}/><span>{label}</span></button>)}</nav>
         <Freshness onClick={() => setAbout(true)}/>
@@ -81,7 +81,7 @@ function Shell({ signOut }: { signOut: () => void }) {
       {section === "ask" && <Ask open={openRecord}/>}
       {section === "definitions" && <div className="with-details"><Definitions dark={dark} browse={browse}/><Details terms/></div>}
       {section === "saved" && <Saved open={openSaved}/>}
-      {session.notice && <footer className="bottom"><span>{session.notice}</span><a href="/licences.txt" target="_blank" rel="noreferrer">Licences</a></footer>}
+      {(session.notice || session.mode === "local") && <footer className="bottom"><span>{session.notice ?? "Only you can see this, and only on this computer. Nothing is kept when you stop Procyon."}</span><a href="/licences.txt" target="_blank" rel="noreferrer">Licences</a></footer>}
     </div>
     {about && <AboutData close={() => setAbout(false)}/>}
   </ExplorerContext>;
@@ -101,14 +101,14 @@ function Ending() {
   if (!soon) return null;
   const time = new Date(until).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   return <div className="banner" role="alert">
-    <span>You will be signed out at {time}, and what is on screen goes with it. {mode === "demo" && "To go on, open the next sign-in link from the terminal."}</span>
+    <span>You will be signed out at {time}, and what is on screen goes with it. {mode !== "oidc" && "To go on, open the next sign-in link from the terminal."}</span>
     {mode === "oidc" && <a className="button" href="/sign-in" target="_blank" rel="noreferrer">Stay signed in</a>}
   </div>;
 }
 
 /** Always visible: how fresh the data on screen is. */
 function Freshness({ onClick }: { onClick: () => void }) {
-  const { graphs, catalog } = useData();
+  const { graphs, catalog, session } = useData();
   if (!graphs.length) return <span className="spacer"/>;
   const late = graphs.filter(graph => graph.stale);
   const sources = graphs.filter(graph => graph.role === "records");
@@ -116,6 +116,7 @@ function Freshness({ onClick }: { onClick: () => void }) {
   return <button type="button" className={late.length ? "freshness stale" : "freshness"} onClick={onClick} title="About this data">
     <Icon name={late.length ? "warning" : "data"} size={16}/>
     <span>{late.length ? <><b>Out of date:</b> {late[0].origin}{late.length > 1 && ` and ${late.length - 1} more`}</>
+      : session.mode === "local" ? <><b>From your files</b>, read on {moment(newest.sourceAt)}</>
       : <><b>Up to date</b> · {newest.origin} version {newest.version}, {day(newest.releasedAt)}</>}</span>{catalog.loading && <span className="unseen">Loading</span>}
   </button>;
 }

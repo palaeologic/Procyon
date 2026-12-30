@@ -3,7 +3,7 @@ import type { Reply } from "../contract/explorer";
 import { valid } from "../engine/request";
 import { Engine } from "../engine/index";
 import { open, STANDARD, twoAudiences } from "../engine/fixture";
-import { interpret, inWords, options, type Question, type Schema } from "./question";
+import { attributes, interpret, inWords, options, type Question, type Schema } from "./question";
 
 const engine = new Engine(open(twoAudiences(), STANDARD), "test");
 const schema = (engine.answer({ v: 1, op: "schema", input: {} }) as Reply<"schema">).data!;
@@ -18,6 +18,22 @@ describe("a question in words", () => {
     const wanted: Question = { type: "Target", where: [{ ...recorded, count: 2 }] };
     for (const text of ["Which targets have at least 2 recorded links?", "find Target records with 2 or more Recorded link links",
       "Show me all targets that have more than 1 recorded link", "TARGETS WITH AT LEAST 2 RECORDED LINKS"]) expect(read(text)).toEqual(wanted);
+  });
+
+  test("means the attribute or link of the class it is about when others have one of the same name", () => {
+    const [target, receptor] = ["Target", "Receptor"].map(id => ({ from: [id] }));
+    const like = (id: string, copy: string, more: object) => {
+      const term = schema.relationships.find(({ item }) => item.id === id)!;
+      return { ...term, item: { ...term.item, id: copy }, ...more };
+    };
+    const several: Schema = { ...schema, relationships: [
+      ...schema.relationships.filter(({ item }) => item.id !== "status" && item.id !== "recorded"),
+      like("status", "Receptor_status", receptor), like("status", "Target_status", target),
+      like("recorded", "Receptor_recorded", receptor), like("recorded", "Target_recorded", target)] };
+    expect(interpret("targets with status is recorded and at least 2 recorded links", several)).toEqual({ question: { type: "Target", where: [
+      { predicate: "Target_status", test: "is", value: "recorded" }, { predicate: "Target_recorded", direction: "out", count: 2 }] } });
+    expect(attributes(several, "Target").map(({ item }) => item.id)).not.toContain("Receptor_status");
+    expect(attributes(several).map(({ item }) => item.id)).toContain("Receptor_status");
   });
 
   test("can combine links, exclusions and values", () => {

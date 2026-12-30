@@ -3,10 +3,23 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AccessCatalog } from "../contract/session.ts";
-import { CatalogFile, NOTHING, PermissionService, resolve } from "../server/access.ts";
-import { people } from "./setup.ts";
+import { CatalogFile, Everyone, NOTHING, PermissionService, resolve } from "../server/access.ts";
+import { ReleaseDirectory } from "../server/releases.ts";
+import { clean, Directory, people, server } from "./setup.ts";
 
 const reader = { issuer: "urn:test", subject: "Reader" };
+
+test("without rules, everyone who signs in gets everything that is live, and withdrawing a graph still works", async () => {
+  const directory = new Directory();
+  const releases = new ReleaseDirectory(directory.path, () => {});
+  const { signIn } = server({ directory, access: new Everyone(releases) });
+  const visitor = await signIn("Visitor");
+  expect((await visitor.ask("search", { text: "receptor 99" })).total).toBe(1);
+  expect(await (await visitor.call("/session")).json()).toMatchObject({ capabilities: ["read", "save", "share", "export", "history", "propose"] });
+  directory.point({ quarantined: ["b", "b-calculated"] });
+  expect((await visitor.ask("search", { text: "receptor 99" })).total).toBe(0);
+  clean();
+});
 
 describe("the access catalog", () => {
   test("gives a person exactly their audiences' graphs and their roles' capabilities", () => {

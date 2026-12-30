@@ -16,9 +16,10 @@ import { webDirectory } from "../../server/host.ts";
 import { readAssets } from "../../server/http.ts";
 import { report } from "../../server/log.ts";
 import { Pool } from "../../server/pool.ts";
+import { release } from "../../server/release.ts";
 import { ReleaseDirectory } from "../../server/releases.ts";
 import { Sessions } from "../../server/sessions.ts";
-import { demoSignIn } from "../../server/signin.ts";
+import { codeSignIn } from "../../server/signin.ts";
 import { MemoryViews } from "../../server/views.ts";
 import { BASE, survey } from "./data.ts";
 
@@ -36,8 +37,7 @@ writeFileSync(join(folder, "release.json"), JSON.stringify({
   policy: resolve("demo/policy.json"), shapes: resolve("demo/shapes.ttl"), rules: ["subproperty", "subclass", "domain", "range"], freshDays: 365,
   graphs: [graph("definitions", "ontology", "Definitions"), records("samples", "Survey"), records("partner", "Partner survey")],
 }));
-const { exitCode, stderr } = Bun.spawnSync([".venv/bin/python", "-m", "release", "publish", join(folder, "release.json"), "--to", join(folder, "releases")]);
-if (exitCode) throw new Error("The survey wasn't published: " + stderr.toString());
+if (!await release("publish", join(folder, "release.json"), "--to", join(folder, "releases"))) process.exit(1);
 
 const everyone = ["definitions", "samples", "samples-calculated"];
 const people: AccessCatalog = {
@@ -49,6 +49,6 @@ const releases = new ReleaseDirectory(join(folder, "releases"), report);
 const pool = new Pool({ file: digest => releases.file(digest), policy: policy as Policy, report });
 listen(application({
   origins: [ORIGIN], releases, pool, report, sessions: new Sessions(60), views: new MemoryViews(), assets: readAssets(webDirectory),
-  signIn: demoSignIn(ISSUER, ["Reader", "Reviewer"], (person, code) => console.log(`  ${person.padEnd(9)} ${ORIGIN}/#code=${code}`)),
+  signIn: codeSignIn("demo", ISSUER, ["Reader", "Reviewer"], (person, code) => console.log(`  ${person.padEnd(9)} ${ORIGIN}/#code=${code}`)),
   access: { decide: who => Promise.resolve(decide(people, who)) }, title: "Procyon survey", start: "Sample-1", isolation: "workers",
 }), "127.0.0.1", 8064);

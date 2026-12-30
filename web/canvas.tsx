@@ -82,7 +82,8 @@ export function iconImage(name: keyof typeof ICONS, color: string): string {
 }
 
 /** Lets a word that is wider than an item break, without breaking ordinary words. */
-export const breakable = (text: string) => text.replace(/\S{14,}/g, word => word.replace(/(.{12})(?=.)/g, "$1\u200b"));
+export const breakable = (text: string) => text.replace(/[-/_](?=\S)/g, "$&\u200b")
+  .replace(/[^\s\u200b]{14,}/g, word => word.replace(/(.{12})(?=.)/g, "$1\u200b"));
 
 function elements(work: Workspace, lines: Map<string, Line>, lookOf: LookOf, dark: boolean): (ElementDefinition & { classes: string[]; position?: Position })[] {
   const { items, facts, more } = contents(work);
