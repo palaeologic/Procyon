@@ -71,6 +71,12 @@ test("an ontology with instances opens with one command, for one person, and lea
   await expect(details(page)).toContainText("Leads to");
   await expect(details(page)).toContainText("Surface molecule");
 
+  // The names of attributes never break inside a word, however long the name of the source is.
+  await find(page, "igg", /^IgG/);
+  await expect(details(page).locator(".attributes dt")).toHaveText(["Also called", "Binding sites", "Crosses the placenta"]);
+  const broken = await details(page).locator(".attributes dt button").evaluateAll(all => all.filter(one => one.getClientRects().length > one.textContent!.split(" ").length).length);
+  expect(broken).toBe(0);
+
   // The link has done its work. Another browser needs the next one.
   const other = await (await context.browser()!.newContext()).newPage();
   await other.goto(link);
