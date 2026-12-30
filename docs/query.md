@@ -74,7 +74,7 @@ urn:procyon:graph:set-b-calculated:1+1,4
 
 The name of a graph holds its version and changes when that graph does. Don't write one into a program.
 
-Every calculated statement leads to its proof: the rule, and the statements it rests on.
+Every calculated statement leads to its proof: the rule, and the statements it rests on. A premise can be calculated too, and then has a proof of its own. `(prov:wasGeneratedBy/prov:used)+` follows them all.
 
 ```sparql
 PREFIX : <https://example.org/procyon/demo/terms#>
@@ -147,6 +147,7 @@ The schema is made from the ontology, as far as you can see it. Each class that 
 - If an identifier starts with its class, such as `Antibody_clone`, the field is called `clone`, unless something else has that name.
 - A link can be followed backwards. Its field starts with `inverse`.
 - Records of a narrower class are in the lists of the broader ones too. Ask for what only they have with `... on`.
+- A record can have several classes, for example when a rule found another one. It is in the list of each. Where a list holds several types, it has the type of the first of its classes that fits.
 
 ```graphql
 {
@@ -226,7 +227,7 @@ The same ontology always gives the same names. To see them, ask for the schema i
 
 ### Recorded or calculated, and why
 
-`kind` keeps only recorded links (`Original`) or only calculated ones (`Calculated`). `links` gives each record together with the facts that link it, and `why` explains a calculated one.
+`kind` keeps only recorded links (`Original`) or only calculated ones (`Calculated`). `links` gives each record together with the facts that link it, and `why` explains a calculated one. A premise can be calculated too, and then has a `why` of its own.
 
 ```graphql
 {

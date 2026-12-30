@@ -2,14 +2,14 @@
  * Names for GraphQL, made from the definitions a reader can see and from nothing else. The same
  * definitions always give the same names, whatever the records are, and no two names collide.
  */
-import { CHAIN, DOMAIN, RANGE, SUBCLASS, SUBPROPERTY, TYPE } from "../contract/release.ts";
+import { ABOUT_TERMS, CHAIN, DOMAIN, RANGE, SUBCLASS, SUBPROPERTY, TYPE } from "../contract/release.ts";
 import { CLASS, RELATIONSHIP, type Scope } from "./scope.ts";
 
 /** A relationship from its start, against its direction, or as an attribute. */
 export type Way = "out" | "in" | "value";
 
 /** Terms that describe the ontology itself. */
-const META: readonly string[] = [TYPE, SUBCLASS, SUBPROPERTY, DOMAIN, RANGE, CHAIN];
+const META: readonly string[] = [TYPE, SUBCLASS, SUBPROPERTY, DOMAIN, RANGE, CHAIN, ...ABOUT_TERMS];
 const TYPES = ["Query", "Mutation", "Subscription", "Record", "OtherRecord", "RecordList", "RecordLinks", "RecordLink", "RecordLinkWhere",
   "Value", "ValueWhere", "Kind", "Fact", "Reason", "Note", "Int", "Float", "String", "Boolean", "ID", "record", "records"];
 const FIELDS = ["id", "label", "code", "description", "type", "className", "notes"];
@@ -31,9 +31,9 @@ export class Names {
 
   constructor(private readonly scope: Scope) {
     const { ids, labels, category } = scope.at;
-    const terms = (wanted: number) => [...ids.keys()].filter(item => category[item] === wanted).sort((a, b) => ids[a] < ids[b] ? -1 : 1);
+    const terms = (wanted: number) => [...ids.keys()].filter(item => category[item] === wanted && !META.includes(ids[item])).sort((a, b) => ids[a] < ids[b] ? -1 : 1);
     this.classes = terms(CLASS);
-    this.relationships = terms(RELATIONSHIP).filter(item => !META.includes(ids[item]));
+    this.relationships = terms(RELATIONSHIP);
     const [types, fields] = [new Set(TYPES), new Set(FIELDS)];
     for (const item of this.classes) this.types.set(item, claim(types, candidates(ids[item], labels[item]), typeForms));
     for (const item of this.relationships) this.full.set(item, claim(fields, candidates(ids[item], labels[item]).map(small), fieldForms));

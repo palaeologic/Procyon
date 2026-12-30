@@ -59,6 +59,22 @@ describe("a question", () => {
     } }] }] } });
   });
 
+  test("goes on asking why, down to what was recorded", () => {
+    const stepwise = reader(twoAudiences(drafts => {
+      drafts[0].items!.rule_own = { label: "Own rule", category: "rule", description: "Made for this test." };
+      drafts[2].facts!.push(["r1", "near", "r2"]);
+      drafts[2].proofs!.push(["rule_own", [["t1", "associated", "r1"], ["t1", "size", "12"]], [], 2]);
+    }));
+    expect<unknown>(stepwise.ask(`{ record(id: "r1") { ... on Receptor { near { links { facts { why { rule meaning premises { text kind object why { rule premises { text kind why { rule } } } } } } } } } } }`)).toEqual({ record: { near: { links: [{ facts: [{ why: {
+      rule: "Own rule", meaning: "Made for this test.", premises: [
+        { text: "Target 1 → Association → Receptor 1", kind: "Calculated", object: "r1", why: { rule: "Broader relationship", premises: [
+          { text: "Target 1 → Recorded link → Receptor 1", kind: "Original", why: null }, { text: "Recorded link → Kind of → Association", kind: "Original", why: null },
+        ] } },
+        { text: "Target 1 → Size → 12", kind: "Original", object: null, why: null },
+      ],
+    } }] }] } } });
+  });
+
   test("counts a neighbour once and shows every source that says so", () => {
     const query = `{ record(id: "t1") { ... on Target { recorded { total links { record { id } facts { source } } } } } }`;
     expect<unknown>(extended.look(query).record.recorded).toEqual({ total: 4, links: [
@@ -192,6 +208,39 @@ describe("the schema", () => {
       drafts[1].facts!.push(["h", "Cell_makes", "m2"]);
     });
     expect(printSchema(more.graphql.schema)).toBe(printSchema(awkward().graphql.schema));
+  });
+});
+
+describe("a record with several classes", () => {
+  const kind = (label: string) => ({ label, category: "class" as const }), link = (label: string) => ({ label, category: "relationship" as const });
+  // x is recorded as a T cell. A rule finds that it is a helper cell and a memory cell too.
+  const { ask, engine } = reader(build([
+    { id: "terms", role: "ontology", items: {
+      Cell: kind("Cell"), TCell: kind("T cell"), Helper: kind("Helper cell"), Memory: kind("Memory cell"), BCell: kind("B cell"), helps: link("Helps"), lasts: link("Lasts"),
+      rdf_type: link("Type"), rdfs_subClassOf: link("Kind of"), rdfs_domain: link("Starts from"), rdfs_range: link("Leads to"), rule_own: { label: "Own", category: "rule" } },
+      facts: [["TCell", "rdfs_subClassOf", "Cell"], ["BCell", "rdfs_subClassOf", "Cell"], ["Memory", "rdfs_subClassOf", "Cell"], ["Helper", "rdfs_subClassOf", "TCell"],
+        ["helps", "rdfs_domain", "Helper"], ["helps", "rdfs_range", "BCell"], ["lasts", "rdfs_domain", "Memory"]] },
+    { id: "a", role: "records", requires: ["terms"], entry: { audience: "x" },
+      items: { x: { label: "X", type: "TCell" }, y: { label: "Y", type: "TCell" }, z: { label: "Z", type: "BCell" }, nothing: { label: "Nothing" } },
+      facts: [["x", "rdf_type", "TCell"], ["y", "rdf_type", "TCell"], ["z", "rdf_type", "BCell"], ["x", "helps", "z"]], values: [["x", "lasts", "30", "integer"]] },
+    { id: "ac", role: "conclusions", requires: ["a", "terms"], entry: { audience: "x" }, facts: [["x", "rdf_type", "Helper"], ["x", "rdf_type", "Memory"]],
+      proofs: [["rule_own", [["x", "rdf_type", "TCell"]], []], ["rule_own", [["x", "rdf_type", "TCell"]], []]] },
+  ]), ["terms", "a", "ac"]);
+
+  test("is in the list of each, as on the Ask page, and counts once in a broader one", () => {
+    for (const [type, list, ids] of [["Cell", "cells", ["x", "y", "z"]], ["TCell", "tCells", ["x", "y"]], ["Helper", "helpers", ["x"]], ["Memory", "memories", ["x"]], ["BCell", "bCells", ["z"]]] as const) {
+      expect(ask(`{ ${list} { total records { id } } }`)).toEqual({ [list]: { total: ids.length, records: ids.map(id => ({ id })) } });
+      const { data } = engine.answer({ v: 1, op: "pattern", input: { type, where: [] } }) as Reply<"pattern">;
+      expect(data!.matches.map(({ item }) => item.id)).toEqual([...ids]);
+    }
+    expect(ask("{ records { total } }")).toEqual({ records: { total: 4 } });
+  });
+
+  test("has the fields of each, and the type of the first that fits the list", () => {
+    expect(ask(`{ memories { records { __typename className lasts helps { total } } } }`)).toEqual({ memories: { records: [{ __typename: "Memory", className: "Helper cell", lasts: [30], helps: { total: 1 } }] } });
+    expect(ask(`{ cells { records { __typename id ... on Helper { lasts } } } }`)).toEqual({ cells: { records: [{ __typename: "Helper", id: "x", lasts: [30] }, { __typename: "OtherTCell", id: "y" }, { __typename: "BCell", id: "z" }] } });
+    expect(ask(`{ bCells { records { inverseHelps(where: { lasts: { from: 30 } }) { records { __typename id } } } } }`)).toEqual({ bCells: { records: [{ inverseHelps: { records: [{ __typename: "Helper", id: "x" }] } }] } });
+    expect(ask(`{ records { records { __typename } } }`)).toEqual({ records: { records: ["OtherRecord", "Helper", "OtherTCell", "BCell"].map(__typename => ({ __typename })) } });
   });
 });
 

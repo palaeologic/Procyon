@@ -106,6 +106,21 @@ test("your own files can be asked in SPARQL and GraphQL, and no process stays be
       await expect(page.getByRole("region", { name: "Answer" }).getByRole("heading", { name: language === "SPARQL" ? /^[1-9]\d* rows?$/ : "Answer" })).toBeVisible();
     }
   }
+  // Rules find further classes for some of these records. Each class has the same number of records, however someone asks.
+  const counts = await page.evaluate(async () => {
+    const send = async (path: string, type: string, body: string) => (await fetch(path, { method: "POST", headers: { "content-type": type, accept: "application/json" }, body })).json();
+    const app = await send("/rpc", "application/json", JSON.stringify({ v: 1, op: "schema", input: {} })) as { data: { classes: { item: { label: string }; records: number }[] } };
+    const sparql = await send("/sparql", "application/sparql-query", `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+      SELECT ?name (COUNT(DISTINCT ?x) AS ?n) { ?class a rdfs:Class ; rdfs:label ?name . ?x a ?class ; rdfs:label ?label } GROUP BY ?class ?name`) as { results: { bindings: Record<"name" | "n", { value: string }>[] } };
+    const graphql = (query: string) => send("/graphql", "application/json", JSON.stringify({ query }));
+    const { data: { __schema } } = await graphql("{ __schema { queryType { fields { name description } } } }") as { data: { __schema: { queryType: { fields: { name: string; description: string }[] } } } };
+    const lists = __schema.queryType.fields.slice(2), { data } = await graphql(`{ ${lists.map(({ name }) => name + " { total }").join(" ")} }`) as { data: Record<string, { total: number }> };
+    return app.data.classes.filter(({ records }) => records).map(({ item: { label }, records }) => [label, records,
+      Number(sparql.results.bindings.find(({ name }) => name.value === label)?.n.value), data[lists.find(({ description }) => description.split(". ")[0] === label)!.name].total] as const);
+  });
+  expect(counts.length).toBeGreaterThan(10);
+  expect(counts).toEqual(counts.map(([label, records]) => [label, records, records, records]));
+
   const children = spawnSync("pgrep", ["-P", String(opened.process.pid)], { encoding: "utf8" }).stdout.trim().split("\n");
   expect(children).toEqual([expect.stringMatching(/^\d+$/)]);
   expect(await opened.stop()).toBe(0);

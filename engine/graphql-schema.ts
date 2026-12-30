@@ -103,11 +103,13 @@ const ONLY: GraphQLFieldConfigArgumentMap = { kind: { type: KIND, description: "
 
 export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
   const { scope } = engine, { at } = scope;
-  const names = new Names(scope), { direct, used } = survey(scope);
+  const names = new Names(scope), { groups, used } = survey(scope);
   const within = new Map(names.classes.map(item => [item, scope.within(at.ids[item])]));
   /** Whether everything in one class also belongs to the other. */
   const belongs = (item: number, broad: number) => item >= 0 && broad >= 0 && within.get(broad)![item] === 1;
-  const total = (item: number) => [...direct].reduce((sum, [type, count]) => sum + (item === ANY || belongs(type, item) ? count : 0), 0);
+  /** Whether records with these classes belong to one class. */
+  const isIn = (classes: number[], item: number) => item === ANY || classes.some(one => belongs(one, item));
+  const total = (item: number) => groups.reduce((sum, { classes, count }) => sum + (isIn(classes, item) ? count : 0), 0);
   const shown = names.classes.filter(item => total(item) > 0);
   /** Classes with narrower ones. They are interfaces, so that `... on` a narrower one works inside a list of them. */
   const broad = new Set([ANY, ...shown.filter(item => shown.some(other => belongs(other, item) && !belongs(item, other)))]);
@@ -119,7 +121,7 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
   const note = new GraphQLObjectType<Note, Use>({
     name: "Note", description: "Context to read before relying on a record. Never an error in the data.",
     fields: {
-      reason: { type: required(GraphQLString), description: "In one word: missing, repeated, uncertain, limit or other." },
+      reason: { type: required(GraphQLString), description: "In one word: missing, repeated, uncertain, limit, contradiction or other." },
       text: { type: required(GraphQLString), resolve: ({ text }, _, use) => use.say(text) },
       source: { type: required(GraphQLString), resolve: ({ graph }, _, use) => use.say(origin(graph).origin) },
     },
@@ -136,6 +138,8 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
 
   // Facts, and why they hold
 
+  /** How many facts any one explanation rests on at most. */
+  const premises = at.rules.reduce((most, _, i) => Math.max(most, at.firstPremise[i + 1] - at.firstPremise[i]), 0);
   const fact: GraphQLObjectType<Fact, Use> = new GraphQLObjectType<Fact, Use>({
     name: "Fact", description: "One statement in one source.",
     fields: () => ({
@@ -164,7 +168,7 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
     fields: {
       rule: { type: required(GraphQLString), resolve: ({ rule }, _, use) => use.say(rule.label) },
       meaning: { type: GraphQLString, description: "The rule in a sentence.", resolve: ({ rule }, _, use) => use.say(rule.description) },
-      premises: { type: listOf(fact), description: "What it rests on, in reading order.", ...times(8) },
+      premises: { type: listOf(fact), description: "What it rests on, in reading order. A calculated one has a `why` of its own.", ...times(premises) },
       fingerprint: { type: required(GraphQLID), description: "The same facts, rule and versions always give the same one." },
     },
   });
@@ -199,7 +203,9 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
       name, description: item === ANY ? "What every record has, whatever its class." : about(item),
       // Two classes can belong to each other. Then neither stands above the other.
       interfaces: () => above(item).filter(other => other !== item && !belongs(other, item)).map(interfaceOf),
-      fields: () => ({ ...record, ...fieldsOf(properties) }), resolveType: ofClass,
+      fields: () => ({ ...record, ...fieldsOf(properties) }),
+      // A record can have several classes. Here it counts as the first that belongs to this one.
+      resolveType: (one: number) => own(item === ANY ? at.type[one] : scope.classesOf(one).find(type => belongs(type, item))!),
     }) : makeObject(item, name, about(item), properties);
     const link = new GraphQLObjectType<Link, Use>({
       name: name + "Link", fields: () => ({
@@ -228,15 +234,14 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
   });
   const above = (item: number) => [...broad].filter(other => other === ANY || belongs(item, other));
   const interfaceOf = (item: number) => shapes.get(item)!.type as GraphQLInterfaceType;
-  /** The type that a record itself has. In a class with narrower ones, it is one that belongs to none of them. */
-  const ofClass = (item: number) => own(at.type[item]);
+  /** The type of a record with this class. In a class with narrower ones, it is one that belongs to none of them. */
   const own = (item: number) => (broad.has(item) ? "Other" : "") + (item === ANY ? "Record" : names.type(item));
   const whereOf = ({ where }: Shape): Record<string, { type: GraphQLInputObjectType; description: string }> =>
     where ? { where: { type: where, description: "Conditions that must all hold." } } : {};
 
   const shapes = new Map<number, Shape>();
   for (const item of [ANY, ...shown]) shapes.set(item, makeShape(item));
-  const others = [...direct.keys()].filter(item => broad.has(item)).map(item => item === ANY
+  const others = [...new Set(groups.flatMap(({ classes }) => classes.length ? classes : [ANY]))].filter(item => broad.has(item)).map(item => item === ANY
     ? makeObject(ANY, own(ANY), "A record without a class.", propertiesOf(ANY))
     : makeObject(item, own(item), `${about(item)} This one belongs to no narrower class.`, shapes.get(item)!.properties));
 
@@ -254,7 +259,7 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
         const add = (fits: boolean) => found.set(names.field(relationship, way, fits, !usual), { relationship, way, far: way === "value" ? ANY : farEnd(relationship, way) });
         if (names.fits(relationship, way, item)) add(true);
         // What a broader class has, a narrower one needs too.
-        const beyond = [...used.get(key(relationship, way))?.classes ?? []].filter(type => !names.fits(relationship, way, type));
+        const beyond = [...used.get(key(relationship, way))?.groups ?? []].flatMap(({ classes }) => classes.length ? classes : [ANY]).filter(type => !names.fits(relationship, way, type));
         if (beyond.some(type => type === item || belongs(item, type))) add(false);
       }
     }
@@ -263,8 +268,8 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
   /** The class at the other end, if the definitions name exactly one and every link agrees. */
   function farEnd(relationship: number, way: "in" | "out"): number {
     const [only, ...more] = names.declared(relationship, way === "out" ? RANGE : DOMAIN);
-    const met = used.get(key(relationship, way === "out" ? "in" : "out"))?.classes ?? new Set();
-    return shown.includes(only) && !more.length && [...met].every(type => belongs(type, only)) ? only : ANY;
+    const met = used.get(key(relationship, way === "out" ? "in" : "out"))?.groups ?? new Set();
+    return shown.includes(only) && !more.length && [...met].every(({ classes }) => isIn(classes, only)) ? only : ANY;
   }
 
   const fieldsOf = (properties: Map<string, Property>): GraphQLFieldConfigMap<number, Use> =>
@@ -338,7 +343,7 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
       const places: number[][] = [[], [], [], []];
       for (const item of at.byRank) {
         use.budget.spend(wanted ? 4 : 1);
-        if (at.category[item] !== ENTITY || shape.item !== ANY && !belongs(at.type[item], shape.item)) continue;
+        if (at.category[item] !== ENTITY || shape.item !== ANY && !scope.isIn(within.get(shape.item)!, item)) continue;
         const place = wanted ? position(at.text[item], wanted) : 0;
         if (place >= 0 && passes(item)) places[place].push(item);
       }
@@ -366,24 +371,28 @@ export function makeSchema(engine: Engine, cursors: Cursors): GraphQLSchema {
 
 const key = (relationship: number, way: Way) => `${relationship} ${way}`;
 
+/** Records that have the same narrowest classes. Nearly always that is one class, or none. */
+interface Group { classes: number[]; count: number }
 /** What the records really do: how many there are of each class, and which classes stand at the ends of each relationship. */
 function survey(scope: Scope) {
   const { at } = scope;
-  const direct = new Map<number, number>();
+  const groups = new Map<string, Group>();
   /** `most` is the number of different neighbours that the busiest record has. */
-  const used = new Map<string, { classes: Set<number>; most: number }>();
+  const used = new Map<string, { groups: Set<Group>; most: number }>();
   const ways = { out: [] as string[], in: [] as string[], value: [] as string[] };
-  const see = (relationship: number, way: Way, type: number, count: number) => {
+  const see = (relationship: number, way: Way, group: Group, count: number) => {
     const name = ways[way][relationship] ??= key(relationship, way);
     let found = used.get(name);
-    if (!found) used.set(name, found = { classes: new Set(), most: 0 });
-    found.classes.add(type);
+    if (!found) used.set(name, found = { groups: new Set(), most: 0 });
+    found.groups.add(group);
     if (count > found.most) found.most = count;
   };
   for (let item = 0; item < at.ids.length; item++) {
     if (at.category[item] !== ENTITY) continue;
-    const type = at.type[item];
-    direct.set(type, (direct.get(type) ?? 0) + 1);
+    const classes = scope.classesOf(item), name = classes.join();
+    let group = groups.get(name);
+    if (!group) groups.set(name, group = { classes, count: 0 });
+    group.count++;
     const end = at.firstEdge[item + 1];
     // Links of one kind follow each other, and among them those to one neighbour.
     for (let i = at.firstEdge[item]; i < end;) {
@@ -393,9 +402,9 @@ function survey(scope: Scope) {
         if (scope.neighbour(at.edges[i]) !== last) count++;
         last = scope.neighbour(at.edges[i]);
       }
-      see(relationship, way ? "in" : "out", type, count);
+      see(relationship, way ? "in" : "out", group, count);
     }
-    for (let i = at.firstValue[item]; i < at.firstValue[item + 1]; i++) see(at.valuePredicate[i], "value", type, 1);
+    for (let i = at.firstValue[item]; i < at.firstValue[item + 1]; i++) see(at.valuePredicate[i], "value", group, 1);
   }
-  return { direct, used };
+  return { groups: [...groups.values()], used };
 }
