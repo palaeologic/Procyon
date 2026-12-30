@@ -1,14 +1,15 @@
 """Turn a configuration into files and a manifest. Activating them is up to the caller."""
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from itertools import chain
+import re
 from typing import Any
 
 from pyoxigraph import Quad, Store as Dataset
 
-from .config import Config, GraphConfig, read_text
+from .config import Config, GraphConfig, default_iri, read_text
 from .content import Content, project
 from .derive import MOST_STEPS
 from .errors import Problems, ReleaseError
@@ -35,18 +36,21 @@ CUT_SHORT = (f"More would follow here. Procyon stops where an explanation would 
 
 @dataclass
 class Definitions:
-    config: GraphConfig
     ontology: Ontology
     statements: list[Quad]
     entry: Entry
 
 
 class Build:
-    def __init__(self, config: Config, put: Put, released_at: str, live: list[Entry]) -> None:
+    """With `renew`, a graph that says something new gets a new version by itself."""
+
+    def __init__(self, config: Config, put: Put, released_at: str, live: list[Entry],
+                 renew: bool = False) -> None:
         self._config = config
         self._put = put
         self._released_at = released_at
         self._live = {entry["id"]: entry for entry in live}
+        self._renew = renew
         self._policy = Policy.load(config.policy)
         self._shapes = Shapes(config.shapes)
         self._names = Names(config.namespaces)
@@ -91,7 +95,7 @@ class Build:
             (text_of(written.rule) for written in content.rules.values())))
         self.left_out[graph.id] = ontology.left_out
         self.unused[graph.id] = ontology.unused
-        return Definitions(graph, ontology, statements, self._release(graph, content, []))
+        return Definitions(ontology, statements, self._release(graph, content, []))
 
     def _records(self, graph: GraphConfig, definitions: Definitions,
                  reserved: set[str]) -> list[Entry]:
@@ -115,14 +119,16 @@ class Build:
         records = self._release(graph, content, [definitions.entry])
         if graph.conclusions is None:
             return [records]
-        words = definitions.config
-        names = References(*(f"{each.id}@{each.version}"
-                             for each in (graph.conclusions, graph, words)))
+        sources = [records, definitions.entry]
+        # Conclusions change with each of their sources, so their version names all of them.
+        inferred = replace(graph.conclusions, source_at=records["sourceAt"],
+                           version="+".join(source["version"] for source in sources))
+        names = References(f"{inferred.id}@{inferred.version}",
+                           *(f"{source['id']}@{source['version']}" for source in sources))
         conclusions, evidence = conclude(
             content, definitions.ontology, names, self._config.mapping)
-        self._policy.check_texts(graph.conclusions.id, _texts(conclusions))
-        return [records, self._release(graph.conclusions, conclusions,
-                                       [records, definitions.entry], evidence)]
+        self._policy.check_texts(inferred.id, _texts(conclusions))
+        return [records, self._release(inferred, conclusions, sources, evidence)]
 
     def _screened(self, graph: GraphConfig,
                   problems: Problems) -> Iterator[tuple[str, Iterator[Quad]]]:
@@ -132,20 +138,35 @@ class Build:
     def _release(self, graph: GraphConfig, content: Content, sources: list[Entry],
                  evidence: Evidence | None = None) -> Entry:
         """Write one graph and describe it, or keep the live entry when nothing changed."""
-        entry: Entry = {
-            "id": graph.id, "iri": graph.iri, "origin": graph.origin, "role": graph.role,
-            "kind": "Calculated" if evidence else "Original", "audience": graph.audience,
-            "state": "released", "version": graph.version, "mapping": self._config.mapping,
-            "sourceAt": graph.source_at, "counts": content.counts(),
-            "sha256": self._put("graphs", project(content, self._names)),
-            "rdf": self._put("rdf", export(content, self._names, graph.iri, evidence)),
-        }
-        if evidence:
-            entry["reasoner"] = VERSION
+        digest = self._put("graphs", project(content, self._names))
+
+        def describe(graph: GraphConfig) -> Entry:
+            iri = graph.iri or default_iri(graph.id, graph.version)
+            entry: Entry = {
+                "id": graph.id, "iri": iri, "origin": graph.origin, "role": graph.role,
+                "kind": "Calculated" if evidence else "Original", "audience": graph.audience,
+                "state": "released", "version": graph.version, "mapping": self._config.mapping,
+                "sourceAt": graph.source_at, "counts": content.counts(), "sha256": digest,
+                "rdf": self._put("rdf", export(content, self._names, iri, evidence)),
+            }
+            if evidence:
+                entry["reasoner"] = VERSION
+            return entry
+
         requires = [{"id": source["id"], "sha256": source["sha256"]} for source in sources]
         live = self._live.get(graph.id)
-        if live and live["version"] == graph.version:
-            if any(live.get(name) != value for name, value in entry.items()):
+        entry = None
+        if live and self._renew and not evidence:
+            if digest == live["sha256"]:
+                # The RDF also holds what Explorer doesn't show, such as the address of a record.
+                entry = describe(replace(
+                    graph, version=live["version"], source_at=live["sourceAt"]))
+            if not entry or not _is_part(entry, live):
+                entry = None
+                graph = replace(graph, version=_new_version(graph.version, live))
+        entry = entry or describe(graph)
+        if live and live["version"] == entry["version"]:
+            if not _is_part(entry, live):
                 raise ReleaseError(
                     f"{graph.id}: changed since the live release but kept its version")
             # A new ontology changes nothing about a record graph but the digest it names.
@@ -157,6 +178,19 @@ class Build:
         if live:
             entry["before"] = {name: value for name, value in live.items() if name != "before"}
         return entry
+
+
+def _is_part(entry: Entry, live: Entry) -> bool:
+    return all(live.get(name) == value for name, value in entry.items())
+
+
+def _new_version(wanted: str, live: Entry) -> str:
+    """The version that a source states, or one made from it when that isn't new: 1.0, 1.0-2, …"""
+    wanted = wanted[:56]
+    used = [re.fullmatch(re.escape(wanted) + r"(?:-(\d+))?", entry["version"])
+            for entry in (live, live.get("before", live))]
+    numbers = [int(found[1] or 1) for found in used if found]
+    return f"{wanted}-{max(numbers) + 1}" if numbers else wanted
 
 
 def conclude(records: Content, ontology: Ontology, names: References,

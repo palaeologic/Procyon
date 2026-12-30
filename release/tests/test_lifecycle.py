@@ -7,8 +7,9 @@ import unittest
 from unittest.mock import patch
 
 from release.errors import ReleaseError
-from release.publish import check, forget, mark_late, quarantine, rollback
-from release.tests.support import AT, ONTOLOGY, RECORDS, ReleaseCase
+from release.publish import check, forget, mark_late, publish, quarantine, rollback
+from release.tests.support import AT, ONTOLOGY, RECORDS, ReleaseCase, by_id
+from release.verify import verify
 
 LATER = "2027-01-02T09:00:00Z"
 MORE = ':d a :Part ; rdfs:label "Delta" .'
@@ -74,6 +75,40 @@ class PublishTests(ReleaseCase):
         with self.assertRaisesRegex(ReleaseError, "^one: changed .* kept its version$"):
             self.publish()
         self.assertEqual(self.snapshot()["active.json"], before)
+
+    def renew(self, at: str, **versions: str) -> dict[str, dict]:
+        for graph in self.config["graphs"]:
+            graph.update(sourceAt=at, version=versions.get(graph["id"], graph["version"]))
+        report = publish(self.save(), self.store, at, renew=True)
+        self.assertEqual(verify(self.store) > 0, True)
+        return by_id(report.manifest)
+
+    def test_a_release_can_find_the_versions_itself(self) -> None:
+        first = self.renew(AT)
+        self.assertEqual({entry["version"] for entry in first.values()}, {"1", "1+1"})
+        before = self.snapshot()
+        # Read again later, and nothing is different. Its source calls it something else, though.
+        self.assertEqual(self.renew(LATER, one="2"), first)
+        self.assertEqual(self.snapshot(), before)
+
+        self.write("one.ttl", RECORDS + MORE)
+        second = self.renew(LATER, one="1")
+        self.assertEqual([second[key]["version"] for key in ("one", "one-c")], ["1-2", "1-2+1"])
+        self.assertEqual([second["one"][name] for name in ("sourceAt", "releasedAt")], [LATER] * 2)
+        self.assertEqual(second["one"]["before"], first["one"])
+        for key in ("words", "two", "two-c"):
+            self.assertEqual(second[key], first[key])
+
+        self.write("one.ttl", RECORDS)
+        self.write("ontology.ttl", ONTOLOGY + ':Extra a rdfs:Class ; rdfs:label "Extra" .')
+        third = self.renew("2027-02-01T09:00:00Z", words="3.0")
+        self.assertEqual({key: third[key]["version"] for key in third}, {
+            "words": "3.0", "one": "1-3", "one-c": "1-3+3.0", "two": "1", "two-c": "1+3.0"})
+        self.assertEqual({**third["two"], "requires": first["two"]["requires"]}, first["two"])
+        self.config["graphs"][2]["origin"] = "Renamed"
+        self.assertEqual(self.renew(LATER, two="x" * 64)["two"]["version"], "x" * 56)
+        self.config["graphs"][2]["origin"] = "Again"
+        self.assertEqual(self.renew(LATER)["two"]["version"], "x" * 56 + "-2")
 
     def test_only_two_earlier_releases_and_their_files_stay(self) -> None:
         for n in range(1, 6):

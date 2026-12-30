@@ -1,6 +1,7 @@
 """Files that nobody prepared for Procyon: what becomes of them, and what is said about the rest."""
 
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime, timezone
 from io import StringIO
 import json
 from pathlib import Path
@@ -342,6 +343,35 @@ class SafetyTests(DraftCase):
         self.assertNotIn(self.CANARY, output.getvalue())
         self.assertEqual(json.loads((self.folder / "x/open.json").read_text())["title"],
                          self.CANARY)
+
+    def test_the_same_files_can_be_opened_again_and_again(self) -> None:
+        """Every night into the same releases, which only grow when something is different."""
+        store = Store(self.folder / "releases")
+
+        def again(text: str) -> tuple[str, dict]:
+            self.rounds += 1
+            output = StringIO()
+            with (patch("sys.argv", ["release", "draft", str(self.file(text)), "--into",
+                                     str(self.folder / f"night-{self.rounds}"), "--to",
+                                     str(store.root)]), redirect_stdout(output),
+                  patch("release.draft.datetime") as clock):
+                clock.now.return_value = datetime(2026, 12, self.rounds, tzinfo=timezone.utc)
+                self.assertEqual(main(), 0, output.getvalue())
+            return output.getvalue(), by_id(store.manifest(store.live().current))
+
+        said, first = again(LAB)
+        self.assertNotIn("Nothing changed", said)
+        name = store.live().current
+        said, second = again(LAB)
+        self.assertIn("Nothing changed", said)
+        self.assertEqual((second, store.live().current), (first, name))
+        said, third = again(LAB.replace("7.5", "8.5"))
+        self.assertNotIn("Nothing changed", said)
+        self.assertEqual({key: third[key]["version"] for key in third}, {
+            "definitions": "2.1", "records": "2.1-2", "calculated": "2.1-2+2.1"})
+        self.assertEqual(third["definitions"], first["definitions"])
+        _, fourth = again(LAB.replace('"2.1"', '"2.2"').replace("7.5", "9.5"))
+        self.assertEqual(fourth["records"]["version"], "2.2")
 
     def test_very_long_texts_are_shortened_and_that_is_said(self) -> None:
         _, records, report = self.open(LAB + f':t1 rdfs:comment "{"long " * 2000}" .')
