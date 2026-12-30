@@ -28,7 +28,7 @@ Questions in plain words are understood by a small set of rules in the browser, 
 What people who know large graph platforms may look for and not find:
 
 - **One question across released and live data.** A server shows either checked releases or live databases, not both. See [below](#live-sources-and-their-limits).
-- **Reasoning, SPARQL, GraphQL and history on live data.** They need a released snapshot of it.
+- **Reasoning, SPARQL, GraphQL and history on live data.** They need a snapshot, which can [renew itself](databases.md) every few minutes.
 - **Writing.** Procyon never changes data, neither its own nor that of a source.
 - **Data larger than memory.** Released data has to fit into the memory of one computer. We measured 500,000 records ([performance](performance.md)).
 - **Similarity, clusters and other graph algorithms**, and full-text search inside long documents.
@@ -38,7 +38,7 @@ What people who know large graph platforms may look for and not find:
 
 ## Candidates
 
-- **Keep a snapshot up to date by itself**, with a timer or when the source says that something changed. Today that takes a scheduled command.
+- **Notice changes at the source at once.** `bun run open` can look again every few minutes, and a server gets its new version from a [scheduled command](release.md#start-from-any-rdf-file). A database could say itself when something has changed.
 - **An editor for mappings.** Today the mapping of a database is a file, and so is a steward's proposal. An editor could show the effect of a change before it is made.
 - **A client library.** The exploration contract is typed and versioned, so a small one would do. Until then programs use SPARQL or GraphQL.
 - **Saved questions** beside saved views.

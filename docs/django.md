@@ -146,6 +146,12 @@ python -m release draft lab.nt --into lab-release
 python -m release publish lab-release/release.json
 ```
 
+To do that every night, let a scheduler run the export and then one command, each time with a new folder. Your readers get a new version only if something is different:
+
+```sh
+python -m release draft lab.nt lab.rules --into lab-release-0231 --to /srv/procyon/releases
+```
+
 [Release](release.md) explains the files in that folder, what is checked, and how to go back to an earlier version. [Deploy](deploy.md) is about the server and who may see what.
 
 ## If it doesn't work

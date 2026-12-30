@@ -17,12 +17,15 @@ There are two ways:
 
 Use a snapshot for data that people rely on. Use a live view to look at what is there right now.
 
+**There is a way in between:** a snapshot that renews itself. With `--every 5m`, Procyon reads the database again every five minutes, and the page says when there is something new. Conclusions, SPARQL and GraphQL work as in any snapshot, and "What changed" shows the difference.
+
 ## Look at your own database
 
-A snapshot, a live view, and a live view of two databases as one graph:
+A snapshot, one that renews itself, a live view, and a live view of two databases as one graph:
 
 ```sh
 bun run open postgres://reader@localhost/lab
+bun run open postgres://reader@localhost/lab --every 5m
 bun run open --live postgres://reader@localhost/lab
 bun run open --live postgres://reader@localhost/lab sqlite:genes.db
 ```
@@ -151,7 +154,7 @@ A record keeps one identifier in a snapshot and live, such as `Antibody-42`, or 
 bun run import postgres://reader@localhost/lab --to lab.nt [--mapping mapping.json]
 ```
 
-The file holds the classes, attributes, links and records as RDF. [Release](release.md#start-from-any-rdf-file) says how a file becomes a checked version for others. Everything from one database is from one moment, whatever is written meanwhile. Several databases are read at the same time, and each has a moment of its own.
+The file holds the classes, attributes, links and records as RDF. [Release](release.md#start-from-any-rdf-file) says how a file becomes a checked version for others, also every night by itself. Everything from one database is from one moment, whatever is written meanwhile. Several databases are read at the same time, and each has a moment of its own.
 
 ## Go live for an organisation
 
