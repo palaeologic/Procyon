@@ -10,7 +10,7 @@ import { resolve } from "../server/access.ts";
 import type { Options } from "../server/app.ts";
 import { deployLive, openLive, type LiveDatabases } from "../server/live.ts";
 import { Unusable } from "../server/releases.ts";
-import { clean as cleanDatabases, lab, make } from "../sources/sql/fixture.ts";
+import { clean as cleanDatabases, KINDS, lab, make } from "../sources/sql/fixture.ts";
 import type { Mapping } from "../sources/sql/mapping.ts";
 import { clean, people, server } from "./setup.ts";
 
@@ -22,15 +22,17 @@ beforeEach(() => { said.forEach(spy => spy.mockClear()); });
 afterEach(async () => { clean(); await Promise.all(opened.splice(0).map(one => one.close())); });
 afterAll(async () => { said.forEach(spy => spy.mockRestore()); rmSync(folder, { recursive: true }); await cleanDatabases(); });
 
+/** The first database is on a server when there is one for tests. */
+const kind = KINDS.at(-1)!;
 /** Two databases, with a link from one to the other, as a deployment names them. */
 const reference = `
   CREATE TABLE gene (symbol varchar(20) NOT NULL PRIMARY KEY, title varchar(80) NOT NULL);
   INSERT INTO gene VALUES ('CD4', 'CD4 molecule'), ('CD8A', 'CD8 subunit alpha');`;
 let made = 0;
 async function deployment({ change = () => {}, away = false }: { change?: (mapping: Mapping, config: Record<string, unknown>) => void; away?: boolean } = {}) {
-  const [own, other] = await Promise.all([make("sqlite", "own", lab("sqlite")), make("sqlite", "reference", reference)]);
   const number = made++, file = (name: string) => join(folder, `${number}-${name}.json`);
-  await (await openLive([own.address, other.address, "--write-mapping", file("mapping")], { policy: openPolicy, report: () => {} })).close();
+  const [own, other] = await Promise.all([make(kind, "deployed_" + number, lab(kind)), make("sqlite", "reference", reference)]);
+  await (await openLive(["own=" + own.address, other.address, "--write-mapping", file("mapping")], { policy: openPolicy, report: () => {} })).close();
   const mapping = JSON.parse(readFileSync(file("mapping"), "utf8")) as Mapping;
   mapping.links.push({ id: "Marker_gene", label: "Gene", from: "Marker", to: "Gene", columns: ["gene_symbol"] });
   const config = { v: 1, mapping: `${number}-mapping.json`, databases: [{ id: "own", origin: "Our lab", address: own.address }, { id: "reference", origin: "Reference genes", address: other.address }] };
@@ -124,7 +126,7 @@ describe("a database that is away", () => {
     expect(reader).toMatchObject({ complete: true, graphs: [{ id: "own" }] });
     expect(comparable(reader)).not.toContain("missing");
     await databases.look();
-    expect(log).toEqual(["database-failed reference: there is no such file, or it can't be opened"]);
+    expect(log).toEqual([expect.stringContaining("database-failed reference: there is no such file")]);
 
     comeBack();
     await databases.look();

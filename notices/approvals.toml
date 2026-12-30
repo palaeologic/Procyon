@@ -6,7 +6,7 @@
 allowed = [
   "MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "Zlib", "PSF-2.0",
   # Similar: permissive, or a dedication to the public domain.
-  "MIT-0", "0BSD", "Unlicense", "CC0-1.0", "blessing", "Python-2.0", "Unicode-3.0", "IJG", "W3C-20150513",
+  "MIT-0", "0BSD", "Unlicense", "CC0-1.0", "blessing", "Python-2.0", "Unicode-3.0", "Unicode-DFS-2016", "IJG", "W3C-20150513",
   "CDLA-Permissive-2.0",
 ]
 
@@ -34,6 +34,21 @@ component = "libstdc++"
 licences = ["GPL-3.0-or-later WITH GCC-exception-3.1"]
 condition = "Unmodified, in the container recipe, with notices and source instructions."
 
+# These two only for the example project in examples/django-lab. `group` makes the check refuse
+# them anywhere else.
+
+[[approved]]
+component = "pypi:psycopg"
+group = "example"
+licences = ["LGPL-3.0-only"]
+condition = "Unmodified, installed by whoever tries the Django example. Procyon doesn't contain it."
+
+[[approved]]
+component = "pypi:text-unidecode"
+group = "example"
+licences = ["Artistic-1.0-Perl", "GPL-2.0-or-later"]
+condition = "Unmodified, installed by whoever tries the Django example. Procyon doesn't contain it."
+
 # Packages whose own metadata is missing something. Someone read the licence text to fill it
 # in. `sha256` is the digest of that text, so an entry stops applying when the text changes.
 
@@ -55,6 +70,30 @@ licence = "W3C-20150513"
 sha256 = "cbc594f677493a93b8a60d78e887ab62624ff97ea2da2fbce82dfce5e5c696f2"
 why = "The metadata names it in words. The text is the W3C Software and Document Notice and License of 2015."
 
+[[stated]]
+package = "pypi:graphql-core"
+licence = "MIT"
+sha256 = "7dc7a03dc1cf016b2e667b78498ae06c292f8e987c3cfff5ed1f4a80108f31ce"
+why = "The metadata says MIT license, which is no SPDX identifier. The text is the MIT License."
+
+[[stated]]
+package = "pypi:python-dateutil"
+licence = "BSD-3-Clause"
+sha256 = "ba00f51a0d92823b5a1cde27d8b5b9d2321e67ed8da9bc163eff96d5e17e577e"
+why = "The metadata says Dual License. The text puts all code under the three clauses, and some of it also under Apache-2.0."
+
+[[stated]]
+package = "pypi:sqlparse"
+licence = "BSD-3-Clause"
+sha256 = "3c637880cf0f99a5dee1c40370720e152310b1742afc68646eb6da7b676e32b7"
+why = "The metadata only says BSD. The text has the three clauses."
+
+[[stated]]
+package = "pypi:text-unidecode"
+licence = "Artistic-1.0-Perl OR GPL-2.0-or-later"
+sha256 = "cc128f12a269fce8e9f791abfb938b6eaee94af09a1bc7957f34d46f72fb79d9"
+why = "The metadata names no versions. The text offers the Artistic License or GPL, version 2 or later."
+
 # Packages that come without a licence text, or that only some systems install. `texts` are in notices/.
 
 [[supplied]]
@@ -70,6 +109,13 @@ licence = "MIT OR Apache-2.0"
 source = "https://github.com/oxigraph/oxigraph/tree/v0.5.14/python"
 texts = ["pypi/pyoxigraph-LICENSE-MIT.txt"]
 why = "The wheel names both licences but holds neither text. This is the MIT one from its repository."
+
+[[supplied]]
+package = "npm:oxigraph"
+licence = "MIT OR Apache-2.0"
+source = "https://github.com/oxigraph/oxigraph/tree/v0.5.14/js"
+texts = ["pypi/pyoxigraph-LICENSE-MIT.txt"]
+why = "The package names both licences but holds neither text. This is the MIT one from its repository."
 
 [[supplied]]
 package = "npm:accessibility-checker-engine"

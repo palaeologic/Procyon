@@ -5,7 +5,7 @@ export default defineConfig({
   // Not a name that `bun test` would pick up.
   testMatch: "*.e2e.ts",
   outputDir: ".local/playwright",
-  // There is one demo on one port, so the tests take turns.
+  // Each app has one port, so the tests take turns.
   workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: [["list"]],

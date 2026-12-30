@@ -3,10 +3,10 @@
  * the same, the answers have to be the same.
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Condition, Inputs, Item, Op, Reply } from "../../contract/explorer.ts";
+import { UNCOUNTED, type Condition, type Inputs, type Item, type Op, type Reply } from "../../contract/explorer.ts";
 import type { Policy } from "../../contract/release.ts";
 import { Engine } from "../../engine/index.ts";
 import { load } from "../../engine/load.ts";
@@ -15,7 +15,7 @@ import { Stopped } from "../../engine/run.ts";
 import { ReleaseDirectory, Unusable } from "../../server/releases.ts";
 import { gather } from "../index.ts";
 import type { Database } from "./connect.ts";
-import { awkward, clean, KINDS, lab, make, type Made } from "./fixture.ts";
+import { awkward, clean, KINDS, lab, make, nested, type Made } from "./fixture.ts";
 import { guess } from "./guess.ts";
 import { LiveEngine } from "./live.ts";
 import { bind, type Mapping } from "./mapping.ts";
@@ -39,11 +39,12 @@ async function ask<K extends Op>(engine: LiveEngine, op: K, input: Inputs[K], si
 }
 const labels = (items: { label: string }[] = []) => items.map(({ label }) => label);
 
-/** The same database as a release, made by the steps that a person would take. */
-async function released(address: string): Promise<Engine> {
+/** The same databases as a release, made by the steps that a person would take. */
+async function released(addresses: string[], mapping: Mapping): Promise<Engine> {
   const folder = mkdtempSync(join(tmpdir(), "procyon-live-"));
   try {
-    const file = await gather([address], join(folder, "data.nt"));
+    writeFileSync(join(folder, "mapping.json"), JSON.stringify(mapping));
+    const file = await gather([...addresses, "--mapping", join(folder, "mapping.json")], join(folder, "data.nt"));
     const python = existsSync(".venv/bin/python") ? ".venv/bin/python" : "python3";
     const { exitCode, stderr } = Bun.spawnSync([python, "-m", "release", "draft", ...file, "--into", join(folder, "sources"), "--to", join(folder, "releases")]);
     if (exitCode) throw new Error(stderr.toString());
@@ -62,13 +63,36 @@ function said({ data, returned, total, complete, truncated, reason }: Reply): un
     key === "graph" ? "" : key === "id" && typeof value === "string" ? value.replace(/^[^/]*\//, "") : key === "also" ? undefined : value) as unknown;
 }
 
+const reference = `
+  CREATE TABLE gene (symbol varchar(20) NOT NULL PRIMARY KEY, title varchar(80) NOT NULL);
+  INSERT INTO gene VALUES ('CD4', 'CD4 molecule'), ('CD8A', 'CD8 subunit alpha'), ('NCAM1', 'neural cell adhesion molecule 1');
+  CREATE TABLE study (id integer PRIMARY KEY, name text NOT NULL, gene text);
+  INSERT INTO study VALUES (1, 'CD4 study', 'CD4'), (2, 'Second study', 'CD4'), (3, 'Third study', NULL), (4, 'NCAM study', 'NCAM1');`;
+/** Links into the other database and back, straight and through a table, to one record and to several. */
+const signature = "CREATE TABLE lab_signature (celltype_id bigint NOT NULL, gene varchar(20) NULL); INSERT INTO lab_signature VALUES (1, 'CD4'), (1, 'CD4'), (1, 'NCAM1'), (2, 'CD8A'), (3, 'GONE'), (4, NULL);";
+const crossing = ({ links }: Mapping) => {
+  const through = { table: "lab_signature", from: ["celltype_id"], to: ["gene"] };
+  links.push({ id: "Marker_gene", label: "Gene", from: "Marker", to: "Gene", columns: ["gene_symbol"] },
+    { id: "Marker_study", label: "Studied in", from: "Marker", to: "Study", columns: ["gene_symbol"], toColumns: ["gene"] },
+    { id: "Study_marker", label: "About", from: "Study", to: "Marker", columns: ["gene"], toColumns: ["gene_symbol"] },
+    { id: "CellType_gene", label: "Signature", from: "CellType", to: "Gene", through },
+    { id: "CellType_study", label: "Signature studied in", from: "CellType", to: "Study", toColumns: ["gene"], through });
+};
+
 describe.each(KINDS)("a live %s database", kind => {
-  describe.each([["lab", lab], ["awkward", awkward]] as const)("called %s", (name, script) => {
-    let live: LiveEngine, copy: Engine, made: Made, everything: Item[];
+  describe.each([
+    ["a lab", () => Promise.all([make(kind, "live_lab", lab(kind))])],
+    ["an awkward one", () => Promise.all([make(kind, "live_awkward", awkward(kind))])],
+    ["one with classes within classes", () => Promise.all([make(kind, "live_nested", nested(kind))])],
+    ["a lab, linked to a file", () => Promise.all([make(kind, "live_own", lab(kind) + signature), make("sqlite", "reference", reference)])],
+  ] as const)("that is %s", (_, create) => {
+    let live: LiveEngine, copy: Engine, made: Made[], everything: Item[];
+    const change = (mapping: Mapping) => { if (made.length > 1) crossing(mapping); };
     beforeAll(async () => {
-      made = await make(kind, `live_${name}`, script(kind));
-      copy = await released(made.address);
-      live = (await engineOf([made.connection])).engine;
+      made = await create();
+      const { engine, mapping } = await engineOf(made.map(({ connection }) => connection), { change });
+      live = engine;
+      copy = await released(made.map(({ address }) => address), mapping);
       everything = (copy.answer({ v: 1, op: "search", input: { text: "", category: "entity", limit: 500 } }) as Reply<"search">).data!.items;
     }, 60_000);
     const same = async <K extends Op>(op: K, input: Inputs[K]) => {
@@ -129,7 +153,8 @@ describe.each(KINDS)("a live %s database", kind => {
       const data = [copy.answer({ v: 1, op: "catalog", input: {} }), await ask(live, "catalog", {})] as [Reply<"catalog">, Reply<"catalog">];
       const [before, now] = data.map(reply => reply.data!);
       expect(now.types.map(({ item, count }) => [item.id, count])).toEqual(before.types.map(({ item, count }) => [item.id, count]));
-      expect(now.entries[0].contents.map(({ item, count }) => [item.id, count])).toEqual(before.entries.find(({ graph }) => graph.role === "records")!.contents.map(({ item, count }) => [item.id, count]));
+      const contents = ({ entries }: Reply<"catalog">["data"] & {}) => entries.filter(({ graph }) => graph.role === "records").flatMap(({ contents }) => contents.map(({ item, count }) => `${item.id} ${count}`)).sort();
+      expect(contents(now)).toEqual(contents(before));
       const schemas = [copy.answer({ v: 1, op: "schema", input: {} }) as Reply<"schema">, await ask(live, "schema", {})].map(reply => reply.data!);
       const terms = schemas.map(({ classes, relationships }) => [...classes.map(({ item, records, broader }) => [item.id, records, broader]),
         ...relationships.filter(({ item }) => !/^(rdf|rdfs|skos|owl)_/.test(item.id)).map(({ item, links, from, to, literal }) => [item.id, links, from, to, literal])]);
@@ -138,7 +163,7 @@ describe.each(KINDS)("a live %s database", kind => {
     });
 
     test("gives every record once when the database has to keep the order", async () => {
-      const ordered = (await engineOf([made.connection], { most: 2 })).engine;
+      const ordered = (await engineOf(made.map(({ connection }) => connection), { most: 2, change })).engine;
       const pages = async (input: Inputs["search"]) => {
         const found: Item[] = [];
         for (let cursor: string | undefined, more = true; more;) {
@@ -174,6 +199,19 @@ describe.each(KINDS)("a live %s database", kind => {
       expect((await ask(engine, "search", { ...input, cursor: first.next + "x" })).reason).toBe("expired");
       expect((await ask(engine, "describe", { id: "Box-1" })).data!.item.label).toBe("Crate");
     }
+  });
+
+  test("follows a joining table also between classes that nothing else points at", async () => {
+    const { connection } = await make(kind, "live_joined", `CREATE TABLE pen (id integer NOT NULL PRIMARY KEY, name varchar(40) NOT NULL); INSERT INTO pen VALUES (1, 'Blue'), (2, 'Red');
+      CREATE TABLE cup (id integer NOT NULL PRIMARY KEY, name varchar(40) NOT NULL); INSERT INTO cup VALUES (1, 'Big'), (2, 'Small');
+      CREATE TABLE pen_cups (pen_id integer NOT NULL, cup_id integer NOT NULL, FOREIGN KEY (pen_id) REFERENCES pen (id), FOREIGN KEY (cup_id) REFERENCES cup (id)); INSERT INTO pen_cups VALUES (1, 1), (1, 2), (2, 2), (2, 2);`);
+    const { engine } = await engineOf([connection]);
+    for (const [id, direction, count] of [["Pen-1", "out", 2], ["Pen-2", "out", 1], ["Cup-2", "in", 2]] as const) {
+      expect((await ask(engine, "relationshipCounts", { id })).data!.groups).toMatchObject([{ direction, count }]);
+      expect((await ask(engine, "expand", { id, predicate: "Pen_cups", direction })).total).toBe(count);
+    }
+    const { matches } = (await ask(engine, "pattern", { type: "Cup", where: [{ predicate: "Pen_cups", direction: "in", count: 2 }] })).data!;
+    expect(matches).toMatchObject([{ item: { id: "Cup-2" }, counts: [2] }]);
   });
 
   test("never lets a prohibited text out, nor lets anyone find it", async () => {
@@ -223,30 +261,38 @@ describe.each(KINDS)("a live %s database", kind => {
 });
 
 describe("several databases", () => {
-  const reference = `
-    CREATE TABLE gene (symbol varchar(20) NOT NULL PRIMARY KEY, title varchar(80) NOT NULL);
-    INSERT INTO gene VALUES ('CD4', 'CD4 molecule'), ('CD8A', 'CD8 subunit alpha'), ('NCAM1', 'neural cell adhesion molecule 1');
-    CREATE TABLE study (id integer PRIMARY KEY, name text NOT NULL, gene text);
-    INSERT INTO study VALUES (1, 'CD4 study', 'CD4'), (2, 'Second study', 'CD4'), (3, 'Third study', NULL);`;
-  const crossing = ({ links }: Mapping) => {
-    links.push({ id: "Marker_gene", label: "Gene", from: "Marker", to: "Gene", columns: ["gene_symbol"] },
-      { id: "Marker_study", label: "Studied in", from: "Marker", to: "Study", columns: ["gene_symbol"], toColumns: ["gene"] });
-  };
   let own: Made, other: Made;
-  beforeAll(async () => { [own, other] = await Promise.all([make("sqlite", "own", lab("sqlite")), make("sqlite", "reference", reference)]); });
+  beforeAll(async () => { [own, other] = await Promise.all([make("sqlite", "own", lab("sqlite") + signature), make("sqlite", "reference", reference)]); });
 
   test("are searched together, and links lead from one to another", async () => {
     const { engine } = await engineOf([own.connection, other.connection], { change: crossing });
     expect(labels((await ask(engine, "search", { text: "cd4", category: "entity" })).data!.items)).toEqual(["CD4", "CD4 molecule", "CD4 study", "Anti-CD4 (2)", "Anti-CD4 (8)", "Anti-CD4 (14)", "Anti-CD4 (20)"]);
     expect((await ask(engine, "relationshipCounts", { id: "Marker-2" })).data!.groups.map(({ predicate, direction, count }) => [predicate.id, direction, count])).toEqual([
-      ["Marker_gene", "out", 1], ["Marker_study", "out", 2], ["CellType_markers", "in", 1], ["Antibody_target", "in", 4]]);
+      ["Marker_gene", "out", 1], ["Marker_study", "out", 2], ["Study_marker", "in", 2], ["CellType_markers", "in", 1], ["Antibody_target", "in", 4]]);
     const { edges } = (await ask(engine, "expand", { id: "Marker-2", predicate: "Marker_study", direction: "out" })).data!;
     expect(edges.map(({ id, graph, object }) => [id, graph, (object as Item).graph])).toEqual([["own/Marker-2/Marker_study/Study-1", "own", "reference"], ["own/Marker-2/Marker_study/Study-2", "own", "reference"]]);
     expect((await ask(engine, "expand", { id: "Gene-CD4", predicate: "Marker_gene", direction: "in" })).data!.edges.map(({ subject }) => subject.id)).toEqual(["Marker-2"]);
     const { paths } = (await ask(engine, "path", { from: "Study-2", to: "CellType-2", hops: 4 })).data!;
-    expect(paths.map(steps => steps.map(({ id }) => id))).toEqual([["own/Marker-2/Marker_study/Study-2", "own/CellType-2/CellType_markers/Marker-2"]]);
-    // One statement can't look into two databases, so this gets a reason and not a wrong answer.
-    expect((await ask(engine, "pattern", { type: "Marker", where: [{ predicate: "Marker_gene", direction: "out" }] })).reason).toBe("unsupported");
+    expect(paths.map(steps => steps.map(({ id }) => id))).toEqual([
+      ["own/Marker-2/Marker_study/Study-2", "own/CellType-2/CellType_markers/Marker-2"], ["own/CellType-1/CellType_study/Study-2", "own/CellType-2/CellType_parent/CellType-1"]]);
+  });
+
+  test("answer questions about the links between them, unless too many values would have to travel", async () => {
+    const rows = (columns: string) => `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12000) SELECT ${columns} FROM n`;
+    const [genes, probes] = await Promise.all([
+      make("sqlite", "genes", `CREATE TABLE gene (symbol text NOT NULL PRIMARY KEY, title text NOT NULL); INSERT INTO gene ${rows("'G' || i, 'Gene ' || i")};`),
+      make("sqlite", "probes", `CREATE TABLE probe (id integer PRIMARY KEY, name text NOT NULL, gene text); INSERT INTO probe ${rows("i, 'Probe ' || i, 'G' || i")};
+        CREATE TABLE panel (id integer PRIMARY KEY, name text NOT NULL, gene text); INSERT INTO panel VALUES (1, 'First', 'G1'), (2, 'Second', 'G12000'), (3, 'Third', 'GONE'), (4, 'Fourth', NULL);`),
+    ]);
+    const { engine } = await engineOf([genes.connection, probes.connection], { change: ({ links }) => {
+      for (const from of ["Probe", "Panel"]) links.push({ id: `${from}_gene`, label: "Gene", from, to: "Gene", columns: ["gene"] });
+    } });
+    const found = async (type: string, condition: object) => await ask(engine, "pattern", { type, where: [{ predicate: `${type}_gene`, direction: "out", ...condition }] });
+    expect(labels((await found("Panel", {})).data!.matches.map(({ item }) => item))).toEqual(["First", "Second"]);
+    expect(labels((await found("Panel", { count: "none" })).data!.matches.map(({ item }) => item))).toEqual(["Fourth", "Third"]);
+    expect((await found("Probe", { item: "Gene-G5" })).data!.matches).toMatchObject([{ item: { id: "Probe-5" }, counts: [1] }]);
+    expect(await found("Probe", {})).toMatchObject({ reason: "budget", graphs: [{ id: "genes" }, { id: "probes" }] });
+    expect((await ask(engine, "schema", {})).data!.relationships.filter(({ literal }) => !literal).map(({ item, links }) => [item.id, links])).toEqual([["Panel_gene", 2], ["Probe_gene", UNCOUNTED]]);
   });
 
   test("leave no trace for someone who may not see one of them", async () => {
@@ -286,6 +332,8 @@ describe("several databases", () => {
       expect(found.total).toBeUndefined();
       expect(labels(found.data!.items)).toContain("Anti-CD4 (2)");
       expect((await ask(engine, "describe", { id: "Gene-CD4" }, stopAfter(300))).reason).toBe(reason);
+      // Without the other database nobody knows which markers have no gene there.
+      expect(await ask(engine, "pattern", { type: "Marker", where: [{ predicate: "Marker_gene", direction: "out", count: "none" }] }, stopAfter(300))).toMatchObject({ reason, complete: false });
       expect((await ask(engine, "describe", { id: "Marker-2" }, stopAfter(300))).complete).toBe(true);
     }
   }, 20_000);
@@ -296,10 +344,22 @@ describe("several databases", () => {
   };
 });
 
+test("numbers from before a database went away don't hide that it is away", async () => {
+  const { connection } = await make("sqlite", "flaky", lab("sqlite"));
+  let isAway = false;
+  const flaky: Database = { id: "flaky", kind: "sqlite", moment: work => connection.moment(work), close: () => connection.close(), rows: (statement, signal) => isAway ? Promise.reject(new Unusable("flaky: away")) : connection.rows(statement, signal) };
+  const { engine } = await engineOf([flaky]);
+  expect(await ask(engine, "catalog", {})).toMatchObject({ complete: true, graphs: [{ id: "flaky" }] });
+  isAway = true;
+  expect((await ask(engine, "search", { text: "cd4" })).reason).toBe("unavailable");
+  for (const op of ["catalog", "schema"] as const) expect(await ask(engine, op, {})).toMatchObject({ complete: false, reason: "unavailable", graphs: [{ missing: true }] });
+});
+
 describe("a live source", () => {
   test("gives a reason of its own for what it can't answer, and no wrong or empty answer", async () => {
     const { engine } = await engineOf([(await make("sqlite", "unsupported", lab("sqlite"))).connection]);
     expect((await ask(engine, "pattern", { type: "Antibody", where: [{ predicate: "Antibody_clone", test: "from", value: "5" }] })).reason).toBe("unsupported");
+    for (const part of [{ within: { by: [], key: [] } }, { at: { latitude: 0, longitude: 0 } }]) expect((await ask(engine, "pattern", { type: "Antibody", where: [], ...part })).reason).toBe("unsupported");
     expect((await ask(engine, "explain", { id: "unsupported/Antibody-1/Antibody_target/Marker-1" })).reason).toBe("not-found");
     expect(await ask(engine, "changes", {})).toMatchObject({ data: { before: [], changes: [] }, complete: true });
     for (const request of [null, {}, { v: 1, op: "sql", input: {} }, { v: 1, op: "search", input: { text: "x", sql: "SELECT 1" } }]) expect((await engine.answer(request, AbortSignal.timeout(1000))).reason).toBe("invalid");

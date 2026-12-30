@@ -1,4 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { awkward, clean, lab, make } from "./fixture.ts";
 import { guess } from "./guess.ts";
 import { bind, parseMapping, type Mapping } from "./mapping.ts";
@@ -38,14 +40,17 @@ describe("a guess", () => {
 
   test("leaves out what sounds private, and says how much", () => {
     const { mapping, leftOut } = guess([{ id: "x", structure: structure([
-      table("person", "id name:string password:string api_key:string apiKey:string sessionId:string e_mail:string emailAddress:string pwd:string refresh_token:string photo:binary? monkey:string keyboard:string"),
+      table("person", "id name:string password:string api_key:string apiKey:string sessionId:string e_mail:string emailAddress:string pwd:string refresh_token:string password_hash:string photo:binary? monkey:string keyboard:string"),
+      // In a lab, these are results.
+      table("reading", "id secretion_level:double secreted_cytokine:string salt_mm:double"),
       table("newsletter", "email:string name:string"), table("auth_user", "id username:string"), table("schema_migrations", "id"), table("note", "id text:string written_by>auth_user"),
     ]) }]);
-    expect(labels(mapping)).toEqual(["Person: Person", "Note: Note"]);
+    expect(labels(mapping)).toEqual(["Person: Person", "Reading: Reading", "Note: Note"]);
     expect(mapping.classes[0].attributes.map(({ label }) => label)).toEqual(["Monkey", "Keyboard"]);
+    expect(mapping.classes[1].attributes.map(({ column }) => column)).toEqual(["secretion_level", "secreted_cytokine", "salt_mm"]);
     expect(JSON.stringify(mapping)).not.toMatch(/pass|token|mail|session|user/i);
     expect([...leftOut]).toEqual([["tables that a framework such as Django keeps for itself", 2], ["tables and views without a key, so nothing can point at a row of theirs", 1],
-      ["columns whose names sound private, such as password, token or email", 8], ["columns with files, images or other content that isn't text", 1], ["links to a table that is left out", 1]]);
+      ["columns whose names sound private, such as password, token or email", 9], ["columns with files, images or other content that isn't text", 1], ["links to a table that is left out", 1]]);
   });
 
   test("finds good names for tables of any style", () => {
@@ -140,4 +145,10 @@ describe("a mapping", () => {
     }
     expect(() => parseMapping("{canary", "mapping.json")).toThrow("mapping.json: not valid JSON");
   });
+});
+
+test("the example in the document can be used as it is", async () => {
+  const [example] = /(?<=```json\n)\{\n {2}"v": 1, "title"[^]*?(?=\n```)/.exec(readFileSync(join(import.meta.dir, "../../docs/databases.md"), "utf8"))!;
+  const structures = new Map([["lab", await readStructure((await make("sqlite", "documented", lab("sqlite"))).connection)]]);
+  expect(bind(parseMapping(example, "databases.md"), structures).links.map(({ id }) => id)).toEqual(["Antibody_target", "CellType_markers"]);
 });

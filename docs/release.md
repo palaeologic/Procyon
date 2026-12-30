@@ -199,7 +199,7 @@ These five rules need nothing but RDFS and `procyon:chainOf`:
 
 ### Why chains stop at four links
 
-`procyon:chainOf` sums up a few links without saying that the relationship is transitive as a whole. For that there is `owl:TransitiveProperty`. Without a limit, a chain of *n* links produces about *n*²/2 conclusions, and explanations too long to check by eye. Four links keep both small. When a chain goes on, a note says so. A chain never visits the same record twice, so a circle of links ends. To connect two records without storing anything, use path search in Explorer, which looks up to four links away and reports an ordinary path, never a calculated fact.
+`procyon:chainOf` sums up a few links without saying that the relationship is transitive as a whole. For that there is `owl:TransitiveProperty`. Without a limit, a chain of *n* links produces about *n*²/2 conclusions, and explanations too long to check by eye. Four links keep both small. When a chain goes on, a note says so. A chain never visits the same record twice, so a circle of links ends. To connect two records without storing anything, use path search in Explorer, which looks up to 20 links away and reports an ordinary path, never a calculated fact.
 
 ### Fingerprints
 
@@ -228,7 +228,7 @@ The version of the reasoner changes when the same facts and rules would give oth
 
 ## Identifiers
 
-An IRI inside one of the configured `namespaces` becomes the namespace's prefix plus the rest of the IRI, if that gives 1 to 64 letters, digits, hyphens or underscores. Any other IRI becomes `x` and the first 22 characters of its SHA-256 in base64url. If one namespace lies inside another, the longer one counts. Standard terms have fixed identifiers, such as `rdf_type`. Two IRIs that would share an identifier stop the release. IRIs of records never reach Explorer, and must never contain restricted information.
+An IRI inside one of the configured `namespaces` becomes the namespace's prefix plus the rest of the IRI, if that gives 1 to 64 letters, digits, hyphens or underscores. Any other IRI becomes `x` and the first 22 characters of its SHA-256 in base64url. If one namespace lies inside another, the longer one counts. Standard terms have fixed identifiers, such as `rdf_type`. Two IRIs that would share an identifier stop the release. Readers with the capability `query` see the IRIs of the records they may read, so an IRI must never contain restricted information.
 
 ## Released RDF
 

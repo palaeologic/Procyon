@@ -17,13 +17,13 @@ import { CATEGORIES } from "../../engine/scope.ts";
 import { fold, sortKey } from "../../engine/text.ts";
 import { Unusable } from "../../server/releases.ts";
 import { byCharacter } from "./dialect.ts";
-import { Guard } from "./family.ts";
+import { Guard, not, type Family } from "./family.ts";
 import { Conditions, ends, leadsTo, tablesOf } from "./links.ts";
 import type { Attribute, Class, Link, Model } from "./mapping.ts";
 import { shortestPaths } from "./paths.ts";
 import { select, texts } from "./query.ts";
 import { Asking, Records, type Found, type Full, type Place, type Selection, type Source } from "./records.ts";
-import { all, sql } from "./statement.ts";
+import { all, name, sql } from "./statement.ts";
 import { byName, linkFact, Terms, valueFact } from "./terms.ts";
 import { literal } from "./values.ts";
 
@@ -31,8 +31,8 @@ import { literal } from "./values.ts";
 interface Row { id: string; label: string; rank: number; found?: Found }
 interface Slice { rows: Row[]; hasMore: boolean; total?: number }
 
-/** Counting everything takes the longest, so the numbers in the overview may be a minute old. */
-const KEEP = 60_000, COUNT_ALL = 2500;
+/** Counting everything takes the longest, so the numbers in the overview may be a minute old. While a database is away, they are counted again sooner. */
+const KEEP = 60_000, KEEP_PART = 5000, COUNT_ALL = 2500;
 
 export class LiveEngine {
   /** Changes with the mapping and the databases, and not with their content. */
@@ -44,7 +44,8 @@ export class LiveEngine {
   private readonly attributes: ReadonlyMap<string, { one: Class; attribute: Attribute }>;
   private readonly guard: Guard;
   private readonly cursors: Cursors;
-  private readonly recent = new Map<string, { until: number; value: Promise<{ value: unknown; missing: ReadonlySet<string> }> }>();
+  private readonly recent = new Map<string, { until: number; value: Promise<unknown>; missing: ReadonlySet<string> }>();
+  private readonly nameless = new Map<Family, { until: number; any: Promise<boolean> }>();
 
   /** Up to `most` records are read as a whole, and then ranked, counted and ordered exactly like released data. */
   constructor(sources: Source[], { classes, links, ...about }: Model, policy: Policy, secret: string, private readonly most = 5000) {
@@ -79,6 +80,8 @@ export class LiveEngine {
       if (!reason) throw error;
       part = { reason, truncated: ["budget", "bytes", "timeout"].includes(reason) };
     }
+    // Numbers from before a database went away would say that it is still there.
+    for (const [key, { missing }] of this.recent) if (![...ask.missing].every(source => missing.has(source))) this.recent.delete(key);
     return { v: 1, snapshot: this.snapshot, graphs: this.graphs(ask), stale: false, complete: false, truncated: false, returned: 0, ...part };
   }
 
@@ -134,17 +137,30 @@ export class LiveEngine {
     return new Map([...counts].map(([{ id }, count]) => [id, count ?? UNCOUNTED]));
   }
 
-  /** Every link counts once, however often a joining table repeats it. Nobody counts links from one database to another. */
+  /** Every link counts once, however often a joining table repeats it. */
   private async countLinks(ask: Asking): Promise<Map<string, number>> {
-    const inside = [...this.links.values()].filter(({ from, to }) => from.source === to.source);
-    const counts = await ask.each(new Set(inside.map(({ from }) => from.source)), source => Promise.all(inside.filter(({ from }) => from.source === source).map(async link => {
-      const kind = this.records.kindOf(source);
-      const { tables, where } = tablesOf(link, kind, "JOIN");
-      const pairs = link.through ? sql`(SELECT DISTINCT ${select([...texts("a", link.from.key, kind), ...texts("b", link.to.key, kind)])} FROM ${tables} WHERE ${where}) AS pairs` : sql`${tables} WHERE ${where}`;
-      return [link.id, await ask.count(source, sql`SELECT count(*) FROM ${pairs}`) ?? UNCOUNTED] as const;
-    })));
+    const counts = await ask.each(this.sources.keys(), source => Promise.all([...this.links.values()].filter(({ from }) => from.source === source).map(async link =>
+      [link.id, await (link.to.source === source ? this.countInside(ask, link) : this.countAcross(ask, link)) ?? UNCOUNTED] as const)));
     return new Map([...[...this.links.keys()].map(id => [id, UNCOUNTED] as const), ...counts.flat()]);
   }
+
+  private countInside(ask: Asking, link: Link) {
+    const { from, to, through } = link, kind = this.records.kindOf(from.source);
+    const { tables, where } = tablesOf(link, kind, "JOIN");
+    const pairs = through ? sql`(SELECT DISTINCT ${select([...texts("a", from.key, kind), ...texts("b", to.key, kind)])} FROM ${tables} WHERE ${where}) AS pairs` : sql`${tables} WHERE ${where}`;
+    return ask.count(from.source, sql`SELECT count(*) FROM ${pairs}`);
+  }
+
+  /** Links into another database, unless there are too many to follow, or it doesn't answer. */
+  private countAcross(ask: Asking, { id, from }: Link) {
+    const family = this.records.of(from);
+    return ask.briefly(async ask => {
+      const { numbers } = await this.conditions(ask).neighbours(family, { predicate: id, direction: "out" });
+      return ask.count(from.source, sql`SELECT COALESCE(sum(${name("found", "c" + family.root.key.length)}), 0) FROM (${numbers()}) AS found`);
+    }).catch((error: unknown) => { if (error instanceof Stopped || error instanceof Unusable) return undefined; throw error; });
+  }
+
+  private conditions = (ask: Asking) => new Conditions(ask, this.records, this.guard, this.links, this.attributes);
 
   /** Records of a class are those of its narrower classes too. */
   private withNarrower(own: ReadonlyMap<string, number>): Map<string, number> {
@@ -157,18 +173,18 @@ export class LiveEngine {
 
   /** Counts once for everyone who asks within a minute, whether or not the first of them waits for it. */
   private async remember<T>(key: string, ask: Asking, count: (ask: Asking) => Promise<T>): Promise<T> {
-    const now = Date.now();
     let known = this.recent.get(key);
-    if (!known || known.until <= now) {
+    if (!known || known.until <= Date.now()) {
       const own = new Asking(this.sources, AbortSignal.timeout(COUNT_ALL));
-      const fresh = known = { until: now + KEEP, value: count(own).then(value => ({ value, missing: own.missing })) };
+      const fresh = known = { until: Date.now() + KEEP, value: count(own), missing: own.missing };
       this.recent.set(key, fresh);
-      // What is missing now may be back soon.
-      fresh.value.then(({ missing }) => { if (missing.size) fresh.until = 0; }, () => { fresh.until = 0; });
+      fresh.value.then(() => { if (fresh.missing.size) fresh.until = Date.now() + KEEP_PART; }, () => { fresh.until = 0; });
     }
-    const { value, missing } = await known.value;
-    for (const source of missing) ask.missing.add(source);
-    return value as T;
+    try {
+      return await known.value as T;
+    } finally {
+      for (const source of known.missing) ask.missing.add(source);
+    }
   }
 
   // Lists of records
@@ -182,7 +198,8 @@ export class LiveEngine {
       return rank < 0 ? [] : [{ id: item.id, label: item.label, rank }];
     });
     const families = category === undefined || category === "entity" ? [...this.records.families.values()].filter(({ root }) => fits(root.source)) : [];
-    const everywhere = families.map((family): Selection => ({ family, where: all([family.is(family.root), ...wanted ? [family.mentions(wanted, this.guard)] : []]) }));
+    const everywhere = await Promise.all(families.map(async (family): Promise<Selection> =>
+      ({ family, where: all([family.is(family.root), ...wanted ? [family.mentions(wanted, this.guard, family.couldBeGiven(wanted) && await this.mayBeNameless(family))] : []]) })));
 
     const few = await this.few(ask, everywhere);
     if (few && wanted) {
@@ -196,6 +213,20 @@ export class LiveEngine {
     const { rows, hasMore, total } = await this.list(request, ask, this.within(everywhere, type), { few: narrowed, asked, wanted, terms });
     const items = await this.items(ask, rows);
     return this.finish<"search">(request, rows.filter(({ id }) => items.has(id)), hasMore, total, rows => ({ items: rows.map(({ id }) => items.get(id)!), types }));
+  }
+
+  /**
+   * Whether there are records of this family without a name to show. Finding out takes longer than one
+   * search, so the first goes on as if there were some. Others wait for it instead of doing the same.
+   */
+  private async mayBeNameless(family: Family): Promise<boolean> {
+    const known = this.nameless.get(family);
+    if (known && known.until > Date.now()) return known.any;
+    const { root, name: title, kind, from } = family;
+    if (!title) return true;
+    const look = new Asking(this.sources, AbortSignal.timeout(COUNT_ALL)).briefly(ask => ask.rows(root.source, sql`SELECT 1 FROM ${from} WHERE ${all([family.is(root), not(this.guard.shown(title, kind))])} LIMIT 1`));
+    this.nameless.set(family, { until: Date.now() + KEEP, any: look.then(rows => rows?.length !== 0, () => true) });
+    return true;
   }
 
   private async expand(request: Request<"expand">, ask: Asking): Promise<Partial<Reply<"expand">>> {
@@ -212,17 +243,19 @@ export class LiveEngine {
   }
 
   private async pattern(request: Request<"pattern">, ask: Asking): Promise<Partial<Reply<"pattern">>> {
-    const { type, where } = request.input;
+    const { type, where, within, at } = request.input;
+    // These name a part of an answer that only comes with totals and places.
+    if (within || at) throw new Stopped("unsupported");
     const one = this.records.classes.get(type);
     if (!one) throw new Stopped("not-found");
     const family = this.records.of(one);
-    const conditions = new Conditions(ask, this.records, this.guard, this.links, this.attributes);
+    const conditions = this.conditions(ask);
     const selection = { family, where: all([family.is(family.root), family.is(one), await conditions.all(family, where)]) };
     const { rows, hasMore, total } = await this.list(request, ask, [selection]);
-    const items = await this.items(ask, rows);
-    const links = where.filter((condition): condition is LinkCondition => "direction" in condition);
-    const counted = await this.records.neighbours(ask, family, rows.map(({ found }) => found!), await Promise.all(links.map(link => conditions.neighbours(family, link))));
-    return this.finish<"pattern">(request, rows.filter(({ id }) => items.has(id)), hasMore, total, rows => ({ matches: rows.map(({ id }) => ({ item: items.get(id)!, counts: counted.get(id) ?? [] })) }));
+    const records = await this.records.read(ask, refsOf(rows));
+    const counts = await Promise.all(where.filter((condition): condition is LinkCondition => "direction" in condition).map(async condition =>
+      condition.count === "none" || !records.size ? undefined : this.records.numbers(ask, family.root, (await conditions.neighbours(family, condition)).numbers([...records.values()]))));
+    return this.finish<"pattern">(request, rows.filter(({ id }) => records.has(id)), hasMore, total, rows => ({ matches: rows.map(({ id }) => ({ item: records.get(id)!.item, counts: counts.map(found => found?.get(id) ?? 0) })) }));
   }
 
   /** Selections, limited to a class. One that this reader has no such class of matches nothing. */
@@ -296,7 +329,7 @@ export class LiveEngine {
 
   /** What a page shows of each of its rows. A record that was deleted a moment ago isn't in it. */
   private async items(ask: Asking, rows: Row[]): Promise<Map<string, Item>> {
-    const records = await this.records.read(ask, rows.flatMap(({ found }) => found ? [{ root: found.family.root, key: found.key }] : []));
+    const records = await this.records.read(ask, refsOf(rows));
     return new Map([...rows.flatMap(({ id, found }) => found ? [] : [[id, this.terms.item(id)] as const]), ...[...records].map(([id, { item }]) => [id, item] as const)]);
   }
 
@@ -341,10 +374,16 @@ export class LiveEngine {
     const groups = await Promise.all(sides.map(async ({ link, direction }): Promise<Group[]> => {
       try {
         const [selection] = await this.along(ask, near, link, direction, request.input);
-        const count = selection && await ask.count(selection.family.root.source, sql`SELECT count(*) FROM ${selection.family.from} WHERE ${selection.where}`);
-        if (!selection || count === 0) return [];
-        const { members: [only, ...others] } = selection.family;
-        return [{ predicate: this.terms.item(link.id), direction, count: count ?? UNCOUNTED, kinds: ["Original"], ...(others.length ? {} : { type: this.terms.item(only.id) }) }];
+        if (!selection) return [];
+        const { family: { root, from, type, members }, where } = selection;
+        // By class, so that the one they all share can be named.
+        const counts = await ask.briefly(ask => ask.rows(root.source, sql`SELECT ${type}, count(*) FROM ${from} WHERE ${where} GROUP BY 1`));
+        if (counts?.length === 0) return [];
+        const [shared, ...others] = counts?.map(([member]) => members[Number(member)]) ?? [];
+        return [{
+          predicate: this.terms.item(link.id), direction, count: counts?.reduce((sum, [, count]) => sum + Number(count), 0) ?? UNCOUNTED, kinds: ["Original"],
+          ...(shared && !others.length ? { type: this.terms.item(shared.id) } : {}),
+        }];
       } catch (error) {
         // The other end may be in a database that doesn't answer. The rest of the links still counts.
         if (error instanceof Unusable && ends(link, direction).far.source !== near.family.root.source) return [];
@@ -437,6 +476,8 @@ export class LiveEngine {
     });
   }
 }
+
+const refsOf = (rows: readonly Row[]) => rows.flatMap(({ found }) => found ? [{ root: found.family.root, key: found.key }] : []);
 
 function isWithin(one: Class, type: string): boolean {
   for (let next: Class | undefined = one; next; next = next.broader) if (next.id === type) return true;

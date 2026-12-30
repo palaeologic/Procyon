@@ -27,11 +27,15 @@ export class Guard {
 
   /** The same question in a statement. What a reader may not see must not be found by it either. */
   shown(text: Sql, kind: Kind): Sql {
-    return all([sql`trim(${text}) <> ''`, ...this.policy.prohibited.patterns.map(pattern => sql`NOT (${matches(text, pattern, kind)})`)]);
+    const { patterns } = this.policy.prohibited;
+    // One look for all patterns takes half as long as one for each of two.
+    return all([sql`trim(${text}) <> ''`, ...patterns.length ? [sql`NOT (${matches(text, patterns.map(one => `(?:${one})`).join("|"), kind)})`] : []]);
   }
 }
 /** The opposite, also where a condition is neither true nor false because a column is empty. */
 export const not = (condition: Sql) => sql`NOT COALESCE(${condition}, ${NOTHING})`;
+/** Several texts as one, the way that the digest of a key covers it. */
+export const oneText = (parts: readonly Sql[], kind: Kind) => concat(parts.flatMap((part, i) => i ? [sql`${SEPARATOR}`, part] : [part]), kind);
 
 /**
  * The records of a broadest class: a row of its table each, beside the rows of narrower classes
@@ -75,37 +79,38 @@ export class Family {
   get code() { return this.root.code && this.bare(this.root.code); }
 
   keys = () => this.root.key.map(column => this.text(this.root, column));
+  /** The key as one text, so that a record can be counted once. */
+  whole = () => oneText(this.keys(), this.kind);
 
   /** The records that some identifiers were written for. */
   has(...refs: Ref[]): Sql {
     const [keys, digests] = [refs.flatMap(ref => "key" in ref ? [ref.key] : []), refs.flatMap(ref => "digest" in ref ? [ref.digest] : [])];
-    const whole = concat(this.keys().flatMap((part, i) => i ? [sql`${SEPARATOR}`, part] : [part]), this.kind);
     return any([
       ...keys.length ? [holds(this.alias, this.root.key, keys, this.kind)] : [],
-      ...digests.length ? [sql`substr(${digestOf(whole, this.kind)}, 1, ${number(DIGEST)}) IN (${list(digests)})`] : [],
+      ...digests.length ? [sql`substr(${digestOf(this.whole(), this.kind)}, 1, ${number(DIGEST)}) IN (${list(digests)})`] : [],
     ]);
   }
 
-  /** Whether the name or the code of a record holds some text, which is folded already. */
-  mentions(wanted: string, guard: Guard): Sql {
+  /**
+   * Whether the name or the code of a record holds some text, which is folded already. Only if there
+   * are `nameless` records, something has to look at the names that they get, and no index helps with that.
+   */
+  mentions(wanted: string, guard: Guard, nameless: boolean): Sql {
     const { name: title, code, kind, root } = this;
     const found = (text: Sql) => like(text, containing(wanted), kind, this.unicode);
     const conditions = [title, code].filter(text => text !== undefined).map(text => all([found(text), guard.shown(text, kind)]));
-    if (couldBeNameless(root, wanted)) {
+    if (nameless) {
       const given = concat([sql`${root.label + " "}`, ...this.keys().flatMap((part, i) => i ? [sql`${", "}`, part] : [part])], kind);
-      conditions.push(all([...title ? [not(guard.shown(title, kind))] : [], found(given)]));
+      conditions.push(all([found(given), ...title ? [not(guard.shown(title, kind))] : []]));
     }
     return any(conditions);
   }
-}
 
-/**
- * Whether some text can be in a name such as "Sample 42", which a record gets for want of one. If
- * it can't, nothing has to look for those records, and an index on the names is enough.
- */
-function couldBeNameless(root: Class, wanted: string): boolean {
-  const start = fold(root.label) + " ";
-  if (start.includes(wanted) || !root.key.every(({ type }) => ["small", "integer", "big"].includes(type))) return true;
-  const before = /^(\D*?)-?\d[-\d, ]*$/.exec(wanted)?.[1];
-  return before !== undefined && start.endsWith(before);
+  /** Whether some text can be in a name such as "Sample 42", which a record gets for want of one. */
+  couldBeGiven(wanted: string): boolean {
+    const start = fold(this.root.label) + " ";
+    if (start.includes(wanted) || !this.root.key.every(({ type }) => ["small", "integer", "big"].includes(type))) return true;
+    const before = /^(\D*?)-?\d[-\d, ]*$/.exec(wanted)?.[1];
+    return before !== undefined && start.endsWith(before);
+  }
 }

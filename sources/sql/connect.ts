@@ -63,7 +63,7 @@ class ServerDatabase implements Database {
   rows(statement: Sql, signal?: AbortSignal): Promise<Row[]> {
     if (this.away && this.away.until > Date.now()) return Promise.reject(this.away.error);
     // A PostgreSQL session is read-only from its first moment. In MySQL that takes a transaction.
-    if (this.kind === "mysql") return this.begin("READ ONLY", rows => rows(statement), signal);
+    if (this.kind === "mysql") return untilLeft(this.begin("READ ONLY", rows => rows(statement), signal), signal);
     return this.run(this.sql, statement, signal);
   }
 
@@ -130,6 +130,15 @@ class ServerDatabase implements Database {
   }
 }
 
+/** Doesn't wait for a transaction that can't begin yet, because there is no connection. */
+function untilLeft<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const leave = () => reject(signal!.reason as Error);
+    signal?.addEventListener("abort", leave, { once: true });
+    void work.then(resolve, reject).finally(() => signal?.removeEventListener("abort", leave));
+  });
+}
+
 const refused = (code: string | number) => `the database refused, with the code ${code || "unknown"}`;
 const PROBLEMS: [RegExp, string][] = [
   [/_CONNECTION_REFUSED|ENOTFOUND|ENOENT/, "nothing answers there. Check the host and the port, and whether the database is running"],
@@ -193,7 +202,7 @@ class Reader {
 }
 
 const TROUBLE: Record<string, string> = {
-  SQLITE_CANTOPEN: "there is no such file, or it can't be opened", SQLITE_NOTADB: "the file isn't an SQLite database",
+  SQLITE_CANTOPEN: "there is no such file, or it can't be opened. In WAL mode, SQLite also has to be allowed to write to the folder", SQLITE_NOTADB: "the file isn't an SQLite database",
   SQLITE_BUSY: "another program is writing to the file. Try again", SQLITE_READONLY: "the file is open for reading only",
 };
 

@@ -7,7 +7,7 @@ import { byCharacter, inOrder, like, starting, whole } from "./dialect.ts";
 import { Family, not, number, type Guard } from "./family.ts";
 import type { Class, Model } from "./mapping.ts";
 import { at, select, valueFor } from "./query.ts";
-import { all, any, join, name, NOTHING, sql, type Kind, type Sql, type Value } from "./statement.ts";
+import { all, any, join, list, name, Sql, sql, type Kind, type Value } from "./statement.ts";
 import type { Column } from "./structure.ts";
 import { asText, identify, nameless, parseId, type Ref } from "./values.ts";
 
@@ -18,10 +18,9 @@ const COUNTING = 1500, WAITING = 2000;
 
 /** One question: when it has to end, and which databases haven't answered it. */
 export class Asking {
-  readonly missing = new Set<string>();
   private readonly started = performance.now();
 
-  constructor(private readonly sources: ReadonlyMap<string, Source>, private readonly signal: AbortSignal) {}
+  constructor(private readonly sources: ReadonlyMap<string, Source>, private readonly signal: AbortSignal, readonly missing = new Set<string>()) {}
 
   /** Without an answer from this database there is no answer at all. */
   async rows(source: string, statement: Sql, signal = this.signal): Promise<Row[]> {
@@ -50,15 +49,21 @@ export class Asking {
     return results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
   }
 
-  /** Exact, or undefined when counting takes too long. */
-  async count(source: string, statement: Sql): Promise<number | undefined> {
+  /** For what an answer can do without. Undefined when it takes too long. */
+  async briefly<T>(work: (ask: Asking) => Promise<T>): Promise<T | undefined> {
     const limit = AbortSignal.timeout(COUNTING);
     try {
-      return Number((await this.rows(source, statement, AbortSignal.any([this.signal, limit])))[0][0]);
+      return await work(new Asking(this.sources, AbortSignal.any([this.signal, limit]), this.missing));
     } catch (error) {
       if (this.signal.aborted || !limit.aborted) throw error;
       return undefined;
     }
+  }
+
+  /** The number that a statement counts, which is exact. */
+  async count(source: string, statement: Sql): Promise<number | undefined> {
+    const rows = await this.briefly(ask => ask.rows(source, statement));
+    return rows && Number(rows[0][0]);
   }
 }
 
@@ -98,8 +103,8 @@ export class Records {
       const family = this.of(one), known = this.linked.get(family) ?? [];
       this.linked.set(family, [...known, ...columns.filter(column => !known.some(other => other.one === one && other.column === column)).map(column => ({ one, column }))]);
     };
-    for (const { from, to, columns, toColumns } of model.links) {
-      add(from, columns);
+    for (const { from, to, columns, toColumns, through } of model.links) {
+      add(from, through ? from.key : columns);
       add(to, toColumns);
     }
   }
@@ -157,8 +162,7 @@ export class Records {
         const keys = root.key.map((column, i): [Sql, Value] => [at(family.place(root), column), after?.selection === place ? valueFor(column, after.key[i], kind)! : null]);
         const conditions = [where, ...shown ? [isNamed ? shown : not(shown)] : []];
         // Where names are equal, the records of an earlier selection come first.
-        const tie = !after || place > after.selection ? sql`1 = 1` : place < after.selection ? NOTHING : behind(keys, NOTHING);
-        if (after?.isNamed === isNamed) conditions.push(behind(order, tie));
+        if (after?.isNamed === isNamed) conditions.push(behind(place === after.selection ? [...order, ...keys] : order, place > after.selection));
         const extra = isNamed ? [wanted ? order[0][0] : number(0), sql`lower(${title!})`] : [number(wanted ? 3 : 0), sql`''`];
         return sql`SELECT * FROM (SELECT ${select([...columns, asText(extra[0], { type: "big" }, kind), extra[1]])} FROM ${family.from} WHERE ${all(conditions)} ORDER BY ${join([...order, ...keys].map(([one]) => one), ", ")} LIMIT ${limit}) AS ${name("s" + place)}`;
       });
@@ -199,12 +203,9 @@ export class Records {
     return new Map(counted.flat());
   }
 
-  /** For each of some records, what a few expressions count. */
-  async neighbours(ask: Asking, family: Family, found: readonly Found[], numbers: readonly Sql[]): Promise<Map<string, number[]>> {
-    if (!found.length || !numbers.length) return new Map();
-    const { root } = family;
-    const rows = await ask.rows(root.source, sql`SELECT ${select([...family.keys(), ...numbers])} FROM ${family.from} WHERE ${family.has(...found.map(({ key }) => ({ root, key })))}`);
-    return new Map(rows.map(row => [identify(root, row.slice(0, root.key.length) as string[]), row.slice(root.key.length).map(Number)]));
+  /** The number that a statement gives beside the key of each record. */
+  async numbers(ask: Asking, root: Class, statement: Sql): Promise<Map<string, number>> {
+    return new Map((await ask.rows(root.source, statement)).map(row => [identify(root, row.slice(0, -1) as string[]), Number(row.at(-1))]));
   }
 
   /** Everything about some records. One that is gone isn't in the answer. */
@@ -240,6 +241,6 @@ function bySource(selections: readonly Selection[]): Map<string, number[]> {
   return sources;
 }
 
-/** Behind a row in the order of some expressions. The first comparison looks superfluous, but it is the one an index can use. */
-const behind = (order: readonly [Sql, Value][], tie: Sql) =>
-  order.reduceRight((rest, [one, value]) => sql`(${one} >= ${value} AND (${one} > ${value} OR ${rest}))`, tie);
+/** Behind a row in the order of some expressions, or at it. The first comparison looks superfluous, but SQLite needs it to use an index. */
+const behind = (order: readonly [Sql, Value][], orAt: boolean) => !order.length ? sql`1 = 1`
+  : all([sql`${order[0][0]} >= ${order[0][1]}`, sql`(${join(order.map(([one]) => one), ", ")}) ${new Sql([orAt ? ">=" : ">"])} (${list(order.map(([, value]) => value))})`]);

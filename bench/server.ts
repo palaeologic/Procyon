@@ -61,8 +61,9 @@ try {
     { relationshipCounts: ["Count its links", n => ({ id: pick(n) })] },
     { expand: ["Follow a link, 25", () => hub] },
     { expand: ["Follow a link, 500", n => ({ ...hub, limit: 500 - n % 3 })] },
-    { path: ["Find a path", n => ({ from: pick(n), to: pick(n + 1), hops: 4 })] },
+    { path: ["Find a path", n => ({ from: pick(n), to: pick(n + 1), hops: 20 })] },
     { pattern: ["Ask a question", n => ({ type: "Target", where: [{ predicate: "recorded", direction: "out", count: 2 + n % 7 }, { predicate: "status", test: "is", value: "draft" }] })] },
+    { totals: ["Count by linked class", n => ({ type: "Target", where: [{ predicate: "recorded", direction: "out", count: 2 + n % 7 }], by: [{ by: "class", along: [{ predicate: "recorded", direction: "out" }] }] })] },
   ];
   const times = new Map<string, number[]>();
   const failures = new Map<string, number>();

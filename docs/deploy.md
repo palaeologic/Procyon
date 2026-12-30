@@ -28,7 +28,7 @@ bun dist/server/host.js
 
 Run it as a user of its own that can read its files and change none of them. [packaging/README.md](../packaging/README.md) describes a container instead, and [packaging/compose.host.yaml](../packaging/compose.host.yaml) is an example with every setting in place. That image has not been built or run yet.
 
-**Memory.** An index of two million facts takes about 230 MB, and up to 1.1 GB for a moment while it loads. [Performance](performance.md#memory) has a rule of thumb.
+**Memory.** An index of two million facts takes about 230 MB, and up to 1.1 GB for a moment while it loads. [Performance](performance.md#memory) has a rule of thumb. People with the capability `query` need more: SPARQL loads the released RDF into a process of its own for each exact set of graphs. For 100,000 records with their proofs that takes about 1.1 GB, and one query can use as much again. Up to four sets are loaded at once, and each is dropped after five minutes without a query.
 
 **Run one instance per address.** Sessions are kept in memory, so a second instance behind the same address doesn't know who signed in at the first. A restart signs everyone out.
 
@@ -116,6 +116,7 @@ A JSON file that you keep outside the repository:
 | `export` | Export what they see |
 | `history` | See what changed between versions |
 | `propose` | Write change proposals |
+| `query` | Ask in [SPARQL and GraphQL](query.md), and create tokens for programs that do. They see the addresses (IRIs) of the records and graphs they may read, which the app doesn't show |
 
 ### Permission service
 
@@ -187,12 +188,12 @@ Both blocks belong inside `http`. We have not tested this example with nginx.
 [docs/release.md](release.md) describes the release configuration and every command. In short:
 
 ```sh
-python -m release check release.json --to /srv/procyon/releases     # writes nothing
+python -m release check release.json --to /srv/procyon/releases
 python -m release publish release.json --to /srv/procyon/releases
 python -m release status --to /srv/procyon/releases
 ```
 
-The server notices the new version by itself, builds the new index beside the old one, and switches when it is ready. If the new version isn't complete, intact and approved, the last good one stays and the log says why. The server's user needs to read the directory and must not be able to write to it.
+`check` writes nothing. The server notices the new version by itself, builds the new index beside the old one, and switches when it is ready. If the new version isn't complete, intact and approved, the last good one stays and the log says why. The server's user needs to read the directory and must not be able to write to it.
 
 **If you publish on another computer**, copy the folders `graphs/`, `rdf/` and `manifests/` first and `active.json` last. Copy it under another name and then rename it. Remove old files only after that.
 
@@ -221,7 +222,7 @@ This makes the previous release live again. The directory keeps two earlier ones
 |---|---|---|
 | Stop one person | Remove them from the access catalog, or from your permission service | With their next request. A permission service's answer can be up to 5 seconds old |
 | Stop everyone from reading one graph | `python -m release quarantine GRAPH --to DIR` | With the next request, in every version, conclusions included |
-| End all sessions | Restart the server | At once |
+| End all sessions and tokens | Restart the server | At once |
 
 Closing someone's account at the identity provider is not enough: their session lasts until it ends by itself. Remove their access as well.
 
@@ -268,6 +269,7 @@ The server writes one JSON object per line to its error output. No message holds
 | `release-changed` | Another release or mark is live |
 | `release-refused` | The live release can't be used. The last good one stays |
 | `graphs-refused` | One of its graph files can't be used |
+| `query-stopped` | A SPARQL query took too long or needed too much memory. Its process was ended and started again |
 | `sign-in-refused` | Someone came back from the identity provider without a valid sign-in |
 | `worker-stopped`, `answer-failed`, `request-failed` | Something went wrong inside. Please report it if it happens again |
 

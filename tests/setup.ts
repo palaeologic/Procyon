@@ -13,6 +13,7 @@ import { Pool, type PoolOptions } from "../server/pool.ts";
 import { ReleaseDirectory, type Trust } from "../server/releases.ts";
 import { Sessions } from "../server/sessions.ts";
 import { codeSignIn } from "../server/signin.ts";
+import { SparqlPool, type SparqlOptions } from "../server/sparql.ts";
 import { MemoryViews } from "../server/views.ts";
 
 export const ORIGIN = "http://127.0.0.1:8061";
@@ -32,7 +33,7 @@ export class Directory {
   live: Fixture;
 
   constructor(fixture = twoAudiences()) {
-    for (const folder of ["manifests", "graphs"]) mkdirSync(join(this.path, folder));
+    for (const folder of ["manifests", "graphs", "rdf"]) mkdirSync(join(this.path, folder));
     this.live = this.write(fixture);
   }
 
@@ -40,6 +41,7 @@ export class Directory {
   write(next: Fixture, active: Partial<Active> = {}, change: (graphs: GraphEntry[]) => void = () => {}): Fixture {
     const fixture = this.live ? publish(this.live, next) : next;
     for (const [sha256, file] of fixture.files) writeFileSync(join(this.path, "graphs", sha256 + ".json"), JSON.stringify(file));
+    for (const [sha256, text] of fixture.rdf) writeFileSync(join(this.path, "rdf", sha256 + ".nq"), text);
     const manifest = structuredClone(fixture.manifest);
     change(manifest.graphs);
     const text = JSON.stringify(manifest);
@@ -65,22 +67,24 @@ export interface Setup {
   access?: AccessProvider;
   trust?: Trust;
   pool?: Partial<PoolOptions>;
+  sparql?: Partial<SparqlOptions>;
   options?: Partial<Options>;
 }
 const cleanup: (() => void)[] = [];
 export const clean = () => { for (const task of cleanup.splice(0)) task(); };
 
-export function server({ directory = new Directory(), access, trust, pool: poolOptions, options }: Setup = {}) {
+export function server({ directory = new Directory(), access, trust, pool: poolOptions, sparql: sparqlOptions, options }: Setup = {}) {
   const log: { event: string; detail?: string }[] = [];
   const report = (event: string, detail?: string) => { log.push({ event, detail }); };
   const codes = new Map<string, string>();
   const releases = new ReleaseDirectory(directory.path, report, trust);
   const pool = new Pool({ file: name => releases.file(name), policy: openPolicy, report, ...poolOptions });
-  cleanup.push(() => { pool.close(); directory.remove(); });
+  const sparql = new SparqlPool({ file: name => releases.rdf(name), policy: openPolicy, report, ...sparqlOptions });
+  cleanup.push(() => { pool.close(); sparql.close(); directory.remove(); });
   const respond = application({
     origins: [ORIGIN], signIn: codeSignIn("demo", "urn:test", ["Reader", "Reviewer", "Visitor"], (person, code) => codes.set(person, code)),
     access: access ?? { decide: who => Promise.resolve(resolve(people, who)) },
-    releases, pool, report, sessions: new Sessions(60), views: new MemoryViews(),
+    releases, pool, sparql, report, sessions: new Sessions(60), views: new MemoryViews(),
     assets: new Map([["/", new Response("<!doctype html>")]]), title: "Test", isolation: "workers", ...options,
   });
   const send = (path: string, { cookie = "", ...init }: RequestInit & { cookie?: string } = {}) => respond(new Request(ORIGIN + path, {
@@ -99,5 +103,5 @@ export function server({ directory = new Directory(), access, trust, pool: poolO
         await (await post("/rpc", { v: 1, op, input }, cookie, {}, signal)).json() as Reply,
     };
   }
-  return { directory, log, codes, pool, send, post, signIn };
+  return { directory, log, codes, pool, sparql, send, post, signIn };
 }

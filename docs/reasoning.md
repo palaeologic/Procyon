@@ -2,9 +2,11 @@
 
 Procyon works out what follows from your records and your ontology, and can say why for each result. This page is for people who know OWL a little. It says what Procyon does with each part of OWL 2, how to write rules of your own, and where it stops.
 
+This opens an ontology with every rule switched on, and then with [rules of your own](#your-own-rules) as well:
+
 ```sh
-bun run open my-ontology.ttl            # every rule is on
-bun run open my-ontology.ttl my.rules   # with rules of your own
+bun run open my-ontology.ttl
+bun run open my-ontology.ttl my.rules
 ```
 
 Conclusions are calculated once, when data is released. [Release](release.md#reasoning) explains how that fits together with versions and access.

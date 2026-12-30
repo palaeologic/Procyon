@@ -697,5 +697,856 @@
         "note": "Adapted in cytoscape's source."
       }
     ]
+  },
+  "npm:oxigraph": {
+    "version": "0.5.14",
+    "about": "Rust crates compiled into oxigraph's WebAssembly file. The package has no list of them. This one follows the Cargo.lock of that version for this one target and its features, and holds every crate that is named inside the file.",
+    "parts": [
+      {
+        "name": "aho-corasick",
+        "version": "1.1.5",
+        "licence": "Unlicense OR MIT",
+        "source": "https://crates.io/crates/aho-corasick/1.1.5",
+        "texts": [
+          "oxigraph/aho-corasick.txt"
+        ]
+      },
+      {
+        "name": "allocator-api2",
+        "version": "0.2.22",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/allocator-api2/0.2.22",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "approx",
+        "version": "0.5.1",
+        "licence": "Apache-2.0",
+        "source": "https://crates.io/crates/approx/0.5.1",
+        "texts": [
+          "oxigraph/approx.txt"
+        ]
+      },
+      {
+        "name": "block-buffer",
+        "version": "0.12.2",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/block-buffer/0.12.2",
+        "texts": [
+          "oxigraph/block-buffer.txt"
+        ]
+      },
+      {
+        "name": "byteorder",
+        "version": "1.5.1",
+        "licence": "Unlicense OR MIT",
+        "source": "https://crates.io/crates/byteorder/1.5.1",
+        "texts": [
+          "oxigraph/aho-corasick.txt"
+        ]
+      },
+      {
+        "name": "bytes",
+        "version": "1.12.2",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/bytes/1.12.2",
+        "texts": [
+          "oxigraph/bytes.txt"
+        ]
+      },
+      {
+        "name": "cfg-if",
+        "version": "1.0.5",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/cfg-if/1.0.5",
+        "texts": [
+          "oxigraph/cfg-if.txt"
+        ]
+      },
+      {
+        "name": "chacha20",
+        "version": "0.10.2",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/chacha20/0.10.2",
+        "texts": [
+          "oxigraph/chacha20.txt"
+        ]
+      },
+      {
+        "name": "console_error_panic_hook",
+        "version": "0.1.7",
+        "licence": "Apache-2.0 OR MIT",
+        "source": "https://crates.io/crates/console_error_panic_hook/0.1.7",
+        "texts": [
+          "oxigraph/console_error_panic_hook.txt"
+        ]
+      },
+      {
+        "name": "const-oid",
+        "version": "0.10.3",
+        "licence": "Apache-2.0 OR MIT",
+        "source": "https://crates.io/crates/const-oid/0.10.3",
+        "texts": [
+          "oxigraph/const-oid.txt"
+        ]
+      },
+      {
+        "name": "crossbeam-deque",
+        "version": "0.8.8",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/crossbeam-deque/0.8.8",
+        "texts": [
+          "oxigraph/crossbeam-deque.txt"
+        ]
+      },
+      {
+        "name": "crossbeam-epoch",
+        "version": "0.9.21",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/crossbeam-epoch/0.9.21",
+        "texts": [
+          "oxigraph/crossbeam-deque.txt"
+        ]
+      },
+      {
+        "name": "crossbeam-utils",
+        "version": "0.8.23",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/crossbeam-utils/0.8.23",
+        "texts": [
+          "oxigraph/crossbeam-deque.txt"
+        ]
+      },
+      {
+        "name": "crypto-common",
+        "version": "0.2.2",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/crypto-common/0.2.2",
+        "texts": [
+          "oxigraph/crypto-common.txt"
+        ]
+      },
+      {
+        "name": "dashmap",
+        "version": "6.2.1",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/dashmap/6.2.1",
+        "texts": [
+          "oxigraph/dashmap.txt"
+        ]
+      },
+      {
+        "name": "digest",
+        "version": "0.11.3",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/digest/0.11.3",
+        "texts": [
+          "oxigraph/digest.txt"
+        ]
+      },
+      {
+        "name": "earcutr",
+        "version": "0.4.3",
+        "licence": "ISC",
+        "source": "https://crates.io/crates/earcutr/0.4.3",
+        "texts": [
+          "oxigraph/earcutr.txt"
+        ]
+      },
+      {
+        "name": "either",
+        "version": "1.19.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/either/1.19.0",
+        "texts": [
+          "oxigraph/either.txt"
+        ]
+      },
+      {
+        "name": "equivalent",
+        "version": "1.0.3",
+        "licence": "Apache-2.0 OR MIT",
+        "source": "https://crates.io/crates/equivalent/1.0.3",
+        "texts": [
+          "oxigraph/equivalent.txt"
+        ]
+      },
+      {
+        "name": "float_next_after",
+        "version": "1.0.0",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/float_next_after/1.0.0",
+        "texts": [
+          "oxigraph/float_next_after.txt"
+        ]
+      },
+      {
+        "name": "foldhash",
+        "version": "0.2.0",
+        "licence": "Zlib",
+        "source": "https://crates.io/crates/foldhash/0.2.0",
+        "texts": [
+          "oxigraph/foldhash.txt"
+        ]
+      },
+      {
+        "name": "futures-core",
+        "version": "0.3.34",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/futures-core/0.3.34",
+        "texts": [
+          "oxigraph/futures-core.txt"
+        ]
+      },
+      {
+        "name": "futures-task",
+        "version": "0.3.34",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/futures-task/0.3.34",
+        "texts": [
+          "oxigraph/futures-core.txt"
+        ]
+      },
+      {
+        "name": "futures-util",
+        "version": "0.3.34",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/futures-util/0.3.34",
+        "texts": [
+          "oxigraph/futures-core.txt"
+        ]
+      },
+      {
+        "name": "geo",
+        "version": "0.31.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/geo/0.31.0",
+        "texts": [
+          "oxigraph/geo.txt"
+        ],
+        "note": "The crate has no licence file. This is the one from its repository."
+      },
+      {
+        "name": "geo-traits",
+        "version": "0.3.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/geo-traits/0.3.0",
+        "texts": [
+          "oxigraph/geo.txt"
+        ],
+        "note": "The crate has no licence file. This is the one from its repository."
+      },
+      {
+        "name": "geo-types",
+        "version": "0.7.21",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/geo-types/0.7.21",
+        "texts": [
+          "oxigraph/geo.txt"
+        ]
+      },
+      {
+        "name": "geographiclib-rs",
+        "version": "0.2.7",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/geographiclib-rs/0.2.7",
+        "texts": [
+          "oxigraph/geographiclib-rs.txt"
+        ]
+      },
+      {
+        "name": "geojson",
+        "version": "1.0.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/geojson/1.0.0",
+        "texts": [
+          "oxigraph/geojson.txt"
+        ]
+      },
+      {
+        "name": "getrandom",
+        "version": "0.4.4",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/getrandom/0.4.4",
+        "texts": [
+          "oxigraph/getrandom.txt"
+        ]
+      },
+      {
+        "name": "hash32",
+        "version": "0.3.1",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/hash32/0.3.1",
+        "texts": [
+          "oxigraph/hash32.txt"
+        ]
+      },
+      {
+        "name": "hashbrown",
+        "version": "0.14.5",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/hashbrown/0.14.5",
+        "texts": [
+          "oxigraph/hashbrown.txt"
+        ]
+      },
+      {
+        "name": "hashbrown",
+        "version": "0.16.1",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/hashbrown/0.16.1",
+        "texts": [
+          "oxigraph/hashbrown.txt"
+        ]
+      },
+      {
+        "name": "heapless",
+        "version": "0.8.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/heapless/0.8.0",
+        "texts": [
+          "oxigraph/heapless.txt"
+        ]
+      },
+      {
+        "name": "hex",
+        "version": "0.4.3",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/hex/0.4.3",
+        "texts": [
+          "oxigraph/hex.txt"
+        ]
+      },
+      {
+        "name": "hybrid-array",
+        "version": "0.4.15",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/hybrid-array/0.4.15",
+        "texts": [
+          "oxigraph/hybrid-array.txt"
+        ]
+      },
+      {
+        "name": "i_float",
+        "version": "1.15.0",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/i_float/1.15.0",
+        "texts": [
+          "oxigraph/i_float.txt"
+        ]
+      },
+      {
+        "name": "i_key_sort",
+        "version": "0.6.0",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/i_key_sort/0.6.0",
+        "texts": [
+          "oxigraph/i_key_sort.txt"
+        ]
+      },
+      {
+        "name": "i_overlay",
+        "version": "4.0.7",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/i_overlay/4.0.7",
+        "texts": [
+          "oxigraph/i_float.txt"
+        ],
+        "note": "The crate has no licence file. This is the one from its repository."
+      },
+      {
+        "name": "i_shape",
+        "version": "1.14.0",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/i_shape/1.14.0",
+        "texts": [
+          "oxigraph/i_float.txt"
+        ]
+      },
+      {
+        "name": "i_tree",
+        "version": "0.16.0",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/i_tree/0.16.0",
+        "texts": [
+          "oxigraph/i_key_sort.txt"
+        ]
+      },
+      {
+        "name": "itertools",
+        "version": "0.11.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/itertools/0.11.0",
+        "texts": [
+          "oxigraph/either.txt"
+        ]
+      },
+      {
+        "name": "itoa",
+        "version": "1.0.19",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/itoa/1.0.19",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "js-sys",
+        "version": "0.3.107",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/js-sys/0.3.107",
+        "texts": [
+          "oxigraph/cfg-if.txt"
+        ]
+      },
+      {
+        "name": "json-event-parser",
+        "version": "0.2.3",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/json-event-parser/0.2.3",
+        "texts": [
+          "oxigraph/json-event-parser.txt"
+        ]
+      },
+      {
+        "name": "libm",
+        "version": "0.2.16",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/libm/0.2.16",
+        "texts": [
+          "oxigraph/libm.txt"
+        ]
+      },
+      {
+        "name": "lock_api",
+        "version": "0.4.14",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/lock_api/0.4.14",
+        "texts": [
+          "oxigraph/lock_api.txt"
+        ]
+      },
+      {
+        "name": "log",
+        "version": "0.4.35",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/log/0.4.35",
+        "texts": [
+          "oxigraph/log.txt"
+        ]
+      },
+      {
+        "name": "md-5",
+        "version": "0.11.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/md-5/0.11.0",
+        "texts": [
+          "oxigraph/md-5.txt"
+        ]
+      },
+      {
+        "name": "memchr",
+        "version": "2.8.4",
+        "licence": "Unlicense OR MIT",
+        "source": "https://crates.io/crates/memchr/2.8.4",
+        "texts": [
+          "oxigraph/aho-corasick.txt"
+        ]
+      },
+      {
+        "name": "num-traits",
+        "version": "0.2.19",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/num-traits/0.2.19",
+        "texts": [
+          "oxigraph/log.txt"
+        ]
+      },
+      {
+        "name": "once_cell",
+        "version": "1.21.4",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/once_cell/1.21.4",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "oxilangtag",
+        "version": "0.1.6",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/oxilangtag/0.1.6",
+        "texts": [
+          "oxigraph/oxilangtag.txt"
+        ]
+      },
+      {
+        "name": "oxiri",
+        "version": "0.2.11",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/oxiri/0.2.11",
+        "texts": [
+          "oxigraph/json-event-parser.txt"
+        ]
+      },
+      {
+        "name": "parking_lot_core",
+        "version": "0.9.12",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/parking_lot_core/0.9.12",
+        "texts": [
+          "oxigraph/lock_api.txt"
+        ]
+      },
+      {
+        "name": "peg",
+        "version": "0.8.6",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/peg/0.8.6",
+        "texts": [
+          "oxigraph/peg.txt"
+        ]
+      },
+      {
+        "name": "peg-runtime",
+        "version": "0.8.6",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/peg-runtime/0.8.6",
+        "texts": [
+          "oxigraph/peg.txt"
+        ]
+      },
+      {
+        "name": "pin-project-lite",
+        "version": "0.2.19",
+        "licence": "Apache-2.0 OR MIT",
+        "source": "https://crates.io/crates/pin-project-lite/0.2.19",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "quick-xml",
+        "version": "0.42.0",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/quick-xml/0.42.0",
+        "texts": [
+          "oxigraph/quick-xml.txt"
+        ]
+      },
+      {
+        "name": "rand",
+        "version": "0.10.4",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/rand/0.10.4",
+        "texts": [
+          "oxigraph/rand.txt"
+        ]
+      },
+      {
+        "name": "rand_core",
+        "version": "0.10.1",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/rand_core/0.10.1",
+        "texts": [
+          "oxigraph/rand_core.txt"
+        ]
+      },
+      {
+        "name": "rayon",
+        "version": "1.12.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/rayon/1.12.0",
+        "texts": [
+          "oxigraph/geojson.txt"
+        ]
+      },
+      {
+        "name": "rayon-core",
+        "version": "1.13.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/rayon-core/1.13.0",
+        "texts": [
+          "oxigraph/geojson.txt"
+        ]
+      },
+      {
+        "name": "regex",
+        "version": "1.13.2",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/regex/1.13.2",
+        "texts": [
+          "oxigraph/log.txt"
+        ]
+      },
+      {
+        "name": "regex-automata",
+        "version": "0.4.19",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/regex-automata/0.4.19",
+        "texts": [
+          "oxigraph/log.txt"
+        ]
+      },
+      {
+        "name": "regex-syntax",
+        "version": "0.8.12",
+        "licence": "(MIT OR Apache-2.0) AND Unicode-DFS-2016",
+        "source": "https://crates.io/crates/regex-syntax/0.8.12",
+        "texts": [
+          "oxigraph/log.txt",
+          "oxigraph/regex-syntax-unicode.txt"
+        ],
+        "note": "With tables from the Unicode Character Database."
+      },
+      {
+        "name": "robust",
+        "version": "1.2.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/robust/1.2.0",
+        "texts": [
+          "oxigraph/robust.txt"
+        ]
+      },
+      {
+        "name": "rstar",
+        "version": "0.12.2",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/rstar/0.12.2",
+        "texts": [
+          "oxigraph/rstar.txt"
+        ],
+        "note": "The crate has no licence file. This is the one from its repository."
+      },
+      {
+        "name": "rustc-hash",
+        "version": "2.1.4",
+        "licence": "Apache-2.0 OR MIT",
+        "source": "https://crates.io/crates/rustc-hash/2.1.4",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "ryu-js",
+        "version": "1.0.4",
+        "licence": "Apache-2.0 OR BSL-1.0",
+        "source": "https://crates.io/crates/ryu-js/1.0.4",
+        "texts": [
+          "oxigraph/ryu-js.txt"
+        ]
+      },
+      {
+        "name": "scopeguard",
+        "version": "1.2.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/scopeguard/1.2.0",
+        "texts": [
+          "oxigraph/scopeguard.txt"
+        ]
+      },
+      {
+        "name": "serde",
+        "version": "1.0.229",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/serde/1.0.229",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "serde_core",
+        "version": "1.0.229",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/serde_core/1.0.229",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "serde_json",
+        "version": "1.0.157",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/serde_json/1.0.157",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "sha1",
+        "version": "0.11.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/sha1/0.11.0",
+        "texts": [
+          "oxigraph/md-5.txt"
+        ]
+      },
+      {
+        "name": "sha2",
+        "version": "0.11.3",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/sha2/0.11.3",
+        "texts": [
+          "oxigraph/md-5.txt"
+        ]
+      },
+      {
+        "name": "siphasher",
+        "version": "1.0.4",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/siphasher/1.0.4",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "slab",
+        "version": "0.4.12",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/slab/0.4.12",
+        "texts": [
+          "oxigraph/slab.txt"
+        ]
+      },
+      {
+        "name": "smallvec",
+        "version": "1.16.6",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/smallvec/1.16.6",
+        "texts": [
+          "oxigraph/smallvec.txt"
+        ]
+      },
+      {
+        "name": "spade",
+        "version": "2.15.1",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/spade/2.15.1",
+        "texts": [
+          "oxigraph/spade.txt"
+        ]
+      },
+      {
+        "name": "stable_deref_trait",
+        "version": "1.2.1",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/stable_deref_trait/1.2.1",
+        "texts": [
+          "oxigraph/stable_deref_trait.txt"
+        ]
+      },
+      {
+        "name": "thiserror",
+        "version": "1.0.69",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/thiserror/1.0.69",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "thiserror",
+        "version": "2.0.21",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/thiserror/2.0.21",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "tinyvec",
+        "version": "1.13.3",
+        "licence": "Zlib OR Apache-2.0 OR MIT",
+        "source": "https://crates.io/crates/tinyvec/1.13.3",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "tokio",
+        "version": "1.54.1",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/tokio/1.54.1",
+        "texts": [
+          "oxigraph/tokio.txt"
+        ]
+      },
+      {
+        "name": "typenum",
+        "version": "1.20.1",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/typenum/1.20.1",
+        "texts": [
+          "oxigraph/typenum.txt"
+        ]
+      },
+      {
+        "name": "unicode-ident",
+        "version": "1.0.27",
+        "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
+        "source": "https://crates.io/crates/unicode-ident/1.0.27",
+        "texts": [
+          "oxigraph/allocator-api2.txt",
+          "oxigraph/unicode-ident-unicode.txt"
+        ]
+      },
+      {
+        "name": "wasm-bindgen",
+        "version": "0.2.130",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/wasm-bindgen/0.2.130",
+        "texts": [
+          "oxigraph/cfg-if.txt"
+        ]
+      },
+      {
+        "name": "wasm-bindgen-futures",
+        "version": "0.4.80",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/wasm-bindgen-futures/0.4.80",
+        "texts": [
+          "oxigraph/cfg-if.txt"
+        ]
+      },
+      {
+        "name": "wasm-bindgen-shared",
+        "version": "0.2.130",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/wasm-bindgen-shared/0.2.130",
+        "texts": [
+          "oxigraph/cfg-if.txt"
+        ]
+      },
+      {
+        "name": "wkt",
+        "version": "0.15.0",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://crates.io/crates/wkt/0.15.0",
+        "texts": [
+          "oxigraph/geo.txt"
+        ]
+      },
+      {
+        "name": "zmij",
+        "version": "1.0.23",
+        "licence": "MIT",
+        "source": "https://crates.io/crates/zmij/1.0.23",
+        "texts": [
+          "oxigraph/allocator-api2.txt"
+        ]
+      },
+      {
+        "name": "Rust standard library",
+        "version": "1.100.1",
+        "licence": "MIT OR Apache-2.0",
+        "source": "https://github.com/rust-lang/rust/tree/1.100.1",
+        "texts": [
+          "bun/rust-LICENSE-MIT.txt"
+        ],
+        "note": "It brings dlmalloc 0.2.14 and hashbrown 0.17.1, which have the same licences."
+      }
+    ]
   }
 }

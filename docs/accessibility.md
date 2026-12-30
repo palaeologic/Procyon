@@ -4,7 +4,7 @@ Procyon aims for [WCAG 2.2](https://www.w3.org/TR/WCAG22/), level AA. We check t
 
 ## The graph and the table
 
-A drawing can't be read by a screen reader, so **Table** shows the same records and links as rows, with their kind and source, and the same "Why?" buttons. Everything the graph offers can be reached there or in the panel beside it. A saved view remembers which of the two you used.
+A drawing can't be read by a screen reader, so **Table** shows the same records and links as rows, with their kind and source, and the same "Why?" buttons. Everything the graph offers can be reached there or in the panel beside it. A path is told there record by record. The map has a table beside it that holds the same places and records. A saved view remembers which of them you used.
 
 The graph itself also works without a mouse. The line below it always says what is selected, and screen readers announce it.
 
@@ -20,9 +20,11 @@ The graph itself also works without a mouse. The line below it always says what 
 
 **Moving around**, the keyboard button beside the graph, shows this list and has buttons that replace dragging.
 
+The map works the same way. Arrow keys go to the next mark, and with Shift they move the map. Enter opens a place, or comes closer where several places share a mark. It has the same button with the same help.
+
 ## How it is made
 
-- **Colour never stands alone.** A class has a colour, an icon and a shape. Calculated links are dashed, and the words "Original" or "Calculated" are always there.
+- **Colour never stands alone.** A class has a colour, an icon and a shape. Calculated links are dashed, and the words "Original" or "Calculated" are always there. A bar only repeats the number beside it.
 - **Light and dark**, following your system until you choose.
 - **Zoom and small screens.** Down to 320 pixels wide nothing is cut off or needs sideways scrolling, except the graph and wide tables, which may.
 - **Less movement.** If your system asks for it, nothing is animated.
@@ -33,9 +35,10 @@ The graph itself also works without a mouse. The line below it always says what 
 
 | What | How |
 |---|---|
-| Ten screens, in light and dark | IBM's accessibility checker with its WCAG 2.2 rules, in Chrome |
+| More than twenty screens, in light and dark | IBM's accessibility checker with its WCAG 2.2 rules, in Chrome |
 | The way from a search to an explanation | A test that only uses the keyboard |
-| Moving a record | A test with keys, and one with buttons |
+| Counting, and the map | Tests that only use the keyboard |
+| Moving a record, and moving the map | A test with keys, and one with buttons |
 | 320 pixels wide, which equals 400% zoom | A test of every section, also with a wide font |
 | Buttons and fields of at least 24 by 24 pixels | A test that measures them |
 
@@ -44,5 +47,5 @@ The graph itself also works without a mouse. The line below it always says what 
 ## Known gaps
 
 - Not tried with a screen reader, voice control or a switch, nor in browsers other than Chrome.
-- On a graph with thousands of links, going through them by key takes long. The table can be sorted instead.
+- On a graph with thousands of links, or a map with thousands of places, going through them by key takes long. The tables are quicker.
 - English only.
