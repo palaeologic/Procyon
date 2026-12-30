@@ -98,10 +98,13 @@ test.beforeAll(async () => {
   writeFileSync(file("pins.txt"), `# Approved for this test\n${JSON.parse(readFileSync(".local/releases/active.json", "utf8")).current}\n`);
   allow(...EVERYTHING);
   await Promise.all([provider(tls), proxy(tls)]);
-  host = spawn("bun", ["dist/server/host.js"], { env: settings(), stdio: ["ignore", "ignore", "pipe"] });
+  await start(settings());
+});
+async function start(env: NodeJS.ProcessEnv) {
+  host = spawn("bun", ["dist/server/host.js"], { env, stdio: ["ignore", "ignore", "pipe"] });
   host.stderr!.on("data", (data: Buffer) => { log += data; });
   await expect.poll(() => fetch(`http://${LISTEN}/ready`).then(({ status }) => status, () => 0), { message: "The server didn't start", timeout: 15_000 }).toBe(200);
-});
+}
 test.afterAll(() => {
   host?.kill("SIGKILL");
   for (const server of servers) server.close();
@@ -175,6 +178,17 @@ test("the log says what happened and nothing about anyone, and the server stops 
   const ended = new Promise(resolve => host.once("exit", resolve));
   host.kill("SIGTERM");
   expect(await ended).toBe(0);
+});
+
+test("without access rules everyone who signs in sees everything, and the log says so", async ({ page }) => {
+  const { PROCYON_ACCESS_FILE: _, ...open } = settings();
+  allow();
+  log = "";
+  await start(open);
+  await signIn(page);
+  await page.getByLabel("Search records, classes and relationships").fill("receptor 027");
+  await expect(page.getByText("1 result")).toBeVisible();
+  expect(log).toContain("No access rules: everyone who signs in can read every graph");
 });
 
 test("a wrong setting stops the start, by name and without its value", () => {

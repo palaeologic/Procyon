@@ -29,8 +29,15 @@ describe("settings for a deployment", () => {
     expect([config.database, config.pins, config.notice]).toEqual([undefined, undefined, undefined]);
   });
 
-  test("have no default sign-in, release, policy or access", () => {
-    for (const name of Object.keys(good)) expect(wrong({ [name]: undefined })).toContain(name);
+  test("have no default sign-in, release or policy", () => {
+    for (const name of Object.keys(good).filter(name => name !== "PROCYON_ACCESS_FILE")) expect(wrong({ [name]: undefined })).toContain(name);
+  });
+
+  test("need no access rules, but rules that are only half there never open everything", () => {
+    expect(hostConfig({ ...good, PROCYON_ACCESS_FILE: undefined }).access).toBeUndefined();
+    expect(hostConfig(good).access).toEqual({ file: "/access.json" });
+    for (const half of [{ PROCYON_ACCESS_FILE: "" }, { PROCYON_ACCESS_FILE: undefined, PROCYON_ACCESS_URL: "" },
+      { PROCYON_ACCESS_FILE: undefined, PROCYON_ACCESS_TOKEN: "s3cret" }, { PROCYON_ACCESS_FILE: undefined, PROCYON_ACCESS_TOKEN_FILE: "/none" }]) expect(wrong(half)).toContain("PROCYON_ACCESS_FILE");
   });
 
   test("that are wrong, contradictory or misspelt stop the server, by name only", () => {
