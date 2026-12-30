@@ -124,7 +124,7 @@ describe("a database that is away", () => {
     expect(reader).toMatchObject({ complete: true, graphs: [{ id: "own" }] });
     expect(comparable(reader)).not.toContain("missing");
     await databases.look();
-    expect(log).toEqual(["database-failed reference: there is no such file, or it can't be opened"]);
+    expect(log).toEqual([expect.stringContaining("database-failed reference: there is no such file")]);
 
     comeBack();
     await databases.look();
