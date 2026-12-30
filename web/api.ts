@@ -6,12 +6,12 @@ let active = 0;
 const waiting: (() => void)[] = [];
 
 export class Failed extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly body?: unknown) {
     super("Request failed");
   }
 }
 
-/** Fired when the server no longer recognises this reader, or their access has changed. */
+/** Fired when an answer is refused because the server no longer recognises this reader, or their access has changed. */
 export const ACCESS_CHANGED = "procyon-access-changed";
 
 export async function post<T>(path: string, input: unknown = {}, signal?: AbortSignal): Promise<T> {
@@ -24,8 +24,11 @@ export async function post<T>(path: string, input: unknown = {}, signal?: AbortS
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input),
       signal: signal ? AbortSignal.any([signal, limit]) : limit,
     });
-    if (response.status === 401) window.dispatchEvent(new Event(ACCESS_CHANGED));
-    if (!response.ok) throw new Failed(response.status);
+    if (!response.ok) {
+      // Asking who is signed in is how that is found out, so it must not ask for it to be found out again.
+      if (response.status === 401 && path !== "/session") window.dispatchEvent(new Event(ACCESS_CHANGED));
+      throw new Failed(response.status, await response.json().catch(() => undefined));
+    }
     return response.status === 204 ? undefined as T : await response.json() as T;
   } finally {
     active--;

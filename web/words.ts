@@ -24,7 +24,7 @@ export function explain({ reason }: Pick<Status, "reason">, what: string): strin
     case "cancelled": return "Stopped.";
     case "busy": return "Too many requests at once. Try again in a moment.";
     case "starting": return "Your data is still being prepared. Try again in a moment.";
-    case "expired": return "A newer version of the data is available.";
+    case "expired": return "Your data has been updated since you opened it.";
     case "invalid": return "That request isn't possible.";
     case "not-found": return "Nothing found.";
     default: return `Couldn't load ${what}. Try again.`;

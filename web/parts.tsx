@@ -101,7 +101,7 @@ export function ListState<K extends Op>({ pages, what }: { pages: Pages<K>; what
   if (loading) content = <span className="loading">Loading {what}…</span>;
   else if (failed || last && !last.data) {
     content = <><span>{last ? explain(last, what) : `Couldn't load ${what}.`}</span>
-      {last?.reason !== "not-found" && last?.reason !== "invalid" && <Button label="Try again" onClick={pages.retry}/>}</>;
+      {!["not-found", "invalid", "expired"].includes(last?.reason ?? "") && <Button label="Try again" onClick={pages.retry}/>}</>;
   } else if (last && !last.complete) {
     content = <><span>Showing {number(shown)}{last.total !== undefined && ` of ${number(last.total)}`}</span>
       {last.next && <Button label="Show more" onClick={pages.more}/>}</>;

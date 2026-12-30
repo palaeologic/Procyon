@@ -40,7 +40,9 @@ function Shell({ signOut }: { signOut: () => void }) {
   const [about, setAbout] = useState(false);
   const [missing, setMissing] = useState(false);
   const [dark, toggleTheme] = useTheme();
-  const { openItem, openView } = explorer;
+  const { openItem, openView, work, update } = explorer;
+  // With nothing on the graph there is nothing to keep, so move to the new version without asking.
+  useEffect(() => { if (outdated && !work) update(); }, [outdated, work, update]);
 
   const openRecord = useCallback((item: Item) => { setSection("explore"); openItem(item); }, [openItem]);
   const openSaved = useCallback((view: View) => { setSection("explore"); void openView(view); }, [openView]);
@@ -72,7 +74,7 @@ function Shell({ signOut }: { signOut: () => void }) {
         <span className="person">{session.name}</span>
         <Button icon="leave" label="Sign out" hideLabel kind="quiet" onClick={signOut}/>
       </header>
-      {outdated && <div className="banner" role="status"><span>A newer version of your data is available.</span><Button label="Update" onClick={explorer.update}/></div>}
+      {outdated && work && <div className="banner" role="status"><span>Your data has been updated since you opened it.</span><Button label="Update" onClick={update}/></div>}
       {missing && <div className="banner" role="alert"><span>That view isn't available. It may have been deleted, or it starts from something you can't see.</span><Button label="Close" onClick={() => setMissing(false)}/></div>}
       {section === "explore" && <nav className="panels" aria-label="Panels">{PANELS.map(([key, label, icon]) =>
         <button key={key} type="button" aria-current={panel === key ? "true" : undefined} onClick={() => setPanel(key)}><Icon name={icon}/>{label}</button>)}</nav>}

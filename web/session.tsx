@@ -17,19 +17,21 @@ export function Gate({ children }: { children: (session: Session, signOut: () =>
   const [state, setState] = useState<State>({ at: "checking" });
   const confirmed = useRef(0);
   const problem = useRef<string | undefined>(undefined);
+  const checks = useRef(0);
 
   const check = useCallback(async () => {
+    const turn = ++checks.current;
+    let next: State | undefined;
     try {
-      const session = await post<Session>("/session");
-      confirmed.current = Date.now();
-      setState(old => old.at === "in" && same(old.session, session) ? old : { at: "in", session });
+      next = { at: "in", session: await post<Session>("/session") };
     } catch (error) {
-      if (error instanceof Failed && error.status === 401) {
-        const how = await fetch("/session", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
-          .then(response => response.json() as Promise<SignedOut>).catch(() => undefined);
-        setState(how?.mode ? { at: "out", how, problem: problem.current } : { at: "unreachable" });
-      } else if (Date.now() - confirmed.current > TRUST_FOR) setState({ at: "unreachable" });
+      if (error instanceof Failed && error.status === 401) next = { at: "out", how: error.body as SignedOut, problem: problem.current };
+      else if (Date.now() - confirmed.current > TRUST_FOR) next = { at: "unreachable" };
     }
+    // Two checks can overlap, and an older answer must not undo a newer one.
+    if (!next || turn !== checks.current) return;
+    if (next.at === "in") confirmed.current = Date.now();
+    setState(old => old.at === "in" && next.at === "in" && same(old.session, next.session) ? old : next);
   }, []);
 
   useEffect(() => {
@@ -88,7 +90,8 @@ function Welcome({ children }: { children: ReactNode }) {
 }
 
 function SignIn({ how, problem, retry }: { how: SignedOut; problem?: string; retry: () => void }) {
-  const [failed, setFailed] = useState(problem);
+  const [mine, setFailed] = useState<string>();
+  const failed = mine ?? problem;
   const code = useRef<HTMLInputElement>(null);
   if (how.mode === "oidc") {
     return <Welcome>
