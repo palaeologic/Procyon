@@ -94,6 +94,15 @@ class StatementTests(RefusalCase):
         self.refused_records(':a :size "canary"@en--ltr .', "unsupported datatype")
         self.refused_records(':a skos:exactMatch "canary" .',
                              "literal where a record or class belongs")
+        self.refused_records(":a skos:altLabel :b .", "other name that is not plain text")
+
+    def test_texts_that_explorer_would_refuse(self) -> None:
+        # The last one has fewer characters, but JavaScript counts each of them as two.
+        for text in ("canary " * 600, "\U0001f426" * 2049):
+            for predicate in ("rdfs:comment", "skos:altLabel", "procyon:note", ":size"):
+                with self.subTest(predicate):
+                    self.refused_records(f':a {predicate} "{text}" .',
+                                         "text longer than 4,096 characters (1 statement)")
 
     def test_shacl_violation(self) -> None:
         long = "canary " * 10

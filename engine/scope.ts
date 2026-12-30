@@ -58,9 +58,11 @@ export class Scope {
   private readonly index: Map<string, number>;
   private readonly numbers: Map<string, number>;
   private readonly narrower = new Map<number, Uint8Array>();
+  private readonly lastClass: number;
 
   constructor(readonly graphs: GraphEntry[], readonly at: Columns, index: Map<string, number>) {
     this.index = index;
+    this.lastClass = at.category.lastIndexOf(CLASS);
     this.numbers = new Map(graphs.map((graph, i) => [graph.id, i]));
     this.snapshot = digest(graphs.map(g =>
       [g.id, g.origin, g.version, g.sourceAt, g.releasedAt, g.staleAt, g.sha256].join("\n")).join("\n\n"));
@@ -98,6 +100,10 @@ export class Scope {
       ...(description === undefined ? {} : { description }),
       graph: this.graphs[at.home[i]].id,
     };
+  }
+
+  notes(i: number): Note[] {
+    return (this.at.notes.get(i) ?? []).map(({ graph, reason, text }) => ({ graph: this.graphs[graph].id, reason, text }));
   }
 
   /** Graphs that declare an item, for filters. */
@@ -169,14 +175,14 @@ export class Scope {
     };
   }
 
-  /** Marks a class and every narrower one, so a filter for a class finds all its records. */
+  /** Marks a class and every narrower one, so a filter for a class finds all its records. Classes come first, so the marks end with them. */
   within(type: string): Uint8Array {
     const start = this.find(type);
     if (start === undefined || this.at.category[start] !== CLASS) return new Uint8Array(0);
     const known = this.narrower.get(start);
     if (known) return known;
     const { at } = this;
-    const marks = new Uint8Array(at.ids.length);
+    const marks = new Uint8Array(this.lastClass + 1);
     marks[start] = 1;
     const subclass = this.find("rdfs_subClassOf");
     for (const queue = [start]; subclass !== undefined && queue.length > 0;) {

@@ -23,6 +23,7 @@ SUBPROPERTY = "rdfs_subPropertyOf"
 DOMAIN = "rdfs_domain"
 RANGE = "rdfs_range"
 CHAIN = "procyon_chainOf"
+OTHER_NAME = "skos_altLabel"
 
 IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
@@ -63,6 +64,8 @@ COMMON = {
     "owl_sameAs": Term(OWL + "sameAs", "Same as",
                        "The publisher states that two records describe one and the same thing, "
                        "and they stay separate records."),
+    OTHER_NAME: Term(SKOS + "altLabel", "Also called",
+                     "Another name of the record. Search finds the record by it too."),
 }
 
 # In order of precedence: when several rules reach one conclusion, the first explains it.
