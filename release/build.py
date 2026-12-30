@@ -177,12 +177,11 @@ def conclude(records: Content, ontology: Ontology, names: References,
     del found, proofs
     content.arrange()
     proofs = content.proofs or []
-    prints = [""] * len(proofs)
     evidence = Evidence(names, records.facts, records.values, content.facts,
-                        ontology.content.facts, prints)
+                        ontology.content.facts)
     # A fingerprint covers those of the conclusions it rests on, which all have fewer steps.
-    for i in sorted(range(len(proofs)), key=lambda i: proofs[i].steps):
-        prints[i] = fingerprint(
+    for i in sorted(range(len(proofs)), key=[proof.steps for proof in proofs].__getitem__):
+        evidence.fingerprints[i] = fingerprint(
             content.facts[i], proofs[i].rule, evidence.told(proofs[i]), mapping)
     if contradictions:
         notes = _contradictions(contradictions, records, ontology.content, evidence)
@@ -197,8 +196,7 @@ def _contradictions(found: list[tuple[str, Proof]], records: Content, ontology: 
         return shorten(records.labels.get(key) or ontology.labels[key])
 
     for record, proof in found:
-        premises = [statement for graph, statement, _ in evidence.premises(proof)
-                    if graph != evidence.names.ontology]
+        premises = [statement for _, statement in evidence.about_records(proof)]
         reason = ontology.rules[proof.rule].sentence if proof.rule in ontology.rules else why_not(
             ontology.facts[proof.ontology[0]] if proof.ontology else None, name)
         yield record, "contradiction", contradiction(premises, reason, name)

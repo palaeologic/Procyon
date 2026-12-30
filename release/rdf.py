@@ -38,36 +38,48 @@ class References(NamedTuple):
     ontology: str
 
 
-class Evidence(NamedTuple):
+class Evidence:
     """What a graph of conclusions needs in order to name its premises."""
 
-    names: References
-    records: Sequence[Fact]
-    values: Sequence[Value]
-    conclusions: Sequence[Fact]
-    ontology: Sequence[Fact]
-    fingerprints: list[str]
+    def __init__(self, names: References, records: Sequence[Fact], values: Sequence[Value],
+                 conclusions: Sequence[Fact], ontology: Sequence[Fact]) -> None:
+        self.names = names
+        self.conclusions = conclusions
+        self.ontology = ontology
+        # One for each conclusion, to be filled in by whoever calculates them.
+        self.fingerprints = [""] * len(conclusions)
+        self._records = records
+        self._values = values
+        # Most proofs share a few definitions, so their lines are written once.
+        self._definitions = [f"premise {names.ontology} {' '.join(fact)}" for fact in ontology]
 
-    def premises(self, proof: Proof) -> Iterator[tuple[str, Fact | Value, str]]:
-        """Each in reading order: its graph, what it says, and a conclusion's fingerprint."""
-        for i in proof.records:
-            if i < len(self.records):
-                yield self.names.records, self.records[i], ""
-            elif (i := i - len(self.records)) < len(self.values):
-                yield self.names.records, self.values[i], ""
-            else:
-                i -= len(self.values)
-                yield self.names.graph, self.conclusions[i], self.fingerprints[i]
-        for i in proof.ontology:
-            yield self.names.ontology, self.ontology[i], ""
+    def about_records(self, proof: Proof) -> list[tuple[str, Fact | Value]]:
+        """The premises that aren't definitions, each with its graph, in reading order."""
+        first = len(self._records)
+        return [(self.names.records, self._records[i]) if i < first else self._later(i - first)
+                for i in proof.records]
 
-    def told(self, proof: Proof) -> Iterator[str]:
-        """The premises as they appear in the text behind a fingerprint."""
-        for graph, (*terms, end), print_ in self.premises(proof):
-            if len(terms) == 4:
-                value = json.dumps([*terms[2:], end], ensure_ascii=False, separators=(",", ":"))
-                terms, end = terms[:2], value
-            yield " ".join((graph, *terms, end, print_)).rstrip()
+    def told(self, proof: Proof) -> list[str]:
+        """The premises as lines of the text behind a fingerprint."""
+        start, records, first = f"premise {self.names.records} ", self._records, len(self._records)
+        lines = [start + " ".join(records[i]) if i < first else self._told_later(i - first)
+                 for i in proof.records]
+        lines += [self._definitions[i] for i in proof.ontology]
+        return lines
+
+    def _later(self, i: int) -> tuple[str, Fact | Value]:
+        if i < len(self._values):
+            return self.names.records, self._values[i]
+        return self.names.graph, self.conclusions[i - len(self._values)]
+
+    def _told_later(self, i: int) -> str:
+        graph, (subject, predicate, *end) = self._later(i)
+        if len(end) == 3:
+            value = json.dumps(end, ensure_ascii=False, separators=(",", ":"))
+            return f"premise {graph} {subject} {predicate} {value}"
+        # A conclusion brings its own fingerprint, so this one covers everything below it.
+        print_ = self.fingerprints[i - len(self._values)]
+        return f"premise {graph} {subject} {predicate} {end[0]} {print_}"
 
 
 def export(content: Content, names: Names, graph_iri: str,
@@ -192,20 +204,25 @@ def _notes(content: Content, names: Names, end: str) -> Iterator[str]:
 
 def _proofs(proofs: list[Proof], evidence: Evidence, end: str) -> Iterator[str]:
     prints = evidence.fingerprints
+    # Most proofs share a few definitions.
+    definitions = [f"<{_statement(evidence.names.ontology, fact)}>" for fact in evidence.ontology]
     for i in sorted(range(len(prints)), key=prints.__getitem__):
-        premises = [f"<{_statement(graph, statement)}>"
-                    for graph, statement, _ in evidence.premises(proofs[i])]
+        premises = [f"<{_statement(graph, said)}>"
+                    for graph, said in evidence.about_records(proofs[i])]
+        premises += [definitions[j] for j in proofs[i].ontology]
         pairs = [(RDF + "type", f"<{PROV}Activity>"),
                  (PROV + "qualifiedAssociation", f"<{ASSOCIATION}{proofs[i].rule}>")]
-        pairs += [(PROV + "used", premise) for premise in dict.fromkeys(premises)]
         pairs += [(f"{RDF}_{n}", premise) for n, premise in enumerate(premises, 1)]
+        # The same statement can meet two conditions of a rule, but it was used only once.
+        pairs += [(PROV + "used", premise) for premise in dict.fromkeys(premises)]
         yield _block(PROOF + prints[i], pairs, end)
 
 
 def _statements(facts: list[Fact], names: Names, evidence: Evidence, end: str) -> Iterator[str]:
-    for i in sorted(range(len(facts)), key=lambda i: _statement(evidence.names.graph, facts[i])):
+    named = [_statement(evidence.names.graph, fact) for fact in facts]
+    for i in sorted(range(len(facts)), key=named.__getitem__):
         subject, predicate, target = facts[i]
-        yield _block(_statement(evidence.names.graph, facts[i]), [
+        yield _block(named[i], [
             (RDF + "subject", f"<{names.iri(subject)}>"),
             (RDF + "predicate", f"<{names.iri(predicate)}>"),
             (RDF + "object", f"<{names.iri(target)}>"),
@@ -214,7 +231,7 @@ def _statements(facts: list[Fact], names: Names, evidence: Evidence, end: str) -
 
 def _statement(graph: str, statement: Fact | Value) -> str:
     """The name of a statement. A value can be long, so 16 digits of its digest stand for it."""
-    subject, predicate, *end = statement
-    if len(end) == 3:
-        end = ["~" + sha256("\n".join(end).encode()).hexdigest()[:16]]
-    return f"{STATEMENT}{graph}:{subject}:{predicate}:{end[0]}"
+    if len(statement) == 5:
+        mark = "~" + sha256("\n".join(statement[2:]).encode()).hexdigest()[:16]
+        statement = (*statement[:2], mark)
+    return f"{STATEMENT}{graph}:{':'.join(statement)}"

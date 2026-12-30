@@ -99,8 +99,9 @@ def project(content: Content, names: Names) -> Iterator[bytes]:
         fields["iris"] = lambda: [names.iri(key) for key in declared]
     if content.proofs is not None:
         fields["proofs"] = lambda: [
-            [position[proof.rule], proof.records, proof.ontology, proof.steps][
-                :3 if proof.steps == 1 else 4] for proof in content.proofs]
+            [position[rule], records, ontology] if steps == 1
+            else [position[rule], records, ontology, steps]
+            for rule, records, ontology, steps in content.proofs]
     # One field at a time keeps only that field's copy in memory.
     opening = b"{"
     for name in sorted(fields):

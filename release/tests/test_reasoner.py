@@ -140,8 +140,8 @@ class FingerprintTests(unittest.TestCase):
         expected = sha256(example.encode()).hexdigest()
         actual = fingerprint(
             ("target014", "recordedAssociation", "receptor008"), "rule_subproperty",
-            ["set-a@2 target014 recordedReceptor receptor008",
-             f"definitions@1 recordedReceptor {SUBPROPERTY} recordedAssociation"], "1.0")
+            ["premise set-a@2 target014 recordedReceptor receptor008",
+             f"premise definitions@1 recordedReceptor {SUBPROPERTY} recordedAssociation"], "1.0")
         self.assertEqual(actual, expected)
         self.assertIn(f"`{actual}`", text)
 

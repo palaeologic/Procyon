@@ -73,9 +73,9 @@ def infer(records: Sequence[Fact], ontology: Sequence[Fact], rules: Collection[s
 
 
 def fingerprint(conclusion: Fact, rule: str, premises: Iterable[str], mapping: str) -> str:
-    """SHA-256 of the explanation as text. A premise starts with its graph as `<id>@<version>`."""
+    """SHA-256 of the explanation as text, which docs/release.md shows. Each premise is a line."""
     lines = ["procyon-proof 1", f"reasoner {VERSION}", f"mapping {mapping}", f"rule {rule}",
-             "conclusion " + " ".join(conclusion), *(f"premise {premise}" for premise in premises)]
+             "conclusion " + " ".join(conclusion), *premises]
     return sha256("\n".join(lines).encode()).hexdigest()
 
 
