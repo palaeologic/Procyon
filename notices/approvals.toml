@@ -56,3 +56,10 @@ licence = "MIT"
 source = "https://github.com/oven-sh/bun/tree/bun-v1.5.0/packages/bun-types"
 texts = ["bun/LICENSE.md", "bun/MIT.txt"]
 why = "The package has no licence file. These are the terms of Bun's repository, which it is part of."
+
+[[supplied]]
+package = "npm:accessibility-checker-engine"
+licence = "Apache-2.0"
+source = "https://github.com/IBMa/equal-access/tree/4.0.36/accessibility-checker-engine"
+texts = ["npm/accessibility-checker-engine-LICENSE.txt"]
+why = "The package names Apache-2.0 but has no licence file. This is the file from its repository."
