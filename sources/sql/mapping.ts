@@ -119,7 +119,8 @@ export function parseMapping(json: string, file: string): Mapping {
   return mapping;
 }
 
-function fits(where: string, value: unknown, fields: Shape) {
+/** Says which field is wrong, and never what is in it. */
+export function fits(where: string, value: unknown, fields: Shape): asserts value is Record<string, unknown> {
   if (!record(value)) throw new Unusable(`${where}: must be an object`);
   if (Object.keys(value).some(key => !Object.hasOwn(fields, key))) throw new Unusable(`${where}: has a field that Procyon doesn't know`);
   for (const [field, check] of Object.entries(fields)) {

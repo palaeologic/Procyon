@@ -48,7 +48,7 @@ export class Terms {
       if (!this.items.has(predicate)) add("relationship", first, { id: predicate, label: STANDARD[predicate][0], description: STANDARD[predicate][1] });
       this.links.push(linkFact(graph, this.item(subject), this.item(predicate), this.item(object)));
     };
-    add("relationship", first, { id: TYPE, label: STANDARD[TYPE][0], description: STANDARD[TYPE][1] });
+    if (model.classes.length) add("relationship", first, { id: TYPE, label: STANDARD[TYPE][0], description: STANDARD[TYPE][1] });
     for (const { id, source, broader, attributes } of model.classes) {
       if (broader) state(source, id, SUBCLASS, broader.id);
       for (const attribute of attributes) state(source, attribute.id, DOMAIN, id);

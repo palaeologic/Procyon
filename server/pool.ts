@@ -16,6 +16,14 @@ export class Refused extends Error {
 /** The graphs one reader may see now, and which of those are known to be late. */
 export interface Plan { graphs: GraphEntry[]; late: string[] }
 
+/** Who answers, once it is settled who may read what: a pool of indexes, or live databases. */
+export interface Answers {
+  /** Gets ready for what someone is about to ask. */
+  prepare(plan: Plan): void;
+  /** The answer as JSON. It is about these graphs and no others. */
+  run(plan: Plan, job: Job, signal?: AbortSignal): Promise<string>;
+}
+
 export interface PoolOptions {
   file: (sha256: string) => string;
   policy: Policy;
@@ -136,7 +144,7 @@ interface Slot { live?: Handle; next?: Handle; failed?: { key: string; until: nu
  * Keeps one index per exact set of graphs and never lets two sets share one. A new version
  * takes over when it is ready. If it can't be used, the last good one stays, marked stale.
  */
-export class Pool {
+export class Pool implements Answers {
   private readonly slots = new Map<string, Slot>();
   /** Loading takes several times the memory of a finished index, so they load one after another. */
   private loading: Promise<unknown> = Promise.resolve();
