@@ -1,4 +1,4 @@
-/** How long one scope takes to load, how much memory it holds, and how fast it answers. */
+/** How long one index takes to build and how fast it answers, without the server around it. */
 import { LIMITS, type Request } from "../contract/explorer.ts";
 import { Engine } from "../engine/index.ts";
 import { openPolicy } from "../engine/fixture.ts";
@@ -6,26 +6,26 @@ import { load } from "../engine/load.ts";
 import { HUB, synthetic } from "./synthetic.ts";
 
 const [records, links] = [Number(process.argv[2] ?? 500_000), Number(process.argv[3] ?? 1_000_000)];
-const memory = () => {
-  Bun.gc(true);
-  return process.memoryUsage().rss / 1e6;
-};
 const files = synthetic(records, links).map(({ entry, file }) => ({ entry, text: JSON.stringify(file) }));
 const bytes = files.reduce((sum, { text }) => sum + text.length, 0);
-const before = memory();
 let start = performance.now();
 const parsed = files.map(({ entry, text }) => ({ entry, file: JSON.parse(text) }));
 const parse = performance.now() - start;
 start = performance.now();
 const scope = load(parsed, openPolicy);
 const index = performance.now() - start;
+// An earlier version, with a thousand links less.
+const [terms, now] = parsed;
+const earlier = load([terms, {
+  entry: { ...now.entry, sha256: "earlier", counts: { ...now.entry.counts, facts: now.entry.counts.facts - 1000 } },
+  file: { ...now.file, facts: now.file.facts.slice(3000) },
+}], openPolicy);
 parsed.length = 0;
-const held = memory() - before;
 const facts = scope.graphs.reduce((sum, graph) => sum + graph.counts.facts + graph.counts.values, 0);
 console.log(`${records.toLocaleString("en")} records, ${facts.toLocaleString("en")} facts, ${(bytes / 1e6).toFixed(0)} MB on disk`);
-console.log(`Load: ${parse.toFixed(0)} ms to parse, ${index.toFixed(0)} ms to index. Memory held: about ${held.toFixed(0)} MB\n`);
+console.log(`Load: ${parse.toFixed(0)} ms to parse, ${index.toFixed(0)} ms to index\n`);
 
-const engine = new Engine(scope, "bench", () => scope);
+const engine = new Engine(scope, "bench", () => [{ scope: earlier, compare: ["a"] }]);
 const hub = { id: HUB, predicate: "recorded", direction: "out" } as const;
 const far = "e" + String(records - 1).padStart(7, "0");
 const cases: [string, Request][] = [
@@ -48,7 +48,7 @@ console.log("Operation                    first      p50      p95   result");
 for (const [name, request] of cases) {
   const times: number[] = [];
   let reply = engine.answer(request);
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 20; i++) {
     // Forget remembered results, so every run does the whole job.
     engine["recent"].clear();
     const from = performance.now();
@@ -58,5 +58,5 @@ for (const [name, request] of cases) {
   const [first] = times;
   times.sort((a, b) => a - b);
   const show = (n: number) => n.toFixed(2).padStart(8);
-  console.log(`${name.padEnd(24)} ${show(first)} ${show(times[15])} ${show(times[28])}   ${reply.reason ?? "complete"}, ${reply.returned} of ${reply.total ?? "?"}`);
+  console.log(`${name.padEnd(24)} ${show(first)} ${show(times[10])} ${show(times[18])}   ${reply.reason ?? "complete"}, ${reply.returned} of ${reply.total ?? "?"}`);
 }

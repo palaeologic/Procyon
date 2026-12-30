@@ -299,6 +299,24 @@ describe("comparing versions", () => {
     expect(ask("changes", { id: "ghost" }).reason).toBe("not-found");
   });
 
+  test("isn't misled by a new name, which only puts links in another order", () => {
+    const renamed = publish(twoAudiences(), twoAudiences(drafts => {
+      drafts[1].items!.r1.label = "Zebra";
+      drafts[1].entry = { ...drafts[1].entry, version: "2" };
+    }));
+    expect(compared(renamed, STANDARD)).toEqual({ before: ["a@1", "a-calculated@1"], changes: [] });
+  });
+
+  test("finds what was added to and taken from the release as a whole", () => {
+    const grown = publish(twoAudiences(), twoAudiences(drafts => {
+      delete drafts[1].items!.plain;
+      drafts[1].items!.r11 = { label: "Receptor 11", type: "Receptor" };
+      drafts[1].facts = drafts[1].facts!.filter(([, , o]) => o !== "plain").concat([["r11", "rdf_type", "Receptor"]]);
+      drafts[1].entry = { ...drafts[1].entry, version: "2" };
+    }));
+    expect(compared(grown, STANDARD).changes).toEqual([["Removed", "a/r10/near/plain"], ["Added", "a/r11/rdf_type/Receptor"]]);
+  });
+
   test("doesn't change when only a hidden graph is released, however often", () => {
     let later = live;
     for (const version of ["2", "3", "4"]) {

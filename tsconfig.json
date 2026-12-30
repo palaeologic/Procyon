@@ -6,25 +6,10 @@
     "allowImportingTsExtensions": true,
     "strict": true,
     "jsx": "react-jsx",
-    "lib": [
-      "ES2023",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "noEmit": true,
-    "types": [
-      "bun"
-    ],
+    "types": ["bun"],
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
-  },
-  "include": [
-    "*.ts",
-    "engine",
-    "server",
-    "web",
-    "extras",
-    "tests",
-    "scripts"
-  ]
+  }
 }

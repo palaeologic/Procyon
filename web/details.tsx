@@ -233,7 +233,7 @@ export function ChangeList({ id }: { id?: string }) {
   const before = answer.last?.data?.before ?? [];
   return <>
     {answer.last?.data && !before.length && <p className="hint">There is no earlier version to compare with.</p>}
-    {before.length > 0 && <p className="hint">Compared with {before.map(graph => `${graph.origin} version ${graph.version}`).join(", ")}.{!changes.length && " Nothing changed."}</p>}
+    {before.length > 0 && <p className="hint">Compared with {before.map(graph => `${graph.origin} version ${graph.version}`).join(", ")}.{!changes.length && " No link, class or attribute changed."}</p>}
     <ul className="list">{changes.map(({ change, fact }) => <li key={change + fact.id} className={change.toLowerCase()}>
       <b>{change}</b> <Statement fact={fact} plain/> <KindTag kind={fact.kind}/> <small>{graphs.find(graph => graph.id === fact.graph)?.origin}</small></li>)}</ul>
     <ListState pages={answer} what="changes"/>
