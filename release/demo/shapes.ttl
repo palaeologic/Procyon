@@ -1,0 +1,23 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix demo: <urn:demo:term:> .
+
+demo:LabelShape a sh:NodeShape ;
+    sh:targetSubjectsOf rdfs:label ;
+    sh:property [
+        sh:path rdfs:label ; sh:datatype xsd:string ;
+        sh:minLength 1 ; sh:maxLength 90 ; sh:maxCount 1
+    ] .
+
+demo:TargetShape a sh:NodeShape ;
+    sh:targetClass demo:Target ;
+    sh:property [ sh:path demo:recordedReceptor ; sh:class demo:Receptor ] ;
+    sh:property [ sh:path demo:recordedAssociation ; sh:class demo:Receptor ] ;
+    sh:property [ sh:path demo:includesAllele ; sh:class demo:Allele ] ;
+    sh:property [ sh:path demo:includesPeptide ; sh:class demo:Peptide ] .
+
+demo:ProofShape a sh:NodeShape ;
+    sh:targetClass prov:Activity ;
+    sh:property [ sh:path prov:used ; sh:nodeKind sh:IRI ; sh:minCount 2 ] .
