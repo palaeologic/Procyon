@@ -42,9 +42,10 @@ export function useExplorerState() {
     setSelected(old => ({ selection: next, trail: old.selection ? [...old.trail.slice(-20), old.selection] : [] })), []);
   const back = useCallback(() => setSelected(old => ({ selection: old.trail.at(-1) ?? old.selection, trail: old.trail.slice(0, -1) })), []);
 
-  const commit = useCallback((next: Workspace) => {
+  /** `same` continues the last change instead of making another, so one undo takes back both. */
+  const commit = useCallback((next: Workspace, same = false) => {
     setMessage(undefined);
-    setLine(old => old.work === next ? old : { work: next, past: old.work ? [...old.past.slice(-DEPTH), old.work] : [], future: [] });
+    setLine(old => old.work === next ? old : { work: next, past: !old.work ? [] : same ? old.past : [...old.past.slice(-DEPTH), old.work], future: [] });
   }, []);
   const travel = useCallback((forward: boolean) => {
     setMessage(undefined);
@@ -127,7 +128,7 @@ export function useExplorerState() {
       }),
       collapse: (plan: Plan) => edit(old => change.collapse(old, plan)),
       hide: (id: string) => { edit(old => change.hide(old, id)); if (work) show({ kind: "item", item: work.seed }); },
-      move: (id: string, position: Position) => edit(old => change.move(old, id, position)),
+      move: (id: string, position: Position, same = false) => { if (work) commit(change.move(work, id, position), same); },
       relayout: (layout: Layout) => edit(old => change.relayout(old, layout)),
       startFrom: (item: Item) => { commit(change.start(item, work?.layout)); show({ kind: "item", item }); },
       showEvidence: (conclusion: Fact, proof: Proof, premise: Fact) => {

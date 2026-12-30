@@ -109,6 +109,37 @@ test("the whole journey works without a mouse", async ({ page, as }) => {
   await expect(details.getByRole("heading", { name: "Why is this here?" })).toBeVisible();
 });
 
+test("a record can be moved without dragging it, by key and by button", async ({ page, as }) => {
+  await as("Reader");
+  await page.getByRole("button", { name: /Try Target 014/ }).click();
+  await page.getByRole("main").getByRole("button", { name: /Includes allele/ }).click();
+  await expect(page.locator(".detail-line")).toContainText("2 records, 1 link");
+  /** Where a saved view would put each record. */
+  const places = async () => {
+    await page.getByRole("button", { name: "Save view" }).click();
+    const [request] = await Promise.all([page.waitForRequest(/views\/save/), page.getByRole("button", { name: "Save for me" }).click()]);
+    await expect(page.getByText("Saved. You can find it")).toBeVisible();
+    await page.keyboard.press("Escape");
+    return request.postDataJSON().view.positions as Record<string, [number, number]> | undefined;
+  };
+  expect(await places()).toBeUndefined();
+  const graph = page.getByRole("application");
+  await graph.focus();
+  await page.keyboard.press("m");
+  await expect(page.locator("[aria-live=polite]")).toHaveText(/^Arrow keys now move this record/);
+  for (const key of ["ArrowRight", "ArrowRight", "ArrowDown", "m", "ArrowUp"]) await page.keyboard.press(key);
+  expect(await places()).toEqual({ target014: [48, 24] });
+  // One undo takes the whole move back.
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(await places()).toBeUndefined();
+
+  await page.getByRole("button", { name: "Moving around" }).click();
+  const steps = page.getByRole("group", { name: "Move the selected record" });
+  await steps.getByRole("button", { name: "Left" }).click();
+  await steps.getByRole("button", { name: "Up" }).click();
+  expect(await places()).toEqual({ target014: [-24, -24] });
+});
+
 test("nothing is cut off or needs sideways scrolling on a 320 pixel wide screen", async ({ page, as }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await as("Reader");

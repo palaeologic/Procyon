@@ -58,9 +58,10 @@ export function sheet(dark: boolean): StylesheetJson {
     { selector: "node.selected, node.pointed, node.focused", style: { "outline-opacity": 1 } },
     { selector: "node.focused", style: { "outline-color": ink } },
     { selector: "edge.selected, edge.pointed, edge.focused", style: {
-      "width": 3.4, "z-index": 30, "label": "data(label)", "font-family": font, "font-size": 12, "font-weight": 600, "color": ink,
+      // Above everything, or the records at its ends would cover the label.
+      "width": 3.4, "z-compound-depth": "top", "label": "data(label)", "font-family": font, "font-size": 12, "font-weight": 600, "color": ink,
       "text-background-color": paper, "text-background-opacity": 0.95, "text-background-padding": "4px", "text-background-shape": "roundrectangle",
-      "text-wrap": "wrap", "text-max-width": "150px",
+      "text-wrap": "wrap", "text-max-width": "88px",
     } },
     { selector: "edge.focused", style: { "line-color": ink, "target-arrow-color": ink } },
     { selector: "node.faded", style: { "opacity": 0.12 } },
@@ -92,17 +93,19 @@ function elements(work: Workspace, lines: Map<string, Line>, lookOf: LookOf, dar
     links.set(key, (links.get(key) ?? 0) + 1);
   }
   const isAlone = (one: string, other: string) => one !== other && links.get(pair(one, other)) === 1;
+  // Copies, because Cytoscape changes the ones it is given, and undo needs the old ones as they were.
+  const place = (id: string) => ({ ...work.positions.get(id)! });
   return [
     ...items.map(item => {
       const look = lookOf(item);
       const [ink, fill] = dark ? [look.darkInk, look.darkFill] : [look.ink, look.fill];
       return {
-        group: "nodes" as const, classes: item.id === work.seed.id ? ["seed"] : [], position: work.positions.get(item.id),
+        group: "nodes" as const, classes: item.id === work.seed.id ? ["seed"] : [], position: place(item.id),
         data: { id: "n:" + item.id, label: breakable(shorten(item.label, 36)), size: item.label.length > 24 ? 10 : 11.5, ink, fill, shape: look.shape, icon: iconImage(look.icon, ink) },
       };
     }),
     ...more.map(({ id, left }) => ({
-      group: "nodes" as const, classes: ["more"], position: work.positions.get(id),
+      group: "nodes" as const, classes: ["more"], position: place(id),
       data: { id: "n:" + id, label: left === undefined ? "Show more" : `+${number(left)} more`, size: 11.5, ink: "#000", fill: "#fff", shape: "round-rectangle", icon: "none" },
     })),
     ...facts.map(({ id, subject, predicate, object, kind }) => ({
@@ -131,8 +134,8 @@ function draw(cy: Core, next: ReturnType<typeof elements>, animate: boolean) {
       if (!position || !element.isNode()) continue;
       const at = element.position();
       if (at.x === position.x && at.y === position.y) continue;
-      if (animate) element.animate({ position: { ...position }, duration: 220 });
-      else element.position({ ...position });
+      if (animate) element.animate({ position, duration: 220 });
+      else element.position(position);
     }
   });
 }
@@ -184,6 +187,8 @@ export function Canvas({ dark }: { dark: boolean }) {
   const [pointed, setPointed] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const [help, setHelp] = useState(false);
+  /** The record that arrow keys move, and whether they already have. */
+  const [moving, setMoving] = useState<{ id: string; begun: boolean }>();
   const box = useRef<HTMLDivElement>(null);
   const graph = useRef<Core | undefined>(undefined);
   const chosen = useMemo(() => idsOf(explorer.selection), [explorer.selection]);
@@ -204,7 +209,7 @@ export function Canvas({ dark }: { dark: boolean }) {
     const cy = graph.current = cytoscape({
       container: box.current, elements: [], layout: { name: "preset" }, minZoom: 0.04, maxZoom: 2.5, boxSelectionEnabled: false, autounselectify: true,
     });
-    cy.on("tap", "node, edge", event => { setFocused(undefined); activate(event.target.id()); });
+    cy.on("tap", "node, edge", event => { setFocused(undefined); setMoving(undefined); activate(event.target.id()); });
     cy.on("mouseover", "node, edge", event => setPointed(event.target.id()));
     cy.on("mouseout", "node, edge", () => setPointed(undefined));
     cy.on("dragfree", "node", event => latest.current.explorer.move(event.target.id().slice(2), { ...event.target.position() }));
@@ -247,6 +252,12 @@ export function Canvas({ dark }: { dark: boolean }) {
     cy.zoom({ level: cy.zoom() * factor, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
   };
   const pan = (x: number, y: number) => graph.current!.panBy({ x, y });
+  const nudge = (id: string, [dx, dy]: number[]) => {
+    const at = work.positions.get(id.slice(2));
+    if (!at) return;
+    explorer.move(id.slice(2), { x: at.x + dx * 24, y: at.y + dy * 24 }, moving?.id === id && moving.begun);
+    setMoving({ id, begun: true });
+  };
   const focus = (id: string) => {
     const cy = graph.current!;
     setFocused(id);
@@ -260,7 +271,11 @@ export function Canvas({ dark }: { dark: boolean }) {
     const cy = graph.current!;
     const current = focused ?? selected;
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
-    if (step && event.shiftKey) {
+    if (event.key === "m" && current?.startsWith("n:")) {
+      if (!moving) focus(current);
+      setMoving(moving ? undefined : { id: current, begun: false });
+    } else if (step && moving) nudge(moving.id, step);
+    else if (step && event.shiftKey) {
       // Walk round the links of the current item.
       const origin = current?.startsWith("f:") ? cy.getElementById(current).source() : cy.getElementById(current ?? "");
       const links = origin.nonempty() ? origin.connectedEdges(":visible").map(edge => edge.id()) : [];
@@ -275,12 +290,12 @@ export function Canvas({ dark }: { dark: boolean }) {
     else if (event.key === "+" || event.key === "=") zoom(1.25);
     else if (event.key === "-") zoom(0.8);
     else if (event.key === "0" || event.key === "Home") fitGraph(cy);
-    else if (event.key === "Escape") setFocused(undefined);
+    else if (event.key === "Escape") { setFocused(undefined); setMoving(undefined); }
     else return;
     event.preventDefault();
   }
 
-  const spoken = describeAt(focused, drawn, graphs)?.text;
+  const spoken = moving && focused ? "Arrow keys now move this record. Press M again to stop." : describeAt(focused, drawn, graphs)?.text;
   const line = describeAt(pointed ?? focused ?? selected, drawn, graphs)?.text;
   const { items, facts } = drawn;
   const classes = useMemo(() => [...new Map(items.map(item => [item.type ?? item.category, item])).values()], [items]);
@@ -292,7 +307,7 @@ export function Canvas({ dark }: { dark: boolean }) {
 
   return <div className="canvas">
     <div ref={box} className="drawing __________cytoscape_container" tabIndex={0} role="application" aria-roledescription="graph" onKeyDown={onKeyDown}
-      aria-label={`Graph of ${plural(items.length, "record")} and ${plural(facts.length, "link")}`} aria-describedby="canvas-help" onBlur={() => setFocused(undefined)}/>
+      aria-label={`Graph of ${plural(items.length, "record")} and ${plural(facts.length, "link")}`} aria-describedby="canvas-help" onBlur={() => { setFocused(undefined); setMoving(undefined); }}/>
     <div className="canvas-tools" role="group" aria-label="View">
       <Button icon="add" label="Zoom in" hideLabel kind="quiet" onClick={() => zoom(1.25)}/>
       <Button icon="remove" label="Zoom out" hideLabel kind="quiet" onClick={() => zoom(0.8)}/>
@@ -303,11 +318,9 @@ export function Canvas({ dark }: { dark: boolean }) {
       <option value="radial">Around the start</option><option value="layers">In columns</option><option value="grid">In a grid</option></select>
       <Button label="Tidy" title="Arrange everything again" onClick={() => explorer.relayout(work.layout)}/></div>
     <div className={help ? "canvas-help" : "unseen"} id="canvas-help">
-      <p>Arrow keys move between records. With Shift, they move between the links of a record. Enter shows the details. Plus and minus zoom, and 0 shows everything. The table holds the same records and links.</p>
-      {help && <div className="pan" role="group" aria-label="Move the view">
-        <Button icon="back" label="Left" hideLabel onClick={() => pan(80, 0)}/><Button label="Up" onClick={() => pan(0, 80)}/>
-        <Button label="Down" onClick={() => pan(0, -80)}/><Button icon="out" label="Right" hideLabel onClick={() => pan(-80, 0)}/>
-      </div>}
+      <p>Arrow keys move between records. With Shift, they move between the links of a record. Enter shows the details. M starts and stops moving a record with the arrow keys. Plus and minus zoom, and 0 shows everything. The table holds the same records and links.</p>
+      {help && <Steps title="Move the view" go={([x, y]) => pan(-80 * x, -80 * y)}/>}
+      {help && selected?.startsWith("n:") && work.positions.has(selected.slice(2)) && <Steps title="Move the selected record" go={step => nudge(selected, step)}/>}
     </div>
     <div className="key" role="group" aria-label="Key. Select an entry to fade it on the graph.">
       {classes.map(item => {
@@ -323,13 +336,23 @@ export function Canvas({ dark }: { dark: boolean }) {
   </div>;
 }
 
-/** Keeps one mark on the elements it belongs to, and takes it off again. */
+/** Four buttons that do what dragging does, for people who can't drag. */
+function Steps({ title, go }: { title: string; go: (step: number[]) => void }) {
+  return <div className="steps" role="group" aria-label={title}><span>{title}</span>
+    <Button label="Left" onClick={() => go([-1, 0])}/><Button label="Right" onClick={() => go([1, 0])}/><Button label="Up" onClick={() => go([0, -1])}/><Button label="Down" onClick={() => go([0, 1])}/></div>;
+}
+
+/** Keeps one mark on the elements it belongs to, and takes it off again. A link brings the records at its ends with it. */
 function useMark(graph: { current: Core | undefined }, name: string, marked: string | string[] | undefined, drawn: Contents) {
   useEffect(() => {
     const cy = graph.current!;
-    const elements = [marked ?? []].flat().map(id => cy.getElementById(id));
-    for (const element of elements) element.addClass(name);
-    return () => { for (const element of elements) element.removeClass(name); };
+    let elements = cy.collection();
+    for (const id of [marked ?? []].flat()) {
+      const element = cy.getElementById(id);
+      elements = elements.union(element).union(element.connectedNodes());
+    }
+    elements.addClass(name);
+    return () => { elements.removeClass(name); };
   }, [graph, name, marked, drawn]);
 }
 
