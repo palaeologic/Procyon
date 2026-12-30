@@ -167,6 +167,8 @@ class Draft:
         if not self._shows_classes:
             self._defined = self._definitions() - self._records
         self._classify(self._records & self._classes)
+        self._unnamed = {record for record in self._records
+                         if not self._choose(self._about.get(record, {}), NAMES)}
         for record in sorted(self._records):
             self._record(record)
         for record in sorted(self._mentioned):
@@ -319,7 +321,8 @@ class Draft:
         self._state(record, RDFS + "label", Literal(name))
         self._left[UNFIT] += sum(isinstance(target, str) for predicate in said
                                  if predicate in WORDY for target in said[predicate])
-        if not self._choose(said, NAMES):
+        # If hardly any record has a name, a note on each of them says nothing new.
+        if record in self._unnamed and len(self._unnamed) * 2 <= len(self._records):
             self._state(record, PROCYON + "note", Literal(UNNAMED))
         for order, first, further in ((NAMES, RDFS + "label", ALSO_CALLED),
                                       (TEXTS, DCTERMS + "description", NOTE),
@@ -661,6 +664,9 @@ class Draft:
             yield f"Showing the {shown}. To see the {other} instead, add: --show {other}"
         else:
             yield f"Showing the {'classes' if self._shows_classes else 'instances'}."
+        if self._unnamed:
+            yield (f"{_many(len(self._unnamed), 'record')} without a name in the source got one "
+                   "from the address.")
         if self._imports:
             yield (f"It asks for {_many(len(self._imports), 'other ontology', 'other ontologies')} "
                    "(owl:imports). Procyon downloads nothing. To include them, download them "

@@ -12,7 +12,7 @@ interface Props { schema: Schema; where: Condition[]; type?: string; depth: numb
 /** Conditions on one kind of record. A link condition can hold more conditions, on the records it leads to. */
 export function Conditions({ schema, where, type, depth, room, names, change }: Props) {
   const links = options(schema, type);
-  const values = attributes(schema);
+  const values = attributes(schema, type);
   const replace = (place: number, next?: Condition) => change(where.flatMap((one, i) => i !== place ? [one] : next ? [next] : []));
   return <div className="conditions">
     {where.map((condition, i) => <div className="condition" key={i}>

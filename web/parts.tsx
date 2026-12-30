@@ -67,13 +67,15 @@ const LOOKS = [
 const UNKNOWN = look("#4c5d68", "#e9eef1", "#c3d0d8", "#2b3a43", "dot", "round-rectangle");
 const TERMS: Record<string, IconName> = { class: "class", relationship: "out", rule: "rule" };
 
-/** Looks for the classes a reader may see. The first ones in label order get the most distinct ones. */
+/** Looks for the classes a reader may see. The first ones in label order get the most distinct ones. Later ones pair a colour with another icon, so 49 classes can be told apart. */
 export function looks(classes: { item: Item; count?: number }[]) {
   const places = new Map(classes.filter(({ count }) => count !== 0).map(({ item }, i) => [item.id, i]));
   return (item: Item): Look => {
     if (item.category !== "entity") return { ...UNKNOWN, icon: TERMS[item.category] };
     const place = item.type === undefined ? undefined : places.get(item.type);
-    return place === undefined ? UNKNOWN : LOOKS[place % LOOKS.length];
+    if (place === undefined) return UNKNOWN;
+    const { icon, shape } = LOOKS[(place + Math.floor(place / LOOKS.length)) % LOOKS.length];
+    return { ...LOOKS[place % LOOKS.length], icon, shape };
   };
 }
 export type LookOf = ReturnType<typeof looks>;

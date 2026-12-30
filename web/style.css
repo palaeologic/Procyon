@@ -80,6 +80,7 @@ label.check > input { width: 18px; min-height: 18px; margin: 0; accent-color: va
 .shell { height: 100dvh; display: flex; flex-direction: column; }
 .top { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 0 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 9px; font-size: 1.22rem; letter-spacing: -.02em; margin-right: 14px; }
+.brand b { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top nav { display: flex; gap: 3px; }
 .top nav button, .panels button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 13px; border: 0; border-radius: 9px; background: none; font-weight: 580; color: var(--muted); }
 .top nav button:hover, .panels button:hover { color: var(--ink); background: var(--raised); }
@@ -90,7 +91,7 @@ label.check > input { width: 18px; min-height: 18px; margin: 0; accent-color: va
 .freshness.stale { background: var(--amber-soft); border-color: transparent; color: var(--amber); }
 .freshness.stale b { color: inherit; }
 .spacer { flex: 1; }
-.person { padding-left: 10px; border-left: 1px solid var(--line); font-weight: 580; font-size: .92rem; }
+.person { white-space: nowrap; padding-left: 10px; border-left: 1px solid var(--line); font-weight: 580; font-size: .92rem; }
 .banner { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 16px; background: var(--amber-soft); color: var(--amber); font-weight: 550; }
 .banner .button { min-height: 30px; color: var(--ink); }
 .panels { display: none; }
@@ -147,6 +148,7 @@ label.check > input { width: 18px; min-height: 18px; margin: 0; accent-color: va
 .start, .beginning { flex: 1; overflow-y: auto; padding: clamp(24px, 7vh, 80px) clamp(20px, 6%, 72px); }
 .lead { color: var(--muted); font-size: 1.03rem; margin-top: 6px; }
 .classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 22px 0 30px; }
+.classes + .more { margin: -18px 0 30px; }
 .classes button, .ways-in button, .ways button { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); text-align: left; }
 .classes button:hover, .ways-in button:hover, .ways button:hover:not(:disabled) { border-color: var(--accent); box-shadow: var(--shadow); }
 .classes small, .ways small { display: block; }
