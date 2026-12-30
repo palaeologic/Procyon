@@ -19,7 +19,7 @@ interface Term { type: string; value: string | { subject: Term; predicate: Term;
 type Row = Record<string, Term | undefined>;
 interface Problem { message: string; line?: number; column?: number }
 type Answer =
-  | { names: string[]; rows: Row[]; json: string }
+  | { names: string[]; rows: Row[] }
   | { yes: boolean }
   | { text: string; file: "ttl" | "json" }
   | { problems: Problem[] };
@@ -77,7 +77,7 @@ async function send(language: Language, query: string, signal: AbortSignal): Pro
   if (value.errors) return { problems: value.errors.map(({ message, locations }) => ({ message, ...locations?.[0] })) };
   if (value.error) return { problems: [{ message: value.error, line: value.line, column: value.column }] };
   if (graphql) return { text: JSON.stringify(value.data, null, 2) + "\n", file: "json" };
-  return value.boolean === undefined ? { names: value.head.vars, rows: value.results.bindings, json: text } : { yes: value.boolean };
+  return value.boolean === undefined ? { names: value.head.vars, rows: value.results.bindings } : { yes: value.boolean };
 }
 
 export function Expert({ queries, open }: { queries: ReturnType<typeof useQueries>; open: (item: Item) => void }) {
@@ -134,7 +134,7 @@ export function Expert({ queries, open }: { queries: ReturnType<typeof useQuerie
 const summary = (answer: Answer) => "rows" in answer ? answer.rows.length ? plural(answer.rows.length, "row") : "No rows" : "yes" in answer ? answer.yes ? "Yes" : "No" : "Answer";
 
 function Shown({ result, open, goTo }: { result: Result; open: (item: Item) => void; goTo: (problem: Problem) => void }) {
-  const { can } = useData();
+  const { can, session: { notice } } = useData();
   const [parts, setParts] = useState(1);
   if ("yes" in result) return null;
   if ("problems" in result) {
@@ -143,10 +143,8 @@ function Shown({ result, open, goTo }: { result: Result; open: (item: Item) => v
   const table = "rows" in result, whole = table ? result.rows.length : result.text.length;
   const cut = table ? Math.min(parts * ROWS, whole) : parts * TEXT >= whole ? whole : result.text.lastIndexOf("\n", parts * TEXT) + 1 || parts * TEXT;
   return <>
-    {can("export") && <div className="row">
-      {table && <Button icon="save" label="Download as CSV" onClick={() => save("procyon-query.csv", "text/csv", asCsv(result.names, result.rows))}/>}
-      {table ? <Button icon="save" label="Download as JSON" onClick={() => save("procyon-query.json", "application/json", result.json)}/>
-        : <Button icon="save" label={`Download as ${result.file === "ttl" ? "Turtle" : "JSON"}`} onClick={() => save("procyon-query." + result.file, result.file === "ttl" ? "text/turtle" : "application/json", result.text)}/>}</div>}
+    {can("export") && <div className="row">{filesOf(result, notice).map(([name, ending, type, text]) =>
+      <Button key={name} icon="save" label={"Download as " + name} onClick={() => save("procyon-query." + ending, type, text())}/>)}</div>}
     {!table ? <Text text={result.text.slice(0, cut)} file={result.file} open={open}/> : whole > 0 && <div className="rows" role="region" aria-label="Rows" tabIndex={0}><table>
       <thead><tr>{result.names.map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
       {Array.from({ length: Math.ceil(cut / ROWS) }, (_, i) => <Rows key={i} names={result.names} rows={result.rows.slice(i * ROWS, (i + 1) * ROWS)} open={open}/>)}</table></div>}
@@ -178,9 +176,19 @@ function Text({ text, file, open }: { text: string; file: "ttl" | "json"; open: 
 
 const written = ({ type, value }: Term): string => typeof value === "string" ? (type === "bnode" ? "_:" : "") + value
   : `<<( ${[value.subject, value.predicate, value.object].map(written).join(" ")} )>>`;
-/** Numbers stay numbers, also negative ones. Everything else is made safe for a spreadsheet. */
-const asCsv = (names: string[], rows: Row[]) => [names, ...rows.map(row => names.map(name => row[name] ? written(row[name]) : ""))]
-  .map(line => line.map(one => /^-?\d+(\.\d+)?$/.test(one) ? one : cell(one)).join(",") + "\r\n").join("");
+/** The whole answer as files, each with the notice that belongs into every export. */
+function filesOf(result: Extract<Answer, { rows: unknown } | { text: string }>, notice?: string): [name: string, ending: string, type: string, text: () => string][] {
+  const json = (value: object) => () => JSON.stringify({ notice, ...value }, null, 2) + "\n";
+  if ("text" in result) {
+    return result.file === "json" ? [["JSON", "json", "application/json", json({ data: JSON.parse(result.text) as unknown })]]
+      : [["Turtle", "ttl", "text/turtle", () => (notice ? `# ${notice.replace(/\s+/g, " ")}\n` : "") + result.text]];
+  }
+  const { names, rows } = result;
+  // Numbers stay numbers, also negative ones. Everything else is made safe for a spreadsheet.
+  const csv = () => [names, ...rows.map(row => names.map(name => row[name] ? written(row[name]) : "")), ...notice ? [[notice]] : []]
+    .map(line => line.map(one => /^-?\d+(\.\d+)?$/.test(one) ? one : cell(one)).join(",") + "\r\n").join("");
+  return [["CSV", "csv", "text/csv", csv], ["JSON", "json", "application/json", json({ head: { vars: names }, results: { bindings: rows } })]];
+}
 
 /** What this reader can open in Explore, by its address. The others stay addresses. */
 function useItems(iris: string[]): Map<string, Item> {

@@ -128,17 +128,22 @@ test("a long list is shown part by part, and downloaded as a whole", async ({ pa
     const [file] = await Promise.all([page.waitForEvent("download"), answer(page).getByRole("button", { name }).click()]);
     return [file.suggestedFilename(), readFileSync(await file.path(), "utf8")];
   };
+  // Like every export, it ends with the notice of this deployment.
+  const NOTICE = "A recorded connection is not evidence of safety, potency, specificity or clinical suitability.";
   const [name, csv] = await download("Download as CSV");
-  expect([name, csv.trimEnd().split("\r\n").length]).toEqual(["procyon-query.csv", 451]);
+  expect([name, csv.trimEnd().split("\r\n").length]).toEqual(["procyon-query.csv", 452]);
   // A spreadsheet must not run what a text says. Numbers stay numbers.
   await ask(page, 'SELECT ?a ?b { VALUES (?a ?b) { ("=1+1" -5) ("a, \\"b\\"" 2.5) ("x"@en UNDEF) } }');
   await expect(rows).toHaveCount(3);
-  expect(await download("Download as CSV")).toEqual(["procyon-query.csv", "a,b\r\n'=1+1,-5\r\n\"a, \"\"b\"\"\",2.5\r\nx,\r\n"]);
+  expect(await download("Download as CSV")).toEqual(["procyon-query.csv", `a,b\r\n'=1+1,-5\r\n"a, ""b""",2.5\r\nx,\r\n"${NOTICE}"\r\n`]);
   const [, json] = await download("Download as JSON");
-  expect(JSON.parse(json)).toMatchObject({ head: { vars: ["a", "b"] }, results: { bindings: [{ a: { type: "literal", value: "=1+1" } }, {}, { a: { "xml:lang": "en" } }] } });
+  expect(JSON.parse(json)).toMatchObject({ notice: NOTICE, head: { vars: ["a", "b"] }, results: { bindings: [{ a: { type: "literal", value: "=1+1" } }, {}, { a: { "xml:lang": "en" } }] } });
   await ask(page, `CONSTRUCT { ?s ${LABEL} ?o } { ?s ${LABEL} ?o FILTER(?o = "Target 014") }`);
   await expect(answer(page).getByRole("button", { name: /Turtle/ })).toBeVisible();
-  expect(await download("Download as Turtle")).toEqual(["procyon-query.ttl", expect.stringContaining('"Target 014"')]);
+  expect(await download("Download as Turtle")).toEqual(["procyon-query.ttl", expect.stringMatching(new RegExp(`^# ${NOTICE}\n<https://example.org/procyon/demo/id/target014> .*"Target 014"`))]);
+  await ask(page, '{ record(id: "target014") { label } }', "GraphQL");
+  await expect(answer(page)).toContainText('"label": "Target 014"');
+  expect(JSON.parse((await download("Download as JSON"))[1])).toEqual({ notice: NOTICE, data: { record: { label: "Target 014" } } });
 });
 
 test("a program asks with a token made here, until its owner signs out", async ({ page, as, request }) => {
