@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { identifier, list, map, oneOf, pattern, shape, text } from "../contract/check.ts";
 import { CAPABILITIES, type AccessAnswer, type AccessCatalog, type AccessQuestion, type Capability } from "../contract/session.ts";
 import { digest } from "../engine/digest.ts";
+import type { ReleaseSource } from "./releases.ts";
 
 /** Who someone is: an issuer and the name it gave them. Never an email address, which can be reassigned. */
 export interface Identity { issuer: string; subject: string }
@@ -53,6 +54,16 @@ export class CatalogFile implements AccessProvider {
       this.known = { mark, catalog: catalog as AccessCatalog };
     }
     return resolve(this.known.catalog, who);
+  }
+}
+
+/** Without access rules, everyone who can sign in may see everything that is live. The identity provider decides who that is. */
+export class Everyone implements AccessProvider {
+  constructor(private readonly releases: Pick<ReleaseSource, "live">) {}
+
+  async decide() {
+    const { graphs } = await this.releases.live();
+    return decision(graphs.map(graph => graph.id), [...CAPABILITIES]);
   }
 }
 

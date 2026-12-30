@@ -6,7 +6,7 @@ import type { GraphqlRequest } from "../engine/graphql.ts";
 import { snapshotOf } from "../engine/scope.ts";
 import type { Question } from "../engine/sparql.ts";
 import { body, json, MOST_BYTES } from "./http.ts";
-import { Refused, type Plan, type Pool } from "./pool.ts";
+import { Refused, type Answers, type Plan } from "./pool.ts";
 import type { Live } from "./releases.ts";
 import type { SparqlPool } from "./sparql.ts";
 
@@ -48,7 +48,7 @@ export const ended = (language: Language) =>
   explain(language, new Unanswered(401, "This token doesn't work. It may have ended, or your access has changed. Create a new one in Procyon."));
 
 /** Answers one question from the graphs in the plan, and from nothing else. */
-export async function ask(language: Language, request: Request, plan: Plan, pool: Pool, sparql: SparqlPool): Promise<Response> {
+export async function ask(language: Language, request: Request, plan: Plan, pool: Answers, sparql: SparqlPool): Promise<Response> {
   if (request.method !== "POST" || new URL(request.url).search) {
     throw new Unanswered(405, "Send the question in the body of a POST request. An address ends up in logs and in the history of a browser.");
   }
@@ -116,7 +116,7 @@ export function identifiers(iri: string, namespaces: Live["namespaces"]): string
 }
 
 /** What the app calls the records and terms at these addresses. One that is hidden and one that is invented are both left out. */
-export async function items(iris: string[], plan: Plan, namespaces: Live["namespaces"], pool: Pool, sparql: SparqlPool, signal: AbortSignal): Promise<string> {
+export async function items(iris: string[], plan: Plan, namespaces: Live["namespaces"], pool: Answers, sparql: SparqlPool, signal: AbortSignal): Promise<string> {
   // Namespaces serve every graph. If other addresses got this far, a prefix could tell that something hidden has one.
   const known = await sparql.known(plan, iris, signal);
   return pool.run(plan, { kind: "items", ids: Object.fromEntries(known.map(iri => [iri, identifiers(iri, namespaces)])) }, signal);

@@ -26,6 +26,8 @@ A deployment that ignores [docs/deploy.md](docs/deploy.md), such as a server rea
 
 An organisation publishes several graphs. Each reader may see some of them. The main promise is that **a reader learns nothing about the others**, not even that they exist.
 
+This promise needs [access rules](docs/deploy.md#access). Without them everyone who can sign in sees every graph, and the server says so in its log when it starts.
+
 | Measure | How it works |
 |---|---|
 | One index per exact set of graphs | A separate worker answers for each set. It opens only the files of those graphs, so data hidden from its readers is not in its memory. Counts, search results, paths and suggestions come from that index alone. |

@@ -55,6 +55,17 @@ function Notes({ notes }: { notes: Note[] }) {
     <Icon name={NOTE_ICONS[reason]} size={16}/><span><b>{NOTES[reason]}.</b> {text} <small>{from(graphs, graph)}</small></span></p>);
 }
 
+/** Values with their source. When all have the same one, it is said once. */
+function Attributes({ facts }: { facts: Fact[] }) {
+  const { graphs } = useData();
+  const [first] = facts, same = facts.every(({ graph }) => graph === first.graph);
+  return <Section title="Attributes">
+    <dl className="attributes">{facts.map(fact => <div key={fact.id}><dt><ItemLink item={fact.predicate}/></dt>
+      <dd>{nameOf(fact.object)}{!same && <Source graphs={graphs} id={fact.graph} kind={fact.kind}/>}</dd></div>)}</dl>
+    {same && <p><Source graphs={graphs} id={first.graph} kind={first.kind}/></p>}
+  </Section>;
+}
+
 function RecordDetails({ item }: { item: Item }) {
   const { graphs, lookOf, can } = useData();
   const { work, follow, hide, startFrom } = useExplorer();
@@ -71,14 +82,13 @@ function RecordDetails({ item }: { item: Item }) {
     {known.description && <p>{known.description}</p>}
     <Notes notes={notes}/>
     <Connections item={known}/>
-    {attributes.length > 0 && <Section title="Attributes"><dl className="attributes">{attributes.map(fact => <div key={fact.id}>
-      <dt><ItemLink item={fact.predicate}/></dt><dd>{nameOf(fact.object)}<Source graphs={graphs} id={fact.graph} kind={fact.kind}/></dd></div>)}</dl></Section>}
+    {attributes.length > 0 && <Attributes facts={attributes}/>}
     {types.length > 0 && <Section title="Classes"><ul className="list">{types.map(fact => <li key={fact.id}>
       {isItem(fact.object) && <ItemLink item={fact.object}/>}<Source graphs={graphs} id={fact.graph} kind={fact.kind}/>
       {fact.kind === "Calculated" && <Button label="Why?" kind="text" onClick={() => follow({ kind: "why", fact })}/>}</li>)}</ul></Section>}
     <ListState pages={about} what="this record"/>
     {!types.length && <p className="source-line">Listed by {from(graphs, known.graph)}</p>}
-    {can("history") && <Changes id={item.id}/>}
+    {can("history") && !graphs.some(graph => graph.live) && <Changes id={item.id}/>}
     {work && <div className="row">
       {work.seed.id !== item.id && <Button icon="explore" label="Start from here" onClick={() => startFrom(known)}/>}
       {present && work.seed.id !== item.id && <Button icon="hide" label="Take off the graph" onClick={() => hide(item.id)}/>}
@@ -153,7 +163,7 @@ function LinkDetails({ fact }: { fact: Fact }) {
     <p><Source graphs={graphs} id={fact.graph} kind={fact.kind}/></p>
     {fact.kind === "Calculated"
       ? <Button icon="info" label="Why?" kind="main" onClick={() => follow({ kind: "why", fact })}/>
-      : graph && <p className="hint">Read from its source on {moment(graph.sourceAt)}. Released on {moment(graph.releasedAt)}.</p>}
+      : graph && <p className="hint">{graph.live ? "Read from the database just now. It has not been checked or released." : <>Read from its source on {moment(graph.sourceAt)}. Released on {moment(graph.releasedAt)}.</>}</p>}
     {fact.predicate.description && <Section title={fact.predicate.label}><p>{fact.predicate.description}</p></Section>}
   </>;
 }

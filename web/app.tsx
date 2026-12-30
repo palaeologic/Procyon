@@ -12,7 +12,7 @@ import { ExplorerContext, useExplorerState } from "./explorer";
 import { Button, Icon, Logo, type IconName } from "./parts";
 import { fetchView, Saved, takeView } from "./saved";
 import type { SearchState } from "./search";
-import { day } from "./words";
+import { day, moment } from "./words";
 
 type Section = "explore" | "ask" | "query" | "definitions" | "saved";
 const SECTIONS: [Section, string, IconName][] = [["explore", "Explore", "explore"], ["ask", "Ask", "ask"], ["query", "Query", "code"], ["definitions", "Definitions", "book"], ["saved", "Saved views", "saved"]];
@@ -66,7 +66,7 @@ function Shell({ signOut }: { signOut: () => void }) {
     <a className="skip" href="#main">Skip to the main part</a>
     <div className="shell">
       <header className="top">
-        <div className="brand"><Logo/><b>{session.title}</b></div>
+        <div className="brand"><Logo/><b title={session.title}>{session.title}</b></div>
         <nav aria-label="Sections">{SECTIONS.filter(([key]) => (key !== "saved" || can("save")) && (key !== "query" || can("query"))).map(([key, label, icon]) =>
           <button key={key} type="button" title={label} aria-current={section === key ? "page" : undefined} onClick={() => setSection(key)}><Icon name={icon}/><span>{label}</span></button>)}</nav>
         <Freshness onClick={() => setAbout(true)}/>
@@ -111,14 +111,22 @@ function Ending() {
 
 /** Always visible: how fresh the data on screen is. */
 function Freshness({ onClick }: { onClick: () => void }) {
-  const { graphs, catalog } = useData();
+  const { graphs, catalog, session } = useData();
   if (!graphs.length) return <span className="spacer"/>;
   const late = graphs.filter(graph => graph.stale);
   const sources = graphs.filter(graph => graph.role === "records");
   const newest = [...sources.length ? sources : graphs].sort((a, b) => b.releasedAt.localeCompare(a.releasedAt))[0];
+  if (newest.live) {
+    const missing = graphs.filter(graph => graph.missing), named = (missing.length ? missing : graphs);
+    return <button type="button" className={missing.length ? "freshness stale" : "freshness"} onClick={onClick} title="About this data">
+      <Icon name={missing.length ? "warning" : "data"} size={16}/>
+      <span><b>{missing.length ? "No answer from" : "Live"}</b>{missing.length ? " " : " · "}{named[0].origin}{named.length > 1 && ` and ${named.length - 1} more`}</span>{catalog.loading && <span className="unseen">Loading</span>}
+    </button>;
+  }
   return <button type="button" className={late.length ? "freshness stale" : "freshness"} onClick={onClick} title="About this data">
     <Icon name={late.length ? "warning" : "data"} size={16}/>
     <span>{late.length ? <><b>Out of date:</b> {late[0].origin}{late.length > 1 && ` and ${late.length - 1} more`}</>
+      : session.mode === "local" ? <><b>From your files</b>, read on {moment(newest.sourceAt)}</>
       : <><b>Up to date</b> · {newest.origin} version {newest.version}, {day(newest.releasedAt)}</>}</span>{catalog.loading && <span className="unseen">Loading</span>}
   </button>;
 }

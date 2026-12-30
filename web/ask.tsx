@@ -3,7 +3,7 @@ import { LIMITS, type Item } from "../contract/explorer";
 import { Conditions, emptyQuestion, size, useNames } from "./builder";
 import { useAnswer, useData } from "./data";
 import { Button, Icon, ListState, Mark } from "./parts";
-import { interpret, inWords, isLink, type Question, type Reading, type Schema } from "./question";
+import { interpret, inWords, isLink, withNoun, type Question, type Reading, type Schema } from "./question";
 import { from, number, plural } from "./words";
 
 /** Questions without a query language: build one from menus, or write it and see how it was understood. */
@@ -64,8 +64,8 @@ function examplesFor(schema: Schema): string[] {
   const links = schema.relationships.filter(term => !term.literal && term.links > 0 && term.from.length === 1 && label(term.from[0])).sort((a, b) => b.links - a.links);
   const busy = links.find(term => term.links > 20), rare = links.at(-1);
   return [
-    ...busy ? [`Which ${label(busy.from[0])} records have at least 5 ${busy.item.label}${/link$/i.test(busy.item.label) ? "s" : " links"}?`] : [],
-    ...rare ? [`Which ${label(rare.from[0])} records have no ${rare.item.label}?`] : [],
+    ...busy ? [`Which ${label(busy.from[0])} records have at least 5 ${withNoun(busy.item.label, "link", true)}?`] : [],
+    ...rare ? [`Which ${label(rare.from[0])} records have no ${withNoun(rare.item.label, "link", false)}?`] : [],
   ];
 }
 
@@ -76,7 +76,7 @@ function Answer({ question, schema, names, open }: { question: Question; schema:
   const links = question.where.filter(isLink);
   const label = (id: string) => schema.relationships.find(({ item }) => item.id === id)?.item.label ?? id;
   return <section className="answer" aria-label="Answer">
-    <h2>{answer.last?.total === undefined ? "Looking…" : answer.last.total ? plural(answer.last.total, "record") : "No records match"}</h2>
+    <h2>{answer.last?.total === undefined ? answer.loading ? "Looking…" : matches.length ? "Records that match" : "No answer" : answer.last.total ? plural(answer.last.total, "record") : "No records match"}</h2>
     <p className="hint">{inWords(question, schema, names)}. {!answer.last?.total && answer.last?.complete && "Something that isn't recorded here may still exist at the source."}</p>
     {matches.length > 0 && <table><thead><tr><th scope="col">Record</th>{links.map((one, i) => <th scope="col" key={i}>{label(one.predicate)}</th>)}<th scope="col">Source</th></tr></thead>
       <tbody>{matches.map(({ item, counts }) => <tr key={item.id}><td><span className="named"><Mark look={lookOf(item)} size={24}/>
