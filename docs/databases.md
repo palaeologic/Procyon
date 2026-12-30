@@ -1,0 +1,239 @@
+# Databases
+
+Procyon can show the tables of a SQL database as a graph. A row becomes a record, a column becomes an attribute, and a foreign key becomes a link. It reads PostgreSQL (13 or newer) and SQLite. The code for MySQL and MariaDB is written, but **nobody has run it yet**.
+
+There are two ways:
+
+| | Snapshot | Live |
+|---|---|---|
+| What happens | The data is copied into a release | The database is asked for every answer |
+| Someone changes a row | You see it after the next import | You see it with the next question |
+| Checked before anyone sees it | Yes | No |
+| "What changed", and going back to an earlier version | Yes | No |
+| Conclusions, and "Why?" | Yes | No |
+| The database has to run | While it is read | All the time |
+
+Use a snapshot for data that people rely on. Use a live view to look at what is there right now.
+
+## Look at your own database
+
+```sh
+bun run open postgres://reader@localhost/lab                         # a snapshot
+bun run open --live postgres://reader@localhost/lab                  # live
+bun run open --live postgres://reader@localhost/lab sqlite:genes.db  # two databases, one graph
+```
+
+Only you can open the page, and only on this computer.
+
+## Addresses and passwords
+
+| Address | Database |
+|---|---|
+| `postgres://USER@HOST:PORT/NAME` | PostgreSQL |
+| `mysql://USER@HOST:PORT/NAME`, `mariadb://…` | MySQL, MariaDB |
+| `sqlite:FILE` | A file |
+
+Procyon calls a database what it is called there. To choose another name, put it in front: `lab=postgres://reader@localhost/main`. The mapping, access rules and messages use this name.
+
+**Don't type a password into an address.** Other people who use the computer can read it there. Put it into the variable `PGPASSWORD` or `MYSQL_PWD`, or into a file that only you can read, and name that file in the address:
+
+```sh
+bun run open --live 'postgres://reader@db.example.org/lab?password_file=/home/me/.lab-password'
+```
+
+An address can end with these options:
+
+| Option | Meaning |
+|---|---|
+| `password_file` | File with the password |
+| `password_env` | Environment variable with the password, if several databases need different ones |
+| `sslmode` | How the connection is protected: `verify-full`, `require`, `prefer` or `disable` |
+| `sslrootcert` | Certificate of a private authority that signed the certificate of the server |
+| `host`, `user` | For a socket, such as `host=/var/run/postgresql` |
+
+**The connection to another computer is encrypted**, and the server has to prove who it is with a valid certificate (`verify-full`). If the address asks for less, the terminal says what that means. On your own computer, Procyon uses encryption if the server offers it.
+
+Messages name a database, a table or a check. They never repeat an address, a password or data.
+
+## Procyon only reads
+
+The database itself makes sure of it. PostgreSQL gets a read-only session, MySQL read-only transactions, and an SQLite file is opened for reading. A statement ends by itself after ten seconds in a live view and after two minutes in an import. Procyon uses at most eight connections to a server, or four processes for a file.
+
+Still, give Procyon an account of its own that may only read. It can't show what this account can't read:
+
+```sql
+CREATE ROLE reader LOGIN PASSWORD '<long random password>';
+GRANT USAGE ON SCHEMA public TO reader;
+GRANT SELECT ON lab_antibody, lab_marker TO reader;
+```
+
+If an SQLite database is in WAL mode, SQLite itself puts two small files next to it. Procyon then has to be allowed to write to that folder.
+
+## How tables become a graph
+
+A **mapping** says which table is which class. Without one, Procyon makes a guess from names, keys and comments:
+
+- A table that does nothing but join two others becomes one link between them.
+- A table whose key points at another table, as Django does it for inheritance, becomes a narrower class. Its rows are records of both classes.
+- `lab_celltype` with a column `added_on` becomes "Cell type" with "Added on". Comments become descriptions.
+- A record gets its name from a column such as `name`, `title`, `label` or `symbol`. Without one, it is called "Antibody 42".
+
+The terminal says what the guess leaves out, and how often:
+
+- tables that a framework keeps for itself, such as `django_*`, `auth_*`, sessions and migrations
+- tables and views without a key, because nothing can point at one of their rows
+- columns with files, images or other content that isn't text
+- columns whose names sound private, such as a password, a token or an e-mail address
+
+**Read the mapping before you show the data to others.** Names don't say everything. A column called `notes` can hold anything.
+
+### Change the mapping
+
+Write the guess to a file, change it, and use it for a snapshot or live:
+
+```sh
+bun run import postgres://reader@localhost/lab --write-mapping mapping.json
+bun run open --live postgres://reader@localhost/lab --mapping mapping.json
+```
+
+```json
+{
+  "v": 1, "title": "Example lab", "base": "https://example.org/lab/",
+  "classes": [
+    { "id": "Antibody", "label": "Antibody", "source": "lab", "table": "lab_antibody", "key": ["id"], "name": "name", "code": "catalogue_number",
+      "attributes": [{ "id": "Antibody_clone", "column": "clone", "label": "Clone", "datatype": "string" }] },
+    { "id": "Marker", "label": "Marker", "source": "lab", "table": "lab_marker", "key": ["id"], "name": "name", "attributes": [] },
+    { "id": "CellType", "label": "Cell type", "source": "lab", "table": "lab_celltype", "key": ["id"], "name": "name", "attributes": [] }
+  ],
+  "links": [
+    { "id": "Antibody_target", "label": "Target", "from": "Antibody", "to": "Marker", "columns": ["target_id"] },
+    { "id": "CellType_markers", "label": "Markers", "from": "CellType", "to": "Marker",
+      "through": { "table": "lab_celltype_markers", "from": ["celltype_id"], "to": ["marker_id"] } }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `title`, `base` | Name of the data as a whole, and the start of every address in a snapshot |
+| `source`, `schema`, `table` | Where the rows are. `source` is the name of the database. `schema` is only there for tables outside the usual one |
+| `key` | Columns that together are different in every row. Name some for a view, which has no key of its own |
+| `broader` | A broader class whose table has a row with the same key for the same record |
+| `name`, `code`, `about` | Columns with the name of a record, a short code that people know it by, and a text about it |
+| `attributes` | Other columns to show. `datatype` is `string`, `integer`, `decimal`, `double`, `boolean`, `date`, `dateTime` or `time` |
+| `columns`, `toColumns` | Columns of the first table that hold what the second has in its key, or in `toColumns` |
+| `through` | A table that joins the two |
+| `description` | What readers see as the meaning. Allowed for classes, attributes and links |
+
+The id of an attribute or a link starts with the id of its class and an underscore. Procyon refuses a field that it doesn't know, and says where it is.
+
+### Link two databases
+
+The guess never links one database to another. You can add such a link if a column on each side holds the same values. This one leads from a marker to its gene in a second database called `genes`:
+
+```json
+{ "id": "Marker_gene", "label": "Gene", "from": "Marker", "to": "Gene", "columns": ["gene_symbol"] }
+```
+
+The two values have to be the same letter for letter. If the column is an attribute already, take it out of `attributes` first, or give the link another id.
+
+### Names of records
+
+A record keeps one identifier in a snapshot and live, such as `Antibody-42`, or `Reading-P1-A1` for a key of two columns. It has at most 64 characters. A key with spaces or special characters is written in base64url. A key that is too long becomes a digest, which stays the same as long as the key does.
+
+## Take a snapshot
+
+```sh
+bun run import postgres://reader@localhost/lab --to lab.nt [--mapping mapping.json]
+```
+
+The file holds the classes, attributes, links and records as RDF. [Release](release.md#start-from-any-rdf-file) says how a file becomes a checked version for others. Everything from one database is from one moment, whatever is written meanwhile. Several databases are read at the same time, and each has a moment of its own.
+
+## Go live for an organisation
+
+`PROCYON_LIVE` names a file with the databases and takes the place of `PROCYON_RELEASES`. One server shows live databases or releases, never both. Every other setting stays as [Deploy](deploy.md#settings) describes it.
+
+```json
+{
+  "v": 1,
+  "mapping": "mapping.json",
+  "databases": [
+    { "id": "lab", "origin": "Laboratory", "address": "postgres://reader@db.example.org/lab?password_file=/run/secrets/lab" },
+    { "id": "genes", "origin": "Gene list", "address": "sqlite:/srv/genes.db" }
+  ]
+}
+```
+
+Readers see `origin` as the source. `mapping` is a path from this file, and the `source` of each class in it is one of these ids. Restart the server when you change this file, the mapping or a table that it names.
+
+**Access.** Each database is one graph. Give its id in your [access rules](deploy.md#access) like that of a released graph. Someone without access to a database gets no trace of it: no record, no count and no link into it.
+
+**The policy file** applies as well. The server never sends a text that it prohibits, and nobody can find a record by it. A record whose name is prohibited is called "Antibody 42", and its details say how many texts are held back. The database has to understand the patterns too, so use letters, `[classes]`, groups, `|` and `{counts}` up to 255. The server doesn't start with anything else.
+
+**When a database is away**, the others go on. Readers see which one is missing, and no total that leaves it out. The server tries again every few seconds. Its log says `database-failed` with the reason, and later `database-back`. A database whose tables aren't what the mapping says is treated the same way. `/ready` says nothing about the databases.
+
+## What a live view can't do
+
+- **Nothing in it was checked.** It can hold mistakes that a release would have refused, and two answers can differ because someone changed a row in between.
+- **There are no conclusions**, so there is no "Why?", and no "What changed".
+- **Some questions need a snapshot.** Asking for a text "from" or "to" something is one of them. Procyon then says that a live source can't answer.
+- **Numbers can be missing.** A number is exact or not there. Procyon gives up counting after 1.5 seconds. The numbers in the overview can be a minute old.
+- **Long lists are in the order of the database.** With more than 5,000 records, "Sample 10" comes before "Sample 9".
+- **Questions about links between databases** work with up to 10,000 different values. A search for a path gives up when one step has more than 20,000 links.
+- **Time can give something away.** Answers hold no trace of hidden data. But the databases are shared, so how long an answer takes can depend on what others do.
+
+## How long an answer takes
+
+An answer that isn't there after three seconds is given up, in the database too. Measured on 30 December 2026 on a laptop with an Apple M1 Pro, one question at a time, on a table with a million rows. Half of the answers were at least as fast:
+
+| Question | PostgreSQL, only primary keys | with indexes | SQLite, only primary keys | with indexes |
+|---|---|---|---|---|
+| Open a record | 0.3 ms | 0.3 ms | 0.2 ms | 0.1 ms |
+| Count its links | 29 ms | 0.4 ms | 58 ms | 0.2 ms |
+| Follow 1,000 links | 31 ms | 3 ms | 61 ms | 3 ms |
+| Follow a million links | 380 ms | 24 ms | 380 ms | 390 ms |
+| List all records by name | 390 ms | 45 ms | 380 ms | 42 ms |
+| Search for what isn't there | 120 ms | 29 ms | 370 ms | 370 ms |
+| Search for a part of 280 names | 230 ms | 230 ms | 590 ms | 590 ms |
+| Search for a word that is in every name | 1,020 ms | 1,050 ms | 1,580 ms | 1,580 ms |
+| The same, the next page | 1,200 ms | 1,290 ms | 2,350 ms | 2,350 ms |
+| Ask for a text in an attribute | 390 ms | 410 ms | 240 ms | 240 ms |
+| Ask for records with at least 900 links | 680 ms | 550 ms | 580 ms | 300 ms |
+| Ask for records without a link | 760 ms | 260 ms | 740 ms | 360 ms |
+| Find a path of up to 4 links | 65 ms | 1 ms | 150 ms | 1 ms |
+
+A snapshot of the same database, with three million links, took 8 seconds from PostgreSQL and 10 from SQLite. It needed about 30 MB of memory and wrote a file of 1 GB.
+
+`bun bench/databases.ts` measures SQLite on your own computer, and `sh packaging/ci/postgres.sh bun bench/databases.ts` PostgreSQL as well.
+
+### Indexes that help
+
+**Links.** Every column that points at another table needs an index. Django makes them by itself:
+
+```sql
+CREATE INDEX ON lab_antibody (target_id);
+```
+
+**Long lists by name**, in PostgreSQL and in SQLite:
+
+```sql
+CREATE INDEX ON lab_antibody (lower(name) COLLATE "C", id);
+CREATE INDEX antibody_by_name ON lab_antibody (lower(name) COLLATE BINARY, id);
+```
+
+**Search**, in PostgreSQL. The first index is for the columns that the mapping uses as `name` and `code`. The others are for names with letters outside the English alphabet, one for each of these columns:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX ON lab_antibody USING gin (lower(name) gin_trgm_ops, lower(catalogue_number) gin_trgm_ops);
+CREATE INDEX ON lab_antibody (id) WHERE octet_length(name) > char_length(name);
+CREATE INDEX ON lab_antibody (id) WHERE octet_length(catalogue_number) > char_length(catalogue_number);
+```
+
+Run `ANALYZE` afterwards. SQLite has no index that helps to search inside a name.
+
+## What we tested
+
+A live view and a release of the same data get the same questions, and have to give the same answers: every record, link, count, search, path and definition, and thousands of questions with conditions. The databases are a lab as Django would make it, one with composite keys, reserved words and circular links, and two databases that are linked. Other tests try to write, to find prohibited text and hidden databases, and to smuggle in SQL. They ran on PostgreSQL 16 and SQLite 3.51.
+
+Not tested: MySQL and MariaDB, other versions of PostgreSQL, and many people asking a live view at once.

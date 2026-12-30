@@ -117,6 +117,38 @@ describe.each(KINDS)("a connection to %s", kind => {
   });
 });
 
+test.each(["postgres", "mysql"])("a %s server that can't be reached holds nobody up", async scheme => {
+  let tried = 0;
+  const listen = (port: number) => Bun.listen({ hostname: "127.0.0.1", port, socket: { open() { tried++; }, data() { /* It never answers. */ } } });
+  const silent = listen(0), { port } = silent;
+  const open = () => connect(parseAddress(`away=${scheme}://reader@127.0.0.1:${port}/lab`));
+  const waiting = open(), start = performance.now();
+  await expect(waiting.rows(sql`SELECT 1`, AbortSignal.timeout(200))).rejects.toThrow("timed out");
+  expect(performance.now() - start).toBeLessThan(1000);
+  silent.stop(true);
+  await waiting.close();
+
+  const gone = open();
+  await expect(gone.rows(sql`SELECT 1`)).rejects.toThrow("away: nothing answers there");
+  // Nobody tries again for a moment, even if something listens by now.
+  tried = 0;
+  const back = listen(port);
+  await expect(gone.rows(sql`SELECT 1`)).rejects.toThrow("away: nothing answers there");
+  expect(tried).toBe(0);
+  back.stop(true);
+  await gone.close();
+});
+
+test("a file in WAL mode can be read while someone writes to it", async () => {
+  const { connection, change } = await make("sqlite", "wal", "PRAGMA journal_mode = WAL; CREATE TABLE box (id integer PRIMARY KEY); INSERT INTO box VALUES (1)");
+  const count = async () => Number((await connection.rows(sql`SELECT count(*) FROM box`))[0][0]);
+  expect(await count()).toBe(1);
+  await change("BEGIN IMMEDIATE; INSERT INTO box VALUES (2)");
+  expect(await count()).toBe(1);
+  await change("COMMIT");
+  expect(await count()).toBe(2);
+});
+
 test("a file that isn't there or isn't a database is refused, and never created", async () => {
   for (const [path, message] of [["sqlite:.local/none.sqlite3", "no such file"], ["sqlite:package.json", "isn't an SQLite database"]]) {
     const connection = connect(parseAddress(path));

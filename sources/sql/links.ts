@@ -3,17 +3,16 @@ import type { Condition, Direction, LinkCondition, ValueCondition } from "../../
 import { Stopped } from "../../engine/run.ts";
 import { fold } from "../../engine/text.ts";
 import type { Rows } from "./connect.ts";
-import { concat, containing, inOrder, like, whole } from "./dialect.ts";
-import { not, number, type Family, type Guard } from "./family.ts";
+import { containing, inOrder, like, whole } from "./dialect.ts";
+import { not, number, oneText, type Family, type Guard } from "./family.ts";
 import type { Attribute, Class, Link } from "./mapping.ts";
 import { at, filled, holds, isRecord, match, select, sides, texts } from "./query.ts";
-import { all, any, name, NOTHING, Sql, sql, type Kind } from "./statement.ts";
+import { all, any, join, name, NOTHING, Sql, sql, type Kind } from "./statement.ts";
 import type { Column } from "./structure.ts";
 import type { Asking, Full, Records } from "./records.ts";
-import { SEPARATOR } from "./values.ts";
 
-/** Values that one side of a link may have for the other to be found by them, when a statement can't join the two. */
-export const MOST_VALUES = 10_000;
+/** Values that may travel from one database to another for one link, and for all conditions of a question together. */
+const MOST_VALUES = 10_000, MOST_TOGETHER = 30_000;
 
 /** Both ends of a link seen from one of them. The joining table, if there is one, is in the database where the link starts. */
 export function ends({ from, to, columns, toColumns, through }: Link, direction: Direction) {
@@ -34,7 +33,7 @@ export async function leadsTo(ask: Asking, records: Records, link: Link, directi
   const family = records.of(far), place = family.place(far);
   if (!through) return all([family.is(far), holds(place, other, [values], family.kind)]);
   const joins = sql`FROM ${through.table} AS t WHERE ${all([holds("t", through.near, [values], records.kindOf(through.source)), filled("t", through.far)])}`;
-  if (through.source === far.source) return all([family.is(far), other.length === 1 ? isAmong(place, other[0], through.far[0], joins, family.kind) : sql`EXISTS (SELECT 1 ${joins} AND ${match(place, other, "t", through.far, family.kind)})`]);
+  if (through.source === far.source) return all([family.is(far), other.length === 1 ? isJoined(place, other[0], through.far[0], joins, family.kind) : sql`EXISTS (SELECT 1 ${joins} AND ${match(place, other, "t", through.far, family.kind)})`]);
   // The far side is in another database, so its values have to travel.
   const found = await ask.rows(through.source, sql`SELECT DISTINCT ${select(texts("t", through.far, records.kindOf(through.source)))} ${joins} LIMIT ${MOST_VALUES + 1}`);
   if (found.length > MOST_VALUES) throw new Stopped("budget");
@@ -42,7 +41,7 @@ export async function leadsTo(ask: Asking, records: Records, link: Link, directi
 }
 
 /** Every database is quick with this form, while some look at every row for the same thing with EXISTS. */
-function isAmong(place: string, column: Column, value: Column, joins: Sql, kind: Kind): Sql {
+function isJoined(place: string, column: Column, value: Column, joins: Sql, kind: Kind): Sql {
   const [left, right] = sides(place, column, "t", value, kind);
   return sql`${left} IN (SELECT ${right} ${joins})`;
 }
@@ -63,56 +62,94 @@ export async function lookup(rows: Rows, table: Sql, where: Sql, by: readonly Co
   const read = await rows(sql`SELECT ${select([...texts("t", by, kind), ...texts("t", wanted, kind)])} FROM ${table} AS t WHERE ${all([where, holds("t", by, distinct, kind)])}${limit === undefined ? sql`` : sql` LIMIT ${limit + 1}`}`);
   if (limit !== undefined && read.length > limit) throw new Stopped("budget");
   for (const row of read) {
+    // An empty column leads nowhere.
+    if (row.includes(null)) continue;
     const value = JSON.stringify(row.slice(0, by.length));
     found.set(value, [...found.get(value) ?? [], row.slice(by.length) as string[]]);
   }
   return found;
 }
 
+/** What can be said about the neighbours that a link condition finds for a record. */
+interface Neighbours {
+  some: Sql;
+  none: Sql;
+  atLeast(count: number): Sql;
+  /** A statement with the key of a record and the number of its neighbours in each row. Records without any may be missing. */
+  numbers(records?: readonly Full[]): Sql;
+}
+/** Columns of a table in a statement of its own database. */
+interface Holding { source: string; kind: Kind; from: Sql; place: string; columns: readonly Column[] }
+/** Rows beside a record: their columns hold the same as some of the record's, and `number` counts what is in a group of them. */
+interface Beside extends Holding { where: Sql; number: Sql }
+
 /** Turns the conditions of a question into one for a statement. */
 export class Conditions {
   private count = 0;
+  private room = MOST_TOGETHER;
+  private readonly known = new Map<LinkCondition, Promise<Neighbours>>();
 
   constructor(private readonly ask: Asking, private readonly records: Records, private readonly guard: Guard, private readonly links: ReadonlyMap<string, Link>,
               private readonly attributes: ReadonlyMap<string, { one: Class; attribute: Attribute }>) {}
 
   async all(near: Family, conditions: readonly Condition[]): Promise<Sql> {
-    return all(await Promise.all(conditions.map(one => "direction" in one ? this.link(near, one) : this.value(near, one))));
+    return all(await Promise.all(conditions.map(async one => {
+      if (!("direction" in one)) return this.value(near, one);
+      const { count = 1 } = one, found = await this.neighbours(near, one);
+      return count === "none" ? found.none : count > 1 ? found.atLeast(count) : found.some;
+    })));
   }
 
-  /** How many neighbours a link condition finds for each record, as an expression. */
-  async neighbours(near: Family, condition: LinkCondition): Promise<Sql> {
-    const found = await this.beyond(near, condition);
-    return found ? sql`(SELECT count(DISTINCT ${identity(found.far)}) ${found.rows})` : number(0);
+  /** The same condition is looked into once, for finding records and then for their numbers. */
+  neighbours(near: Family, condition: LinkCondition): Promise<Neighbours> {
+    const found = this.known.get(condition) ?? this.find(near, condition);
+    this.known.set(condition, found);
+    return found;
   }
 
-  private async link(near: Family, condition: LinkCondition): Promise<Sql> {
-    const { count = 1 } = condition;
-    if (typeof count === "number" && count > 1) return sql`${await this.neighbours(near, condition)} >= ${number(count)}`;
-    const found = await this.beyond(near, condition);
-    const exists = found ? sql`EXISTS (SELECT 1 ${found.rows})` : NOTHING;
-    return count === "none" ? sql`NOT (${exists})` : exists;
-  }
-
-  /** The neighbours that count, as the end of a statement. Undefined if this link never starts from such a record. */
-  private async beyond(near: Family, { predicate, direction, type, item, where = [] }: LinkCondition): Promise<{ far: Family; rows: Sql } | undefined> {
+  private async find(near: Family, { predicate, direction, type, item, where = [] }: LinkCondition): Promise<Neighbours> {
     const link = this.links.get(predicate);
     if (!link && !this.attributes.has(predicate)) throw new Stopped("not-found");
     const kind = type === undefined ? undefined : this.records.classes.get(type);
     if (type !== undefined && !kind) throw new Stopped("not-found");
     const ref = item === undefined ? undefined : this.records.parse(item);
     if (item !== undefined && !(ref && (await this.records.read(this.ask, [ref])).size)) throw new Stopped("not-found");
-    if (!link) return undefined;
-    const side = ends(link, direction);
-    if (side.near.root !== near.root) return undefined;
-    if (side.near.source !== side.far.source) throw new Stopped("unsupported");
-    const far = this.records.of(side.far).as(`f${++this.count}`), through = `t${this.count}`;
-    const [place, start] = [far.place(side.far), near.place(side.near)];
-    const conditions = [far.is(side.far), ...kind ? [far.is(kind)] : [], ...ref ? [ref.root === far.root ? far.has(ref) : NOTHING] : []];
-    const nested = await this.all(far, where);
-    if (!side.through) return { far, rows: sql`FROM ${far.from} WHERE ${all([match(place, side.other, start, side.own, far.kind), ...conditions, nested])}` };
-    const joining = sql`JOIN ${side.through.table} AS ${name(through)} ON ${match(place, side.other, through, side.through.far, far.kind)}`;
-    return { far, rows: sql`FROM ${far.from} ${joining} WHERE ${all([match(through, side.through.near, start, side.own, far.kind), ...conditions, nested])}` };
+    const side = link && ends(link, direction);
+    // This link never starts from such a record.
+    if (side?.near.root !== near.root) return isAmong(near, near.root, near.root.key, []);
+    const { near: start, far: end, own, other, through } = side;
+    const far = this.records.of(end).as(`f${++this.count}`), joining = `t${this.count}`;
+    const wanted = all([far.is(end), ...kind ? [far.is(kind)] : [], ...ref ? [ref.root === far.root ? far.has(ref) : NOTHING] : [], await this.all(far, where)]);
+    // The far side, with the joining table if that is in the same database.
+    const there = { source: end.source, kind: far.kind, where: wanted, number: sql`count(DISTINCT ${far.whole()})` };
+    const beyond: Beside = through?.source === end.source
+      ? { ...there, from: sql`${far.from} JOIN ${through.table} AS ${name(joining)} ON ${match(far.place(end), other, joining, through.far, far.kind)}`, place: joining, columns: through.near }
+      : { ...there, from: far.from, place: far.place(end), columns: other };
+    if (start.source === end.source) return isBeside(near, start, own, beyond);
+
+    // No statement can look into two databases, so the values that join them travel.
+    const here = { source: start.source, kind: near.kind };
+    if (through?.source !== start.source) return isAmong(near, start, own, await this.travelling(beyond, { ...here, from: near.from, place: near.place(start), columns: own }));
+    const table: Holding = { ...here, from: sql`${through.table} AS ${name(joining)}`, place: joining, columns: through.far };
+    const values = await this.travelling(beyond, table);
+    const isOneOf = (values: Counted[]) => holds(joining, through.far, values.map(({ value }) => value), near.kind);
+    const value = oneText(texts(joining, through.far, near.kind), near.kind);
+    const sums = [...byCount(values)].map(([count, values]) => sql`${number(count)} * count(DISTINCT CASE WHEN ${isOneOf(values)} THEN ${value} END)`);
+    return isBeside(near, start, own, { ...table, where: isOneOf(values), columns: through.near, number: sums.length ? sql`(${join(sums, " + ")})` : number(0) });
+  }
+
+  /** What the far side holds in the columns that join it, with the number of records behind each. If that is too much, it is only asked for what the near side has. */
+  private async travelling({ source, kind, from, where, place, columns, number: count }: Beside, near: Holding): Promise<Counted[]> {
+    const exact = ({ place, columns, kind }: Pick<Holding, "place" | "columns" | "kind">) => texts(place, columns, kind).map(text => inOrder(text, kind));
+    const read = (...more: Sql[]) => this.ask.rows(source, sql`SELECT ${select([...exact({ place, columns, kind }), count])} FROM ${from} WHERE ${all([where, filled(place, columns), ...more])} GROUP BY ${positions(columns)} LIMIT ${MOST_VALUES + 1}`);
+    let found = await read();
+    if (found.length > MOST_VALUES) {
+      const known = await this.ask.rows(near.source, sql`SELECT DISTINCT ${select(exact(near))} FROM ${near.from} WHERE ${filled(near.place, near.columns)} LIMIT ${MOST_VALUES + 1}`);
+      if (known.length <= MOST_VALUES) found = await read(holds(place, columns, known as string[][], kind));
+    }
+    this.room -= found.length * columns.length;
+    if (found.length > MOST_VALUES || this.room < 0) throw new Stopped("budget");
+    return found.map(row => ({ value: row.slice(0, -1) as string[], count: Number(row.at(-1)) }));
   }
 
   private value(near: Family, { predicate, test, value = "" }: ValueCondition): Sql {
@@ -128,8 +165,48 @@ export class Conditions {
   }
 }
 
-/** One text for the key of a record, so that it can be counted once. */
-const identity = (family: Family): Sql => concat(family.keys().flatMap((part, i) => i ? [sql`${SEPARATOR}`, part] : [part]), family.kind);
+/** The numbers of the first columns of a statement, to group by them. */
+const positions = (columns: readonly unknown[]) => join(columns.map((_, i) => number(i + 1)), ", ");
+const tuple = (parts: readonly Sql[]) => sql`(${join(parts, ", ")})`;
+
+function isBeside(near: Family, start: Class, own: readonly Column[], { kind, from, where, place, columns, number: count }: Beside): Neighbours {
+  const pairs = own.map((column, i) => sides(place, columns[i], near.place(start), column, kind));
+  const [theirs, mine] = [pairs.map(([theirs]) => theirs), pairs.map(([, mine]) => mine)];
+  const rows = (...more: Sql[]) => sql`FROM ${from} WHERE ${all([where, filled(place, columns), ...more])}`;
+  // Without an index on these columns, SQLite would look through all rows for each record. This way it does so once.
+  const some = kind === "sqlite" ? sql`${tuple(mine)} IN (SELECT ${join(theirs, ", ")} ${rows()})` : sql`EXISTS (SELECT 1 ${rows(...pairs.map(pair => join(pair, " = ")))})`;
+  return {
+    some, none: kind === "sqlite" ? not(some) : sql`NOT (${some})`,
+    atLeast: least => sql`${tuple(mine)} IN (SELECT ${join(theirs, ", ")} ${rows()} GROUP BY ${positions(own)} HAVING ${count} >= ${number(least)})`,
+    numbers: records => {
+      const values = records && [holds(place, columns, records.map(({ texts }) => own.map(column => texts.get(column) ?? null)).filter((value): value is string[] => !value.includes(null)), kind)];
+      const counted = sql`SELECT ${select([...theirs, count])} ${rows(...values ?? [])} GROUP BY ${positions(own)}`;
+      return sql`SELECT ${select([...near.keys(), name("counted", "c" + own.length)])} FROM ${near.from} JOIN (${counted}) AS counted ON ${all(mine.map((one, i) => sql`${name("counted", "c" + i)} = ${one}`))} WHERE ${these(near, start, records)}`;
+    },
+  };
+}
+
+/** Values that came from another database, with the number of records behind each. */
+interface Counted { value: string[]; count: number }
+function byCount(values: readonly Counted[]): Map<number, Counted[]> {
+  const groups = new Map<number, Counted[]>();
+  for (const one of values) if (!groups.get(one.count)?.push(one)) groups.set(one.count, [one]);
+  return groups;
+}
+
+function isAmong(near: Family, start: Class, own: readonly Column[], values: readonly Counted[]): Neighbours {
+  const isOneOf = (values: readonly Counted[]) => holds(near.place(start), own, values.map(({ value }) => value), near.kind);
+  const some = isOneOf(values);
+  const count = values.length ? sql`CASE ${join([...byCount(values)].map(([count, values]) => sql`WHEN ${isOneOf(values)} THEN ${number(count)}`), " ")} ELSE 0 END` : number(0);
+  return {
+    some, none: not(some), atLeast: least => isOneOf(values.filter(({ count }) => count >= least)),
+    numbers: records => sql`SELECT ${select([...near.keys(), count])} FROM ${near.from} WHERE ${these(near, start, records)}`,
+  };
+}
+
+/** Some records, or all of a class. */
+const these = (near: Family, start: Class, records?: readonly Full[]) =>
+  records ? near.has(...records.map(({ key }) => ({ root: near.root, key }))) : all([near.is(near.root), near.is(start)]);
 
 const NUMBER = /^-?\d{1,30}(\.\d{1,30})?$/;
 

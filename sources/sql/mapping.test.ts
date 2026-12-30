@@ -1,4 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { awkward, clean, lab, make } from "./fixture.ts";
 import { guess } from "./guess.ts";
 import { bind, parseMapping, type Mapping } from "./mapping.ts";
@@ -143,4 +145,10 @@ describe("a mapping", () => {
     }
     expect(() => parseMapping("{canary", "mapping.json")).toThrow("mapping.json: not valid JSON");
   });
+});
+
+test("the example in the document can be used as it is", async () => {
+  const [example] = /(?<=```json\n)\{\n {2}"v": 1, "title"[^]*?(?=\n```)/.exec(readFileSync(join(import.meta.dir, "../../docs/databases.md"), "utf8"))!;
+  const structures = new Map([["lab", await readStructure((await make("sqlite", "documented", lab("sqlite"))).connection)]]);
+  expect(bind(parseMapping(example, "databases.md"), structures).links.map(({ id }) => id)).toEqual(["Antibody_target", "CellType_markers"]);
 });
