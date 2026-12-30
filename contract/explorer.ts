@@ -167,8 +167,11 @@ export interface Outputs {
   /** `contents` counts records by class, or calculated links by relationship. */
   catalog: { entries: { graph: Graph; contents: Count[] }[]; types: Count[] };
   schema: { classes: ClassTerm[]; relationships: RelationshipTerm[]; rules: Item[] };
-  /** `types` counts every match by class, before the class filter is applied. */
-  search: { items: Item[]; types: Count[] };
+  /**
+   * `types` counts every match by class, before the class filter is applied. `also` says, by
+   * identifier, under which other name an item was found whose own name doesn't match.
+   */
+  search: { items: Item[]; types: Count[]; also?: Record<string, string> };
   describe: { item: Item; types: Fact[]; notes: Note[]; attributes: Fact[] };
   relationshipCounts: { item: Item; groups: Group[] };
   expand: { edges: Fact[] };

@@ -60,7 +60,7 @@ test("an ontology with instances opens with one command, for one person, and lea
   await expect(page.getByRole("button", { name: "Saved views" })).toHaveCount(0);
 
   // Found by another name. Its links and their meaning come from the file.
-  await find(page, "killer t cell", /^Cytotoxic T cell/);
+  await find(page, "killer t cell", /^Cytotoxic T cell.*also called Killer T cell/);
   await expect(details(page)).toContainText("Kills cells that show a foreign peptide on MHC class I.");
   await page.getByRole("main").getByRole("button", { name: /Expresses/ }).click();
   await expect(page.locator(".detail-line")).toContainText("4 records, 3 links");

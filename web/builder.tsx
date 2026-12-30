@@ -86,7 +86,7 @@ export function RecordPicker({ type, onPick, label = "Find a record" }: { type?:
   return <div className="picker">
     <label htmlFor={id}>{label}</label>
     <input id={id} type="search" value={text} maxLength={96} autoComplete="off" spellCheck={false} onChange={event => setText(event.target.value)}/>
-    <div className="picker-list">{found.last?.data?.items.map(item => <ItemRow key={item.id} item={item} lookOf={lookOf} onClick={() => onPick(item)}/>)}
+    <div className="picker-list">{found.last?.data?.items.map(item => <ItemRow key={item.id} item={item} lookOf={lookOf} detail={found.last?.data?.also?.[item.id] && ` · also called ${found.last.data.also[item.id]}`} onClick={() => onPick(item)}/>)}
       {found.last?.total === 0 && <p className="hint">Nothing found.</p>}
       {!found.last?.data && <ListState pages={found} what="records"/>}</div>
   </div>;
