@@ -14,6 +14,7 @@ from .terms import (
     PROCYON, PROV, RANGE, RDF, RDFS, RESERVED, RULES, SAME, SAME_BY_RULE, SCHEMA, STANDARD,
     STANDARD_IRIS, SUBCLASS, SUBPROPERTY, TYPE, XSD, Names)
 from .text import DESCRIPTIONS, LABELS, plain_text
+from .typical import study
 
 CATEGORIES = {
     RDFS + "Class": "class",
@@ -96,6 +97,11 @@ def read_ontology(name: str, statements: Collection[Triple], names: Names,
     axioms = Axioms(rest, known, labels, attributes, rules)
     stated = {(names.id(one), key, names.id(other)) for one, key, other in axioms.facts}
     content.facts += stated.difference(content.facts)
+    if axioms.exists:
+        classes = {key for key, kind in content.categories.items() if kind == "class"}
+        certain = study(axioms, content.facts, classes, names, rules)
+        if certain.meets or certain.starts:
+            axioms = Axioms(rest, known, labels, attributes, rules, certain)
     # The words that people give a rule count more than those made from an axiom.
     written = axioms.rules | {
         one.rule.key: one for one in own(known | dict.fromkeys(attributes, "attribute"))}

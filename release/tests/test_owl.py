@@ -364,12 +364,13 @@ class CountTests(OwlCase):
         ontology = self.ontology(self.turtle)
         # Two unfit restrictions of four statements each, a hint, and a class from elsewhere.
         self.assertEqual(ontology.left_out, 2 * 4 + 2)
-        self.assertEqual(ontology.unused, {owl.EXISTS: 3})
+        # That each A has a C is no news, since only what has one is an A by definition.
+        self.assertEqual(ontology.unused, {owl.EXISTS: 2})
 
     def test_a_switch_that_is_off_leaves_out_all_of_it(self) -> None:
         ontology = self.ontology(self.turtle, ["rule_subclass"])
         self.assertEqual((ontology.own_rules, ontology.content.rules), ([], {}))
-        self.assertEqual(ontology.unused[owl.SWITCHED_OFF], 2)
+        self.assertEqual(ontology.unused, {owl.SWITCHED_OFF: 4})
         self.assertNotIn(("A", "rdfs_subClassOf", "B"), ontology.content.facts)
 
     def test_terms_that_are_not_declared(self) -> None:
