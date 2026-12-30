@@ -188,12 +188,12 @@ Both blocks belong inside `http`. We have not tested this example with nginx.
 [docs/release.md](release.md) describes the release configuration and every command. In short:
 
 ```sh
-python -m release check release.json --to /srv/procyon/releases     # writes nothing
+python -m release check release.json --to /srv/procyon/releases
 python -m release publish release.json --to /srv/procyon/releases
 python -m release status --to /srv/procyon/releases
 ```
 
-The server notices the new version by itself, builds the new index beside the old one, and switches when it is ready. If the new version isn't complete, intact and approved, the last good one stays and the log says why. The server's user needs to read the directory and must not be able to write to it.
+`check` writes nothing. The server notices the new version by itself, builds the new index beside the old one, and switches when it is ready. If the new version isn't complete, intact and approved, the last good one stays and the log says why. The server's user needs to read the directory and must not be able to write to it.
 
 **If you publish on another computer**, copy the folders `graphs/`, `rdf/` and `manifests/` first and `active.json` last. Copy it under another name and then rename it. Remove old files only after that.
 

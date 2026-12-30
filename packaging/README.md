@@ -65,7 +65,8 @@ Some files in the image are under licences that give you the right to change the
 git clone --branch bun-v1.5.0 https://github.com/oven-sh/bun
 cd bun
 git clone https://github.com/oven-sh/WebKit vendor/WebKit
-bun sync-webkit-source   # checks out the version that this Bun uses
+# Checks out the version that this Bun uses
+bun sync-webkit-source
 # change what you like in vendor/WebKit
 bun run build:local
 ```
