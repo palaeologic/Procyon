@@ -191,7 +191,7 @@ export class Conditions {
     if (!found || found.one.root !== near.root) return test === "absent" ? sql`1 = 1` : NOTHING;
     const { one, attribute: { column } } = found;
     const text = near.text(one, column);
-    const shown = this.guard.shown(text, near.kind);
+    const shown = this.guard.shown(text, near.kind, column.type);
     if (test === "present") return shown;
     if (test === "absent") return not(shown);
     return all([compare(at(near.place(one), column), text, column, test, value.trim(), near), shown]);

@@ -11,7 +11,7 @@ import type { Attribute, Class, Link } from "./mapping.ts";
 import { pairsOf } from "./paths.ts";
 import { at } from "./query.ts";
 import type { Asking, Full, Records, Selection } from "./records.ts";
-import { all, any, join, name, NOTHING, sql, type Sql } from "./statement.ts";
+import { all, any, join, name, NOTHING, sql, type Kind, type Sql } from "./statement.ts";
 import { asText, identify, literal, nameless, type Ref } from "./values.ts";
 
 /** What the records of a group share. Classes and records are named by their identifier, and know their place in the order of names. */
@@ -19,6 +19,7 @@ export type Key = { none: "missing" | "unreadable" } | { id: string; ref?: Ref; 
 export interface Group { key: Key[]; totals: Totals }
 export interface Grouped { whole: Totals; groups: Group[]; repeated: number }
 
+const NO_TEXT = (kind: Kind) => asText(sql`NULL`, { type: "uuid" }, kind);
 type Keyed = Extract<Ref, { key: string[] }> & { id: string };
 type Named = ReadonlyMap<string, { one: Class; attribute: Attribute }>;
 const LENGTHS = { year: 4, month: 7, day: 10 };
@@ -44,15 +45,15 @@ export class Groupings {
     const shared = sharedHops(by), start = this.follow(family, by[0].along?.slice(0, shared) ?? []);
     const ways = by.map(({ along = [] }) => start.last ? this.follow(start.last, along.slice(shared)) : { steps: [] });
     const keys = by.map((one, i) => this.keyOf(one, ways[i].last));
-    const columns = keys.flatMap(({ columns }) => columns).map(column => inOrder(column, family.kind));
+    const columns = keys.flatMap(({ columns }) => columns), titles = keys.map(({ title }) => title ?? NO_TEXT(family.kind));
     const isSingle = [start, ...ways].every(({ steps }) => steps.every(step => step.isSingle));
     const about = measured ? [measured.said, measured.reading] : [];
     const named = (parts: readonly Sql[], names: readonly string[]) => join(parts.map((part, i) => sql`${part} AS ${name(names[i])}`), ", ");
-    const groupNames = columns.map((_, i) => "g" + i), aboutNames = about.map((_, i) => ["said", "reading"][i]);
+    const beside = [...titles, ...about], groupNames = columns.map((_, i) => "g" + i), besideNames = [...titles.map((_, i) => "title" + i), ...about.map((_, i) => ["said", "reading"][i])];
     let rows: Sql;
     if (isSingle) {
       const joins = [start, ...ways].flatMap(({ steps }) => steps).map(({ tables, on }) => sql` LEFT JOIN ${tables} ON ${on}`);
-      rows = sql`SELECT ${named([...columns, ...about], [...groupNames, ...aboutNames])}, 0 AS again FROM ${join([family.from, ...joins], "")} WHERE ${where}`;
+      rows = sql`SELECT ${named([...columns, ...beside], [...groupNames, ...besideNames])}, 0 AS again FROM ${join([family.from, ...joins], "")} WHERE ${where}`;
     } else {
       // Several ways can lead from a record to one group, where it counts once.
       const own = family.root.key.map(column => at(family.place(family.root), column)), ownNames = own.map((_, i) => "r" + i);
@@ -60,17 +61,19 @@ export class Groupings {
       const tables = start.steps.length ? sql`${family.from} LEFT JOIN ${bracketed(join([chained(start.steps), ...inner], ""), start.steps.length + inner.length > 1)} ON ${start.steps[0].on}` : join([family.from, ...inner], "");
       const found = sql`CASE WHEN ${any(columns.map(column => sql`${column} IS NOT NULL`))} THEN 1 ELSE 0 END`;
       const record = join(ownNames.map(one => name(one)), ", ");
-      const each = sql`SELECT DISTINCT ${named([...own, ...columns, ...about, found], [...ownNames, ...groupNames, ...aboutNames, "found"])} FROM ${tables} WHERE ${where}`;
+      const each = sql`SELECT DISTINCT ${named([...own, ...columns, ...beside, found], [...ownNames, ...groupNames, ...besideNames, "found"])} FROM ${tables} WHERE ${where}`;
       const numbered = sql`SELECT one.*, sum(found) OVER (PARTITION BY ${record}) AS places, row_number() OVER (PARTITION BY ${record} ORDER BY found DESC) AS turn FROM (${each}) AS one`;
       // Nothing recorded is a group only for a record that has no other.
-      rows = sql`SELECT ${join([...groupNames, ...aboutNames].map(one => name(one)), ", ")}, CASE WHEN places > 1 AND turn = 1 THEN 1 ELSE 0 END AS again FROM (${numbered}) AS every WHERE found = 1 OR places = 0`;
+      rows = sql`SELECT ${join([...groupNames, ...besideNames].map(one => name(one)), ", ")}, CASE WHEN places > 1 AND turn = 1 THEN 1 ELSE 0 END AS again FROM (${numbered}) AS every WHERE found = 1 OR places = 0`;
     }
     const positions = join(columns.map((_, i) => number(i + 1)), ", ");
-    const found = await ask.rows(source, sql`SELECT ${join(groupNames.map(one => name(one)), ", ")}, sum(again), count(*), ${measured?.total ?? sql`NULL`} FROM (${rows}) AS every GROUP BY ${positions} LIMIT ${LIMITS.groups + 1}`);
+    // Each record of a group has the same title, so any of them will do.
+    const shown = [...groupNames.map(one => name(one)), ...titles.map((_, i) => sql`min(${name("title" + i)})`), sql`sum(again)`, sql`count(*)`, measured?.total ?? sql`NULL`];
+    const found = await ask.rows(source, sql`SELECT ${join(shown, ", ")} FROM (${rows}) AS every GROUP BY ${positions} LIMIT ${LIMITS.groups + 1}`);
     if (found.length > LIMITS.groups) throw new Stopped("budget");
     const groups = found.map((row): Group => {
       let from = 0;
-      const key = keys.map(({ columns, read }) => read(row.slice(from, from += columns.length) as (string | null)[]));
+      const key = keys.map(({ columns: own, read }, i) => read(row.slice(from, from += own.length).map(cell => cell === null ? null : String(cell)), row[columns.length + i]));
       return { key, totals: totalsOf(row.slice(-2), holds) };
     });
     return { whole: totalsOf((await whole)[0], holds), groups, repeated: found.reduce((sum, row) => sum + Number(row.at(-3)), 0) };
@@ -192,33 +195,31 @@ export class Groupings {
     return last ? { steps, last } : { steps: [] };
   }
 
-  /** What a group is called: the columns that say it, how to read them, and conditions about the last record. */
-  private keyOf(grouping: Grouping, last: Family | undefined): { columns: Sql[]; read: (cells: (string | null)[]) => Key; isThere: Sql; is: (value: string) => Sql } {
-    const nothing = asText(sql`NULL`, { type: "uuid" }, last?.kind ?? "sqlite"), missing: Key = { none: "missing" };
-    const nowhere = { columns: [nothing], read: () => missing, isThere: NOTHING, is: () => NOTHING };
+  /** What a group is called: the columns that say it, a title beside them, how to read them, and conditions about the last record. */
+  private keyOf(grouping: Grouping, last: Family | undefined): { columns: Sql[]; title?: Sql; read: (cells: (string | null)[], title: unknown) => Key; isThere: Sql; is: (value: string) => Sql } {
+    const missing: Key = { none: "missing" }, nowhere = { columns: [NO_TEXT(last?.kind ?? "sqlite")], read: () => missing, isThere: NOTHING, is: () => NOTHING };
     if (grouping.by === "value" && !this.attributes.has(grouping.predicate) && !this.links.has(grouping.predicate)) throw new Stopped("not-found");
     if (!last) return nowhere;
     const { root, kind, members } = last, isThere = sql`${at(last.place(root), root.key[0])} IS NOT NULL`;
     if (grouping.by === "class") {
-      return { ...nowhere, isThere, columns: [sql`CASE WHEN ${isThere} THEN ${asText(last.type, { type: "big" }, kind)} END`], read: ([place]) => {
+      return { ...nowhere, isThere, columns: [sql`CASE WHEN ${isThere} THEN ${last.type} END`], read: ([place]) => {
         if (place === null) return missing;
         const { id, label } = members[Number(place)];
         return { id, order: sortKey(label) };
       } };
     }
     if (grouping.by === "record") {
-      const title = root.name && last.text(root, root.name);
-      return { ...nowhere, isThere, columns: [...last.keys(), title ?? nothing], read: cells => {
+      return { ...nowhere, isThere, columns: last.keys(), title: root.name && last.text(root, root.name), read: (cells, title) => {
         if (cells[0] === null) return missing;
-        const key = cells.slice(0, -1) as string[];
-        return { id: identify(root, key), ref: { root, key }, order: sortKey(this.guard.visible(cells.at(-1)) ?? nameless(root, key)) };
+        const key = cells as string[];
+        return { id: identify(root, key), ref: { root, key }, order: sortKey(this.guard.visible(title) ?? nameless(root, key)) };
       } };
     }
     const found = this.attributes.get(grouping.predicate);
     if (found?.one.root !== root) return nowhere;
-    const { one, attribute: { column, type } } = found, { per } = grouping, text = last.text(one, column), shown = this.guard.shown(text, kind), whole = stated(text, type, kind);
+    const { one, attribute: { column, type } } = found, { per } = grouping, text = last.text(one, column), shown = this.guard.shown(text, kind, column.type), whole = stated(text, type, kind);
     const said = per ? sql`CASE WHEN ${isDated(whole, kind)} THEN substr(${whole}, 1, ${number(LENGTHS[per])}) ELSE ${UNREADABLE} END` : whole;
-    return { columns: [sql`CASE WHEN ${shown} THEN ${said} END`], isThere: shown, is: value => all([shown, sql`${inOrder(said, kind)} = ${value}`]), read: ([cell]) => {
+    return { columns: [inOrder(sql`CASE WHEN ${shown} THEN ${said} END`, kind)], isThere: shown, is: value => all([shown, sql`${inOrder(said, kind)} = ${value}`]), read: ([cell]) => {
       if (cell === null) return missing;
       if (cell === UNREADABLE) return { none: "unreadable" };
       const value = per ? cell : literal(cell, type)?.value ?? cell;
@@ -229,9 +230,10 @@ export class Groupings {
   /** What each record states for an attribute, ready to be added up. */
   private measure(family: Family, of: string, holds: Holds): { said: Sql; reading: Sql; total: Sql } | undefined {
     const { kind } = family, found = this.attributes.get(of), total = numbers(sql`reading`, sql`said`, holds, kind);
-    if (found?.one.root !== family.root) return { said: number(0), reading: asText(sql`NULL`, { type: "uuid" }, kind), total: sql`NULL` };
-    const { one, attribute: { column, type } } = found, text = family.text(one, column), shown = this.guard.shown(text, kind);
-    return { said: sql`CASE WHEN ${shown} THEN 1 ELSE 0 END`, reading: sql`CASE WHEN ${shown} THEN ${reading(at(family.place(one), column), column, stated(text, type, kind), holds, kind)} END`, total };
+    if (found?.one.root !== family.root) return { said: number(0), reading: NO_TEXT(kind), total: sql`NULL` };
+    const { one, attribute: { column, type } } = found, text = family.text(one, column), shown = this.guard.shown(text, kind, column.type);
+    // SQLite's function sees by itself where there is nothing to read.
+    return { said: kind === "sqlite" ? number(0) : sql`CASE WHEN ${shown} THEN 1 ELSE 0 END`, reading: sql`CASE WHEN ${shown} THEN ${reading(at(family.place(one), column), column, stated(text, type, kind), holds, kind)} END`, total };
   }
 }
 
