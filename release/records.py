@@ -11,7 +11,8 @@ from .errors import Problems
 from .ontology import Ontology
 from .reasoner import broader
 from .terms import (
-    COMMON, IDENTIFIER, PROCYON, RDF, RESERVED, STANDARD_IRIS, SUBCLASS, TYPE, XSD, Names)
+    COMMON, DIFFERENT, EQUIVALENT_CLASS, IDENTIFIER, PROCYON, RDF, RESERVED, STANDARD_IRIS,
+    SUBCLASS, TYPE, XSD, Names)
 from .text import CODES, DESCRIPTIONS, LABELS, is_plain, plain_text
 
 PUBLISHER_NOTES = {PROCYON + "uncertain": "uncertain", PROCYON + "note": "other"}
@@ -106,7 +107,7 @@ class RecordReader:
             else:
                 self._facts[fact] = file
             return None
-        if relation in COMMON:
+        if relation in COMMON or relation == DIFFERENT:
             return "literal where a record or class belongs"
         datatype = target.datatype.value
         if datatype == RDF + "langString" or datatype == XSD + "string":
@@ -142,7 +143,7 @@ class RecordReader:
 
     def _types(self) -> dict[str, str]:
         """The narrowest recorded class of each record, or the first by identifier of several."""
-        wider = broader(self._ontology.content.facts, SUBCLASS)
+        wider = broader(self._ontology.content.facts, SUBCLASS, EQUIVALENT_CLASS)
         recorded: dict[str, list[str]] = {}
         for key, predicate, target in self._facts:
             if predicate == TYPE:

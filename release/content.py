@@ -6,10 +6,10 @@ from itertools import chain
 import json
 from typing import Any
 
-from .reasoner import Fact, Proof
+from .reasoner import Fact, Proof, Value
+from .rules import WrittenRule
 from .terms import Names
 
-Value = tuple[str, str, str, str, str]
 Note = tuple[str, str, str]
 
 
@@ -28,6 +28,8 @@ class Content:
     types: dict[str, str] = field(default_factory=dict)
     # Ontology only: class, relationship or rule.
     categories: dict[str, str] = field(default_factory=dict)
+    # Ontology only: rules that aren't standard ones.
+    rules: dict[str, WrittenRule] = field(default_factory=dict)
     # Subject, predicate, object.
     facts: list[Fact] = field(default_factory=list)
     # Subject, predicate, value, datatype, language.
@@ -57,6 +59,7 @@ class Content:
         if self.proofs is None:
             self.facts.sort(key=fact_order)
         else:
+            # Identifier order, like the one in which proofs count the conclusions they rest on.
             order = sorted(range(len(self.facts)), key=lambda i: fact_order(self.facts[i]))
             self.facts = [self.facts[i] for i in order]
             self.proofs = [self.proofs[i] for i in order]
@@ -96,7 +99,8 @@ def project(content: Content, names: Names) -> Iterator[bytes]:
         fields["iris"] = lambda: [names.iri(key) for key in declared]
     if content.proofs is not None:
         fields["proofs"] = lambda: [
-            [position[proof.rule], proof.records, proof.ontology] for proof in content.proofs]
+            [position[proof.rule], proof.records, proof.ontology, proof.steps][
+                :3 if proof.steps == 1 else 4] for proof in content.proofs]
     # One field at a time keeps only that field's copy in memory.
     opening = b"{"
     for name in sorted(fields):

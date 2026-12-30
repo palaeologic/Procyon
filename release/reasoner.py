@@ -7,41 +7,117 @@ It only ever sees one record graph, so no conclusion can combine two audiences.
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Iterator, Sequence
 from hashlib import sha256
+from itertools import chain
 from typing import NamedTuple
 
-from .terms import CHAIN, DOMAIN, RANGE, SUBCLASS, SUBPROPERTY, TYPE
+from .derive import Candidate, Derivation, Fact, Path, Proof, TooMany, Value
+from .rules import Pattern, Rule
+from .terms import (
+    ASYMMETRIC, CHAIN, DIFFERENT, DISJOINT, DISJOINT_PROPERTY, DOMAIN, EQUIVALENT_CLASS,
+    EQUIVALENT_PROPERTY, FUNCTIONAL, INVERSE, INVERSE_FUNCTIONAL, IRREFLEXIVE, NOTHING, RANGE,
+    SAME, SUBCLASS, SUBPROPERTY, SYMMETRIC, TRANSITIVE, TYPE)
+
+__all__ = ["Fact", "Inference", "Proof", "Rule", "TooMany", "Value", "VERSION", "broader",
+           "fingerprint", "infer"]
 
 VERSION = "1.0"
 LONGEST_CHAIN = 4
 
-Fact = tuple[str, str, str]
-Path = tuple[int, ...]
 Links = dict[str, list[tuple[str, int]]]
-
-
-class Proof(NamedTuple):
-    rule: str
-    # Positions in the two sequences of facts given to `infer`, in reading order.
-    records: Path
-    ontology: Path
+Ways = dict[str, dict[str, Path]]
 
 
 class Inference(NamedTuple):
     conclusions: dict[Fact, Proof]
     # Records with a chain that goes on beyond the longest one calculated.
     unfinished: set[str]
+    # Records about which more would follow, but only with an explanation that is too long.
+    cut_short: set[str]
+    # Records about which not everything can be true, with the rule and the statements that show it.
+    contradictions: list[tuple[str, Proof]]
 
 
-def infer(records: Sequence[Fact], ontology: Sequence[Fact],
-          rules: Collection[str]) -> Inference:
-    """Apply the rules in order of precedence. A recorded fact is never concluded again."""
+# With only these rules, every proof rests on recorded facts alone.
+ONE_STEP = frozenset(("rule_subproperty", "rule_subclass", "rule_domain", "rule_range",
+                      "rule_chain"))
+
+
+def infer(records: Sequence[Fact], ontology: Sequence[Fact], rules: Collection[str],
+          values: Sequence[Value] = (), own: Collection[Rule] = (),
+          described: Collection[str] | None = None) -> Inference:
+    """Apply the rules in order of precedence. A recorded fact is never concluded again.
+
+    `rules` switches standard rules on, and `own` adds others. `described` holds the records that
+    this graph describes, because no conclusion may mention another one.
+    """
+    ways = _Ways(ontology)
+    conclusions, unfinished = _from_records(records, ontology, ways, rules)
+    if not own and ONE_STEP.issuperset(rules):
+        return Inference(conclusions, unfinished, set(), [])
+
+    def direct(facts: Sequence[Fact]) -> Iterator[Candidate]:
+        for rule, candidates in _single_link_rules(facts, range(len(facts)), ways).items():
+            if rule in rules:
+                yield from ((fact, rule, (facts[i],), path) for fact, i, path in candidates)
+
+    from_values: Iterable[Candidate] = () if "rule_attribute" not in rules else (
+        ((value[0], TYPE, kind), "rule_attribute", (value,), path)
+        for value in values for kind, path in ways.starts.get(value[1], {}).items())
+    derivation = Derivation(records, values, ontology, [
+        *_standard(ontology, rules),
+        *(rule for rule in own if described is None or _mentions_only(rule, described))], direct)
+    derivation.run(conclusions, from_values)
+    conclusions, cut_short, contradictions = derivation.result()
+    return Inference(conclusions, unfinished, cut_short, contradictions)
+
+
+def fingerprint(conclusion: Fact, rule: str, premises: Iterable[str], mapping: str) -> str:
+    """SHA-256 of the explanation as text. A premise starts with its graph as `<id>@<version>`."""
+    lines = ["procyon-proof 1", f"reasoner {VERSION}", f"mapping {mapping}", f"rule {rule}",
+             "conclusion " + " ".join(conclusion), *(f"premise {premise}" for premise in premises)]
+    return sha256("\n".join(lines).encode()).hexdigest()
+
+
+def broader(ontology: Sequence[Fact], predicate: str, equivalent: str = "") -> Ways:
+    """For each term, every broader term with the shortest steps that lead there.
+
+    From a term that means the same as another it is one step in either direction.
+    """
+    steps = _links(ontology, _in_order(ontology), predicate, equivalent)
+    return {start: _reach(steps, start, len(steps) + 1)[0] for start in steps}
+
+
+class _Ways:
+    """Where each class and relationship leads by "kind of" steps between definitions alone."""
+
+    def __init__(self, ontology: Sequence[Fact]) -> None:
+        self.relationships = relationships = broader(ontology, SUBPROPERTY)
+        self.classes = classes = broader(ontology, SUBCLASS)
+        # The ways that also lead over two terms that mean the same.
+        self.same_relationships: Ways = {}
+        self.same_classes: Ways = {}
+        same = {i for i, (_, predicate, _) in enumerate(ontology)
+                if predicate in (EQUIVALENT_CLASS, EQUIVALENT_PROPERTY)}
+        if same:
+            relationships = broader(ontology, SUBPROPERTY, EQUIVALENT_PROPERTY)
+            classes = broader(ontology, SUBCLASS, EQUIVALENT_CLASS)
+            self.same_relationships, self.same_classes = (
+                {start: {end: path for end, path in ends.items() if not same.isdisjoint(path)}
+                 for start, ends in ways.items()} for ways in (relationships, classes))
+        self.starts = _classes_of_links(ontology, DOMAIN, relationships, classes)
+        self.ends = _classes_of_links(ontology, RANGE, relationships, classes)
+
+
+def _from_records(records: Sequence[Fact], ontology: Sequence[Fact], ways: _Ways,
+                  rules: Collection[str]) -> tuple[dict[Fact, Proof], set[str]]:
+    """What follows from recorded facts by the rules that need no other conditions."""
     recorded = set(records)
     # Identifier order decides between equally short proofs, whatever order the facts came in.
     order = sorted(range(len(records)), key=records.__getitem__)
     conclusions: dict[Fact, Proof] = {}
     unfinished: set[str] = set()
 
-    for rule, candidates in _single_link_rules(records, order, ontology).items():
+    for rule, candidates in _single_link_rules(records, order, ways).items():
         if rule not in rules:
             continue
         found: dict[Fact, Proof] = {}
@@ -57,63 +133,46 @@ def infer(records: Sequence[Fact], ontology: Sequence[Fact],
         for fact, proof in chains.items():
             if fact not in recorded:
                 conclusions.setdefault(fact, proof)
-    return Inference(conclusions, unfinished)
+    return conclusions, unfinished
 
 
-def fingerprint(conclusion: Fact, proof: Proof, records: Sequence[Fact], ontology: Sequence[Fact],
-                records_graph: str, ontology_graph: str, mapping: str) -> str:
-    """SHA-256 of the explanation as text. Each graph is given as `<id>@<version>`."""
-    lines = ["procyon-proof 1", f"reasoner {VERSION}", f"mapping {mapping}", f"rule {proof.rule}",
-             "conclusion " + " ".join(conclusion)]
-    lines += [f"premise {records_graph} " + " ".join(records[i]) for i in proof.records]
-    lines += [f"premise {ontology_graph} " + " ".join(ontology[i]) for i in proof.ontology]
-    return sha256("\n".join(lines).encode()).hexdigest()
-
-
-def broader(ontology: Sequence[Fact], predicate: str) -> dict[str, dict[str, Path]]:
-    """For each term, every broader term with the shortest steps that lead there."""
-    steps = _links(ontology, _in_order(ontology), predicate)
-    return {start: _reach(steps, start, len(steps) + 1)[0] for start in steps}
-
-
-def _single_link_rules(
-    records: Sequence[Fact], order: Sequence[int], ontology: Sequence[Fact],
-) -> dict[str, Iterator[tuple[Fact, int, Path]]]:
-    """Candidates of the four rules that need one record fact: conclusion, fact, definitions."""
-    relationships = broader(ontology, SUBPROPERTY)
-    classes = broader(ontology, SUBCLASS)
-    starts = _classes_of_links(ontology, DOMAIN, relationships, classes)
-    ends = _classes_of_links(ontology, RANGE, relationships, classes)
+def _single_link_rules(facts: Sequence[Fact], order: Sequence[int],
+                       ways: _Ways) -> dict[str, Iterator[tuple[Fact, int, Path]]]:
+    """Candidates of the rules that need one fact: conclusion, place of the fact, definitions."""
 
     def links() -> Iterator[tuple[int, str, str, str]]:
         for i in order:
-            subject, predicate, target = records[i]
+            subject, predicate, target = facts[i]
             if predicate != TYPE:
                 yield i, subject, predicate, target
 
+    def wider_links(ways: Ways) -> Iterator[tuple[Fact, int, Path]]:
+        return (((subject, wider, target), i, path) for i, subject, predicate, target in links()
+                for wider, path in ways.get(predicate, {}).items())
+
+    def wider_classes(ways: Ways) -> Iterator[tuple[Fact, int, Path]]:
+        return (((facts[i][0], TYPE, wider), i, path) for i in order if facts[i][1] == TYPE
+                for wider, path in ways.get(facts[i][2], {}).items())
+
     return {
-        "rule_subproperty": (
-            ((subject, wider, target), i, path) for i, subject, predicate, target in links()
-            for wider, path in relationships.get(predicate, {}).items()),
-        "rule_subclass": (
-            ((records[i][0], TYPE, wider), i, path) for i in order if records[i][1] == TYPE
-            for wider, path in classes.get(records[i][2], {}).items()),
+        "rule_subproperty": wider_links(ways.relationships),
+        "rule_subclass": wider_classes(ways.classes),
         "rule_domain": (
             ((subject, TYPE, kind), i, path) for i, subject, predicate, _ in links()
-            for kind, path in starts.get(predicate, {}).items()),
+            for kind, path in ways.starts.get(predicate, {}).items()),
         "rule_range": (
             ((target, TYPE, kind), i, path) for i, _, predicate, target in links()
-            for kind, path in ends.get(predicate, {}).items()),
+            for kind, path in ways.ends.get(predicate, {}).items()),
+        "rule_equivalent": chain(
+            wider_links(ways.same_relationships), wider_classes(ways.same_classes)),
     }
 
 
-def _classes_of_links(
-    ontology: Sequence[Fact], side: str, relationships: dict[str, dict[str, Path]],
-    classes: dict[str, dict[str, Path]],
-) -> dict[str, dict[str, Path]]:
+def _classes_of_links(ontology: Sequence[Fact], side: str, relationships: Ways,
+                      classes: Ways) -> Ways:
     """For each relationship, the classes at one side of its links and the best way to each."""
     stated = _links(ontology, _in_order(ontology), side)
-    result: dict[str, dict[str, Path]] = {}
+    result: Ways = {}
     for relationship in {*relationships, *stated}:
         best: dict[str, Path] = {}
         for wider, up in {relationship: (), **relationships.get(relationship, {})}.items():
@@ -187,11 +246,15 @@ def _reach(links: Links, start: str, longest: int,
     return found, beyond
 
 
-def _links(facts: Sequence[Fact], order: Iterable[int], predicate: str) -> Links:
+def _links(facts: Sequence[Fact], order: Iterable[int], predicate: str,
+           both_ways: str = "") -> Links:
     links: Links = defaultdict(list)
     for i in order:
-        if facts[i][1] == predicate:
-            links[facts[i][0]].append((facts[i][2], i))
+        subject, stated, target = facts[i]
+        if stated == predicate or stated == both_ways:
+            links[subject].append((target, i))
+        if stated == both_ways:
+            links[target].append((subject, i))
     return dict(links)
 
 
@@ -201,3 +264,49 @@ def _in_order(facts: Sequence[Fact]) -> list[int]:
 
 def _rank(facts: Sequence[Fact], path: Path) -> tuple[int, list[Fact]]:
     return len(path), [facts[i] for i in path]
+
+
+P, Q = "subject of the statement", "object of the statement"
+# What the ontology says by one statement about P, or about P and Q, written as rules.
+MEANINGS: dict[str, tuple[tuple[str, tuple[Pattern, ...], Pattern], ...]] = {
+    INVERSE: (("rule_inverse", ((0, P, 1),), (1, Q, 0)),
+              ("rule_inverse", ((0, Q, 1),), (1, P, 0))),
+    SYMMETRIC: (("rule_symmetric", ((0, P, 1),), (1, P, 0)),),
+    TRANSITIVE: (("rule_transitive", ((0, P, 1), (1, P, 2)), (0, P, 2)),),
+    FUNCTIONAL: (("rule_functional", ((0, P, 1), (0, P, 2)), (1, SAME, 2)),),
+    INVERSE_FUNCTIONAL: (("rule_inversefunctional", ((0, P, 2), (1, P, 2)), (0, SAME, 1)),),
+    DISJOINT: (("rule_contradictions", ((0, TYPE, P), (0, TYPE, Q)), (0, TYPE, NOTHING)),),
+    DISJOINT_PROPERTY: (("rule_contradictions", ((0, P, 1), (0, Q, 1)), (0, TYPE, NOTHING)),),
+    ASYMMETRIC: (("rule_contradictions", ((0, P, 1), (1, P, 0)), (0, TYPE, NOTHING)),),
+    IRREFLEXIVE: (("rule_contradictions", ((0, P, 0),), (0, TYPE, NOTHING)),),
+}
+# What "Same as" and "Different from" mean, whatever an ontology says.
+ALWAYS = (
+    Rule("rule_same", ((0, SAME, 1),), (1, SAME, 0)),
+    Rule("rule_same", ((0, SAME, 1), (1, SAME, 2)), (0, SAME, 2)),
+    Rule("rule_contradictions", ((0, SAME, 1), (0, DIFFERENT, 1)), (0, TYPE, NOTHING)),
+    Rule("rule_contradictions", ((0, SAME, 1), (1, DIFFERENT, 0)), (0, TYPE, NOTHING)),
+)
+
+
+def _standard(ontology: Sequence[Fact], rules: Collection[str]) -> Iterator[Rule]:
+    """The standard rules as they apply to the relationships and classes of this ontology."""
+    for i, (subject, predicate, target) in enumerate(ontology):
+        names = {P: subject, Q: target}
+        for key, when, then in MEANINGS.get(target if predicate == TYPE else predicate, ()):
+            if key in rules:
+                yield Rule(key, tuple(_named(pattern, names) for pattern in when),
+                           _named(then, names), (), (i,))
+    yield from (rule for rule in ALWAYS if rule.key in rules)
+
+
+def _named(pattern: Pattern, names: dict[str, str]) -> Pattern:
+    subject, predicate, target = pattern
+    return subject, names.get(predicate, predicate), names.get(target, target)  # type: ignore
+
+
+def _mentions_only(rule: Rule, described: Collection[str]) -> bool:
+    """Whether the conclusion names no record that this graph doesn't describe."""
+    subject, predicate, target = rule.then
+    named = (subject,) if predicate == TYPE else (subject, target)
+    return all(not isinstance(term, str) or term in described for term in named)

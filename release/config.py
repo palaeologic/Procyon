@@ -11,7 +11,7 @@ from typing import Any
 import pyoxigraph
 
 from .errors import ReleaseError
-from .terms import IDENTIFIER, RESERVED, RULES
+from .terms import IDENTIFIER, RESERVED, SWITCHES
 
 FORMATS = {
     ".ttl": pyoxigraph.RdfFormat.TURTLE,
@@ -44,6 +44,8 @@ class GraphConfig:
     version: str
     source_at: str
     files: tuple[SourceFile, ...] = ()
+    # Ontologies only: a file with people's own rules.
+    own_rules: Path | None = None
     # Record graphs only.
     ontology: str = ""
     conclusions: "GraphConfig | None" = None
@@ -154,8 +156,9 @@ def load(path: Path) -> Config:
             raise ReleaseError(f"{path.name}: namespaces is not allowed")
         policy = path.parent / top.text("policy", bool)
         shapes = path.parent / top.text("shapes", bool)
-        rules = [f"rule_{name}" for name in top.take("rules", list)]
-        if len(set(rules)) != len(rules) or not RULES.keys() >= set(rules):
+        switches = top.take("rules", list)
+        if (not all(isinstance(name, str) and name in SWITCHES for name in switches)
+                or len(set(switches)) != len(switches)):
             raise ReleaseError(f"{path.name}: rules is not allowed")
         fresh_days = top.take("freshDays", int)
         if not 1 <= fresh_days <= 3660:
@@ -165,7 +168,8 @@ def load(path: Path) -> Config:
     ontologies = tuple(graph for graph in graphs if graph.role == "ontology")
     records = _join(path.name, graphs, {graph.id: graph for graph in ontologies})
     return Config(release, mapping, namespaces, policy, shapes,
-                  tuple(rule for rule in RULES if rule in rules), fresh_days, ontologies, records)
+                  tuple(rule for name, rules in SWITCHES.items() if name in switches
+                        for rule in rules), fresh_days, ontologies, records)
 
 
 def _graph(where: str, value: Any, folder: Path) -> GraphConfig:
@@ -181,7 +185,9 @@ def _graph(where: str, value: Any, folder: Path) -> GraphConfig:
             raise ReleaseError(f"{where}: files is empty")
         origin = fields.text("origin", is_origin)
         iri = _graph_iri(fields) or default_iri(key, version)
-        ontology, conclusions = "", None
+        ontology, conclusions, own_rules = "", None, None
+        if role == "ontology" and fields.has("ownRules"):
+            own_rules = folder / fields.text("ownRules", bool)
         if role == "records":
             ontology = fields.text("ontology", IDENTIFIER.fullmatch)
             if fields.has("conclusions"):
@@ -191,8 +197,8 @@ def _graph(where: str, value: Any, folder: Path) -> GraphConfig:
                         id=inner.text("id", IDENTIFIER.fullmatch), iri=_graph_iri(inner),
                         role="conclusions", origin=inner.text("origin", is_origin),
                         audience=audience, version="", source_at=source_at)
-    return GraphConfig(key, iri, role, origin, audience, version, source_at, files, ontology,
-                       conclusions)
+    return GraphConfig(key, iri, role, origin, audience, version, source_at, files, own_rules,
+                       ontology, conclusions)
 
 
 def _graph_iri(fields: Fields) -> str:

@@ -6,9 +6,12 @@ from pyoxigraph import NamedNode, Triple
 
 from .content import Content
 from .errors import Problems
+from .rules import Reader, Rule, WrittenRule, identified
 from .terms import (
-    CHAIN, COMMON, DOMAIN, OWL, PROV, RANGE, RDF, RDFS, RESERVED, RULES, SCHEMA, STANDARD,
-    STANDARD_IRIS, SUBCLASS, SUBPROPERTY, TYPE, XSD, Names)
+    CHAIN, CHARACTERISTICS, COMMON, CONCLUDES, DCTERMS, DIFFERENT, DISJOINT, DISJOINT_PROPERTY,
+    DOMAIN, EQUIVALENT_CLASS, EQUIVALENT_PROPERTY, INVERSE, NEEDS, NOTHING, OWL, PROCYON, PROV,
+    RANGE, RDF, RDFS, RESERVED, RULES, SAME, SAME_BY_RULE, SCHEMA, STANDARD, STANDARD_IRIS,
+    SUBCLASS, SUBPROPERTY, TYPE, XSD, Names)
 from .text import DESCRIPTIONS, LABELS, plain_text
 
 CATEGORIES = {
@@ -25,50 +28,65 @@ ENDS = {
     DOMAIN: ("relationship", "class"),
     RANGE: ("relationship", "class"),
     CHAIN: ("relationship", "relationship"),
+    INVERSE: ("relationship", "relationship"),
+    EQUIVALENT_CLASS: ("class", "class"),
+    EQUIVALENT_PROPERTY: ("relationship", "relationship"),
+    DISJOINT: ("class", "class"),
+    DISJOINT_PROPERTY: ("relationship", "relationship"),
 }
+# Declared whenever they are switched on. Others are declared once the ontology needs them.
+ALWAYS_DECLARED = RULES.keys() - NEEDS.values() | {"rule_contradictions"}
 
 
 class Ontology:
     """`content` for release, plus what record graphs need in order to be read against it."""
 
-    def __init__(self, content: Content, left_out: int) -> None:
+    def __init__(self, content: Content, own_rules: list[Rule], left_out: int) -> None:
         self.content = content
         self.left_out = left_out
-        self.classes = {key for key, kind in content.categories.items() if kind == "class"}
+        self.classes = {key for key, kind in content.categories.items()
+                        if kind == "class" and key not in CHARACTERISTICS}
         self.relationships = {
             key for key, kind in content.categories.items()
             if kind == "relationship" and key not in SCHEMA and key != TYPE}
+        # What to reason with. The standard rules are those that the graph declares, so a
+        # released graph always leads to the same conclusions again.
+        self.rules = RULES.keys() & content.labels.keys()
+        self.own_rules = own_rules
 
 
 def read_ontology(name: str, statements: Collection[Triple], names: Names,
-                  rules: Collection[str]) -> Ontology:
-    """Read distinct statements. `rules` are the ones to declare as switched on."""
+                  rules: Collection[str], own: Iterable[WrittenRule] = ()) -> Ontology:
+    """Read distinct statements. `rules` are switched on, and `own` are added to them."""
     problems = Problems()
     content = Content()
-    own = _categories(name, statements, problems)
-    known = own | {term.iri: "relationship" for key, term in COMMON.items() if key != TYPE}
+    declared = _categories(name, statements, problems)
+    known = declared | {term.iri: "relationship" for key, term in COMMON.items() if key != TYPE}
     left_out = 0
     for subject, predicate, target in statements:
         iri = subject.value if isinstance(subject, NamedNode) else ""
         if predicate.value == RDF + "type":
-            used = iri in own and getattr(target, "value", "") in CATEGORIES
+            used = declared.get(iri) is not None and (
+                getattr(target, "value", "") in CATEGORIES
+                or _characterise(content, declared, iri, target, names, rules))
         elif predicate.value in LABELS or predicate.value in DESCRIPTIONS:
-            used = iri in own
+            used = iri in declared
             if used:
                 is_label = predicate.value in LABELS
                 texts = content.labels if is_label else content.descriptions
                 plain_text(name, texts, names.id(iri), target, problems)
         else:
-            used = _relate(content, known, iri, predicate.value, target, names)
+            used = _relate(content, known, iri, predicate.value, target, names, rules)
         left_out += not used
-    content.categories = {names.id(iri): category for iri, category in own.items()}
+    content.categories = {names.id(iri): category for iri, category in declared.items()}
+    own_rules = [_add_rule(content, written, names) for written in own]
     problems.add(name, "definition without a label",
                  len(content.categories.keys() - content.labels.keys()))
     problems.add(name, "identifier shared by two IRIs", names.collisions)
     problems.stop_if_any()
     _declare_standard(content, rules)
     content.arrange()
-    return Ontology(content, left_out)
+    return Ontology(content, own_rules, left_out)
 
 
 def enabled_rules(statements: Iterable[Triple]) -> set[str]:
@@ -76,6 +94,18 @@ def enabled_rules(statements: Iterable[Triple]) -> set[str]:
     plans = {subject.value for subject, predicate, target in statements
              if predicate.value == RDF + "type" and target == NamedNode(PROV + "Plan")}
     return {key for key, term in RULES.items() if term.iri in plans}
+
+
+def released_rules(name: str, statements: Iterable[Triple]) -> list[WrittenRule]:
+    """The rules that a released ontology graph holds as text."""
+    words: dict[str, dict[str, str]] = {}
+    for subject, predicate, target in statements:
+        if isinstance(subject, NamedNode) and subject.value.startswith(RESERVED + "rule:"):
+            words.setdefault(subject.value, {})[predicate.value] = getattr(target, "value", "")
+    return [WrittenRule(
+        about.get(RDFS + "label", ""), about.get(DCTERMS + "description", ""),
+        Reader(name, about.get(PROCYON + "ruleText", "")).one_rule()._replace(key=iri))
+        for iri, about in words.items()]
 
 
 def _categories(name: str, statements: Iterable[Triple], problems: Problems) -> dict[str, str]:
@@ -94,10 +124,37 @@ def _categories(name: str, statements: Iterable[Triple], problems: Problems) -> 
     return found
 
 
+def _characterise(content: Content, declared: dict[str, str], iri: str, target: object,
+                  names: Names, rules: Collection[str]) -> bool:
+    """Take in that a relationship is transitive, symmetric and so on."""
+    kind = STANDARD_IRIS.get(getattr(target, "value", ""))
+    if kind not in CHARACTERISTICS or declared[iri] != "relationship" or NEEDS[kind] not in rules:
+        return False
+    content.facts.append((names.id(iri), TYPE, kind))
+    return True
+
+
+def _add_rule(content: Content, written: WrittenRule, names: Names) -> Rule:
+    """Declare a rule that isn't a standard one, and give it the form the reasoner needs."""
+    rule = identified(written.rule, names)
+    content.rules[rule.key] = written
+    content.labels[rule.key] = written.label
+    content.descriptions[rule.key] = written.sentence
+    content.categories[rule.key] = "rule"
+    _, predicate, target = rule.then
+    if target != NOTHING:
+        # This leads readers from a class or relationship to what it takes to get it.
+        concluded = str(target) if predicate == TYPE else predicate
+        content.facts.append((rule.key, CONCLUDES, concluded))
+    return rule
+
+
 def _relate(content: Content, known: dict[str, str], iri: str, predicate: str,
-            target: object, names: Names) -> bool:
+            target: object, names: Names, rules: Collection[str]) -> bool:
     key = STANDARD_IRIS.get(predicate)
     if key not in ENDS or not isinstance(target, NamedNode):
+        return False
+    if key in NEEDS and NEEDS[key] not in rules:
         return False
     start, end = ENDS[key]
     if known.get(iri) != start:
@@ -113,8 +170,17 @@ def _relate(content: Content, known: dict[str, str], iri: str, predicate: str,
 
 def _declare_standard(content: Content, rules: Collection[str]) -> None:
     used = {predicate for _, predicate, *_ in [*content.facts, *content.values]}
+    used.update(target for _, _, target in content.facts if target in CHARACTERISTICS)
+    used.update(COMMON)
+    needed = ALWAYS_DECLARED | {NEEDS[key] for key in used if key in NEEDS}
+    used.update(needed.intersection(rules))
+    if "rule_contradictions" in used:
+        used.add(DIFFERENT)
     for key, term in STANDARD.items():
-        if key in used or key in COMMON or key in rules:
+        if key in used:
             content.labels[key] = term.label
             content.descriptions[key] = term.description
-            content.categories[key] = "rule" if key in RULES else "relationship"
+            content.categories[key] = ("rule" if key in RULES else "class"
+                                       if key in CHARACTERISTICS else "relationship")
+    if "rule_same" in used:
+        content.descriptions[SAME] = SAME_BY_RULE

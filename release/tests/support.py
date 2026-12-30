@@ -128,7 +128,8 @@ class GraphView:
                       for key, i in zip(terms, self.raw["types"])}
         self.values = [(terms[s], terms[p], *rest) for s, p, *rest in self.raw["values"]]
         self.notes = [(terms[i], reason, text) for i, reason, text in self.raw["notes"]]
-        self.proofs = {fact: (terms[rule], records, ontology) for fact, (rule, records, ontology)
+        self.proofs = {fact: (terms[rule], records, ontology)
+                       for fact, (rule, records, ontology, *_)
                        in zip(self.facts, self.raw.get("proofs", []))}
 
 
