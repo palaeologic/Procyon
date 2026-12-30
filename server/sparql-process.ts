@@ -34,6 +34,8 @@ function perform(message: ToProcess): FromProcess {
 
 process.on("message", (message: ToProcess) => process.send!(perform(message)));
 process.on("disconnect", () => process.exit());
+// Ctrl+C reaches every process in a terminal. The server decides what it means, and ends this one in time.
+process.on("SIGINT", () => {});
 
 // If someone kills the server while a query is running, only another thread can still notice.
 const watch = `setInterval(() => { if (process.ppid !== ${process.ppid}) process.kill(process.pid, "SIGKILL"); }, 1000);`;

@@ -35,7 +35,7 @@ class Dataset {
   used = Date.now();
   /** Since when its files are known to be unusable. */
   failed?: number;
-  private child!: Bun.Subprocess;
+  private child?: Bun.Subprocess;
   private ready = false;
   private ended = false;
   private retiring = false;
@@ -72,31 +72,39 @@ class Dataset {
   /** It gets no settings and no secrets, and has nowhere to write. */
   private start() {
     this.ready = false;
-    const child = this.child = Bun.spawn([process.execPath, "--no-install", "--no-env-file", FILE], {
-      env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" }, stdio: ["ignore", "ignore", "ignore"],
-      ipc: (message: FromProcess) => { if (child === this.child) this.hear(message); },
-      onExit: () => { if (child === this.child && !this.ended) this.hear(this.ready ? { broken: true } : { failed: "SPARQL stopped while loading" }); },
-    });
-    const files = Object.fromEntries(this.graphs.map(({ rdf }) => [rdf, this.options.file(rdf)]));
-    child.send({ graphs: this.graphs, files, policy: this.options.policy } satisfies ToProcess);
+    try {
+      const child: Bun.Subprocess = this.child = Bun.spawn([process.execPath, "--no-install", "--no-env-file", FILE], {
+        env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" }, stdio: ["ignore", "ignore", "ignore"],
+        ipc: (message: FromProcess) => { if (child === this.child) this.hear(message); },
+        onExit: () => { if (child === this.child && !this.ended) this.hear(this.ready ? { broken: true } : { failed: "SPARQL stopped while loading" }); },
+      });
+      const files = Object.fromEntries(this.graphs.map(({ rdf }) => [rdf, this.options.file(rdf)]));
+      child.send({ graphs: this.graphs, files, policy: this.options.policy } satisfies ToProcess);
+    } catch {
+      // The computer or the container may have no room for one more process.
+      this.fail("SPARQL can't be started");
+    }
   }
 
   private hear(message: FromProcess) {
+    if ("failed" in message) return this.fail(message.failed);
+    if ("broken" in message) return this.restart("budget");
     if ("ready" in message) this.ready = true;
-    else if ("failed" in message) {
-      this.failed = Date.now();
-      this.options.report("graphs-refused", message.failed);
-      return this.stop();
-    } else if ("broken" in message) return this.restart("budget");
     else this.settle(asked => asked.answer(message));
     this.next();
+  }
+
+  private fail(why: string) {
+    this.failed = Date.now();
+    this.options.report("graphs-refused", why);
+    this.stop();
   }
 
   private next() {
     if (!this.ready || this.current || !this.queue.length) return;
     this.current = this.queue.shift()!;
     this.allow(this.options.deadline);
-    this.child.send(this.current.job);
+    this.child!.send(this.current.job);
   }
 
   private allow(milliseconds: number) {
@@ -115,9 +123,9 @@ class Dataset {
   /** The only way to end a query. Those that wait are asked again as soon as everything is loaded again. */
   private restart(reason: "timeout" | "budget") {
     this.options.report("query-stopped", reason === "timeout" ? "It took too long" : "It needed too much memory");
-    this.child.kill("SIGKILL");
-    this.start();
+    this.child!.kill("SIGKILL");
     this.settle(asked => asked.refuse(reason));
+    if (!this.ended) this.start();
   }
 
   /** Answers what was asked so far, then stops. */
@@ -129,7 +137,7 @@ class Dataset {
   stop() {
     this.ended = true;
     clearTimeout(this.timer);
-    this.child.kill("SIGKILL");
+    this.child?.kill("SIGKILL");
     for (const asked of [...this.queue.splice(0), ...this.current ? [this.current] : []]) asked.refuse("unavailable");
   }
 }
@@ -172,11 +180,11 @@ export class SparqlPool {
       this.datasets.delete(set);
       dataset = undefined;
     }
-    if (dataset?.failed) throw new Refused("unavailable");
     if (!dataset) {
       this.makeRoom();
       this.datasets.set(set, dataset = new Dataset(key, graphs, this.options));
     }
+    if (dataset.failed) throw new Refused("unavailable");
     if (dataset.waiting >= this.options.queue) throw new Refused("busy");
     return dataset;
   }

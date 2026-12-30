@@ -68,7 +68,7 @@ try {
   await ready(() => reviewer.sparql("ASK {}"));
   say("SPARQL: load everything and answer", performance.now() - started, "");
   const [dataset] = sparql["datasets"].values();
-  console.log(`${"SPARQL: memory of its process".padEnd(48)}${memory(dataset["child"].pid).toFixed(0).padStart(9)} MB`);
+  console.log(`${"SPARQL: memory of its process".padEnd(48)}${memory(dataset["child"]!.pid).toFixed(0).padStart(9)} MB`);
   const target = declared("set-a").find(id => id.startsWith("target"))!;
   const questions: [string, () => Promise<string>][] = [
     ["SPARQL: one record", () => reviewer.sparql(`DESCRIBE id:${target}`)],

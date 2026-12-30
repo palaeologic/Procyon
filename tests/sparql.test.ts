@@ -23,7 +23,7 @@ function setup(options: Partial<SparqlOptions> = {}) {
     const answer = await pool.ask(plan, { query, accept: "text/csv", from: [], named: [] }, signal).catch((error: Refused) => error.reason);
     return typeof answer === "string" ? answer : "body" in answer ? answer.body.trim().split("\r\n").slice(1).join(" ") : answer.problem;
   };
-  const process = (granted = STANDARD) => pool["datasets"].get(readable(directory.live.manifest, granted).map(graph => graph.id).join(" "))!["child"].pid;
+  const process = (granted = STANDARD) => pool["datasets"].get(readable(directory.live.manifest, granted).map(graph => graph.id).join(" "))!["child"]!.pid;
   return { directory, releases, log, pool, ask, process };
 }
 
@@ -71,6 +71,30 @@ describe("each exact set of graphs", () => {
     const first = process();
     expect(await ask(RECORDS, EXTENDED)).toBe("7");
     await ends(first);
+  });
+
+  test("leaves it to the server what Ctrl+C means", async () => {
+    const { ask, process, log } = setup();
+    await ask(RECORDS);
+    const before = process();
+    globalThis.process.kill(before, "SIGINT");
+    await Bun.sleep(100);
+    expect(await ask(RECORDS)).toBe("6");
+    expect([process(), log]).toEqual([before, []]);
+  });
+
+  test("does without a process when the computer has no room for one, at the start and later", async () => {
+    const { ask, log } = setup({ deadline: 300 });
+    const refuse = () => spyOn(Bun, "spawn").mockImplementation(() => { throw new Error("EAGAIN"); });
+    let spawn = refuse();
+    expect([await ask(RECORDS), await ask(RECORDS)]).toEqual(["unavailable", "unavailable"]);
+    spawn.mockRestore();
+    expect(await ask(RECORDS, EXTENDED)).toBe("7");
+    spawn = refuse();
+    const [endless, next] = [ask(ENDLESS, EXTENDED), ask(RECORDS, EXTENDED)];
+    expect([await endless, await next]).toEqual(["timeout", "unavailable"]);
+    spawn.mockRestore();
+    expect(log).toEqual(["graphs-refused: SPARQL can't be started", "query-stopped: It took too long", "graphs-refused: SPARQL can't be started"]);
   });
 
   test("is refused when its RDF is damaged, and only its own readers notice", async () => {
