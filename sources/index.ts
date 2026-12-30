@@ -45,8 +45,8 @@ export async function gather(args: string[], into: string): Promise<string[]> {
     const title = opened?.mapping.title ?? names.slice(0, 2).join(" and ");
     const write = (lines: string) => { sink.write(lines); };
     const to = new Export(opened?.mapping.base ?? "https://example.org/tables/", write);
-    // The time of reading, so that a later copy can replace this one.
-    to.about(title, new Date().toISOString().slice(0, 16).replace("T", ".").replace(":", ""));
+    // The time of reading by this computer's clock, so that a later copy can replace this one. Swedish dates look like 2026-12-30 21:50.
+    to.about(title, new Date().toLocaleString("sv-SE").slice(0, 16).replace(" ", ".").replace(":", ""));
     if (opened) {
       const { leftOut, ...counts } = await importSql(opened.databases, bind(opened.mapping, opened.structures), to);
       report({ ...counts, leftOut: new Map([...opened.leftOut, ...leftOut]) });
