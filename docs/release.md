@@ -191,3 +191,20 @@ Each graph is also written as sorted N-Quads under a name of its own, `urn:procy
 The few terms of Procyon's own are described in [vocab/procyon.ttl](../vocab/procyon.ttl). Their namespace, `https://w3id.org/procyon/vocab#`, is proposed and not registered yet.
 
 `verify` reads the RDF of every ontology and record graph, builds the projection again, repeats the reasoning, writes the RDF again, and compares all of it with the files. For a version that is only kept as `before`, it checks the digests. A graph of conclusions made by another version of the reasoner can't be repeated, and `verify` says so.
+
+## Size and time
+
+`python bench/release.py` publishes 500,000 records with 1,000,000 links between them, shaped like the demo, and then verifies the release. Measured with Python 3.13 on an 8-core Apple silicon laptop with 32 GB that was also doing other work:
+
+| Step | Seconds | Peak memory |
+|---|---|---|
+| Read, screen and classify | 60 | 2.7 GB |
+| Check the graph as a whole | 2 | 2.8 GB |
+| Validate with SHACL | 83 | 3.1 GB |
+| Calculate 1,063,372 conclusions | 12 | 2.8 GB |
+| Write files | 46 | 2.9 GB |
+| Other work | 11 | 2.6 GB |
+| **`publish`, all steps** | **214** | **3.1 GB** |
+| **`verify`** | **96** | **3.5 GB** |
+
+The projection took 157 MB and the RDF 3.2 GB. Most of the RDF is proofs, at about 2.6 kB for each conclusion. Plan disk space for the live release, two earlier ones and the versions they replaced. Files that didn't change are stored once.
