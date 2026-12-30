@@ -1,5 +1,5 @@
 /** Opens databases together with a mapping that covers all of them. */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { Unusable } from "../../server/releases.ts";
 import { parseAddress, type Address } from "./address.ts";
@@ -32,13 +32,21 @@ export function readMapping(path: string): Mapping {
   return parseMapping(json, basename(path));
 }
 
+function write(path: string, text: string) {
+  try { writeFileSync(path, text); } catch { throw new Unusable(`${basename(path)}: can't be written there`); }
+}
+
+/** `mapping` names a file to use in place of a guess, and `writeMapping` one that gets whatever is used. */
+export interface MappingFiles { mapping?: string; writeMapping?: string }
+
 /** Uses the mapping in a file, or guesses one. If one database can't be used, all are closed again. */
-export async function openDatabases(texts: string[], file?: string, longest?: number): Promise<Opened> {
+export async function openDatabases(texts: string[], { mapping: file, writeMapping }: MappingFiles = {}, longest?: number): Promise<Opened> {
   const databases = parseAddresses(texts).map(address => connect(address, longest));
   try {
     const structures = new Map(await Promise.all(databases.map(async one => [one.id, await readStructure(one)] as const)));
     const { mapping, leftOut } = file === undefined ? guess([...structures].map(([id, structure]) => ({ id, structure }))) : { mapping: readMapping(file), leftOut: new Map<string, number>() };
     if (!mapping.classes.length) throw new Unusable("There is no table with a key that this user may read, so there is nothing to show");
+    if (writeMapping) write(writeMapping, formatMapping(mapping));
     return { databases, structures, mapping, leftOut };
   } catch (error) {
     await Promise.all(databases.map(one => one.close()));
