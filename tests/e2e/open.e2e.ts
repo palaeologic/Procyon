@@ -112,6 +112,21 @@ test("a live database is asked for every answer, so a new row is there at once",
   write("INSERT INTO antibody VALUES (2, 'Anti-CD4', 2)");
   await find(page, "anti-cd4 ", /^Anti-CD4/);
   await expect(details(page).getByRole("heading", { name: "Anti-CD4" })).toBeVisible();
+
+  // It can't be asked for numbers or places yet. Nothing leads there, and someone who does ask is told.
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Ask" }).click();
+  const ask = page.getByLabel("In your own words"), answer = page.getByRole("region", { name: "Answer" });
+  await expect(page.getByRole("button", { name: /^Which Antibody records/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(How many|Where are)/ })).toHaveCount(0);
+  for (const question of ["How many antibodies per marker?", "Where are the markers?"]) {
+    await ask.fill(question);
+    await ask.press("Enter");
+    await expect(page.getByRole("alert")).toContainText("can't be asked of a live source");
+  }
+  await ask.fill("How many antibodies are there?");
+  await ask.press("Enter");
+  await expect(answer.getByRole("heading")).toHaveText("2 records");
+  await expect(answer.getByRole("button", { name: "Count and compare" })).toHaveCount(0);
   // Nothing was copied, so there is nothing to delete.
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
   expect(await opened.stop()).toBe(0);
