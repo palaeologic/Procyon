@@ -203,3 +203,32 @@ export function nested(kind: Kind): string {
     rows("step_spares", numbers(18).map(i => [i % 6 + 1, i % 7 + 6])),
   ].join("");
 }
+
+/** Tubes from places, with something to add up: decimals, words among numbers, dates kept as text, and coordinates of any quality. */
+export function survey(kind: Kind): string {
+  const numbers = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
+  const DILUTIONS = ["100", "neat", "1.50E1", " 12 ", null, "0.1", "0.2", "1,5", "100", "", "-2", ".5", "1e-3", "+7.", "Neat"], NOTED = ["2026-12-30", "2026-12-30T10:00:00+02:00", "last week", null, "2025-01-01", "2026-1-1"];
+  const WEIGHTS = [0.1, 0.2, 1e-7, 123456.789, 1 / 3, null, -0.5, 1e21, 2 / 3];
+  return typed(kind, `
+    CREATE TABLE country (id ID, name varchar(40) NOT NULL, continent varchar(20) NULL);
+    CREATE TABLE site (id ID, name varchar(40) NOT NULL, latitude numeric(9,6) NULL, longitude numeric(9,6) NULL, country_id bigint NULL, FOREIGN KEY (country_id) REFERENCES country (id));
+    CREATE TABLE harbour (site_ptr_id bigint NOT NULL PRIMARY KEY, depth DOUBLE NULL, FOREIGN KEY (site_ptr_id) REFERENCES site (id));
+    CREATE TABLE depot (id ID, name varchar(40) NOT NULL, lat varchar(20) NULL, lng varchar(20) NULL, site_id bigint NULL, FOREIGN KEY (site_id) REFERENCES site (id));
+    CREATE TABLE donor (id ID, born_on date NULL, status varchar(20) NOT NULL);
+    CREATE TABLE tube (id ID, name varchar(40) NOT NULL, taken_on date NULL, read_at MOMENT, volume numeric(8,3) NULL, weight DOUBLE NULL, uses integer NULL, dilution varchar(20) NULL, noted varchar(40) NULL, is_used BOOL NOT NULL,
+      donor_id bigint NULL, depot_id bigint NULL, FOREIGN KEY (donor_id) REFERENCES donor (id), FOREIGN KEY (depot_id) REFERENCES depot (id));
+    CREATE TABLE tube_sites (tube_id bigint NOT NULL, site_id bigint NOT NULL, FOREIGN KEY (tube_id) REFERENCES tube (id), FOREIGN KEY (site_id) REFERENCES site (id));
+  `) + [
+    rows("country", [[1, "Switzerland", "Europe"], [2, "Portugal", "Europe"], [3, "Kenya", "Africa"], [4, "Nowhere", null]]),
+    // One place has two sites. One site is on the map only by half, one is out of range, and one has nothing.
+    rows("site", [[1, "Basel", 47.5596, 7.5886, 1], [2, "Basel, second floor", 47.559604, 7.588598, 1], [3, "Porto", 41.1579, -8.6291, 2], [4, "Nairobi", -1.2921, 36.8219, 3], [5, "Half", 46.9, null, 1], [6, "Beyond", 97.1, 4.2, null], [7, "Unknown", null, null, 2], [8, "Dateline", 0, 180, null], [10, "Site 10", 1.5, 1.5, null], [9, "Site 9", 1.5, 1.5, null]]),
+    rows("harbour", [[3, 12.5], [8, null], [9, 4]]),
+    rows("depot", [[1, "Own place", "47.1", "8.25", 3], [2, "At a site", null, null, 3], [3, "Not a number", "north", "8", 1], [4, "Only one", "47", null, 1], [5, "Lost", null, "", null], [6, "Spaces", " 41.1579 ", "-8.6291", null]]),
+    rows("donor", numbers(6).map(i => [i, i % 3 ? `19${60 + i}-0${i}-1${i}` : null, i % 2 ? "Active" : "active"])),
+    rows("tube", numbers(45).map(i => [i, `Tube ${i}`, i % 6 ? `202${i % 2 + 5}-${String(i % 12 + 1).padStart(2, "0")}-${String(i % 28 + 1).padStart(2, "0")}` : null,
+      i % 7 ? `2026-0${i % 3 + 1}-15 0${i % 9}:30:0${i % 5}${i % 4 ? "" : ".250000"}${TYPES[kind].UTC}` : null, i % 5 ? (i % 9 - 4) * 1.125 : null, WEIGHTS[i % 9], i % 4 ? i % 6 : null, DILUTIONS[i % 15], NOTED[i % 6], i % 3 === 0,
+      i % 8 ? i % 6 + 1 : null, i % 4 ? i % 6 + 1 : null])),
+    // Some tubes are pooled from several sites, some come from none, and one is listed twice.
+    rows("tube_sites", numbers(45).flatMap(i => i % 5 === 0 ? [] : i % 7 === 0 ? [[i, 1], [i, 2], [i, 4]] : i === 11 ? [[i, 3], [i, 3]] : i % 9 === 0 ? [[i, 9], [i, 10]] : [[i, i % 8 + 1]])),
+  ].join("");
+}

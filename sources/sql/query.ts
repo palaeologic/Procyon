@@ -54,5 +54,7 @@ export function holds(alias: string, columns: readonly Column[], values: readonl
   const side = (column: Column) => column.type === "other" || column.type === "list" ? asText(at(alias, column), column, kind) : at(alias, column);
   if (!rows.length) return NOTHING;
   if (columns.length === 1) return rows.length === 1 ? sql`${side(columns[0])} = ${rows[0][0]!}` : sql`${side(columns[0])} IN (${list(rows.map(([value]) => value!))})`;
+  // SQLite can't read an expression that is nested as deeply as a long row of ORs.
+  if (kind === "sqlite") return sql`(${join(columns.map(side), ", ")}) IN (VALUES ${join(rows.map(row => sql`(${list(row.map(value => value!))})`), ", ")})`;
   return any(rows.map(row => all(row.map((value, i) => sql`${side(columns[i])} = ${value!}`))));
 }

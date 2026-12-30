@@ -76,8 +76,7 @@ async function around(ask: Asking, records: Records, links: readonly Link[], rin
     const { near, far } = ends(link, direction);
     const keys = ring.filter(({ root }) => root === near.root).map(({ key }) => key);
     if (!keys.length) return [];
-    const pairs = near.source === far.source ? await pairsWithin(ask, records, link, direction, keys) : await pairsAcross(ask, records, link, direction, keys);
-    return pairs.map(([start, end]): Edge => {
+    return (await pairsOf(ask, records, link, direction, keys)).map(([start, end]): Edge => {
       const [one, other] = [identify(near, start), identify(far, end)];
       return { link, near: one, far: { root: far.root, key: end, id: other }, ...(direction === "out" ? { subject: one, object: other } : { subject: other, object: one }) };
     });
@@ -85,6 +84,13 @@ async function around(ask: Asking, records: Records, links: readonly Link[], rin
   const edges = parts.flat();
   if (edges.length > MOST_LINKS) throw new Stopped("budget");
   return edges;
+}
+
+/** What one link leads to from some records: the keys on both sides. */
+export async function pairsOf(ask: Asking, records: Records, link: Link, direction: "in" | "out", keys: string[][]): Promise<[string[], string[]][]> {
+  const pairs = await (link.from.source === link.to.source ? pairsWithin : pairsAcross)(ask, records, link, direction, keys);
+  if (pairs.length > MOST_LINKS) throw new Stopped("budget");
+  return pairs;
 }
 
 async function pairsWithin(ask: Asking, records: Records, link: Link, direction: "in" | "out", keys: string[][]): Promise<[string[], string[]][]> {

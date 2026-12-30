@@ -3,6 +3,7 @@ import type { Count, Fact, Item, Outputs } from "../../contract/explorer.ts";
 import { DOMAIN, RANGE, SUBCLASS, TYPE } from "../../contract/release.ts";
 import { digest } from "../../engine/digest.ts";
 import { sortKey } from "../../engine/text.ts";
+import type { Holds } from "../../engine/totals.ts";
 import type { Class, Model } from "./mapping.ts";
 
 /** The same words that release gives them. */
@@ -82,10 +83,11 @@ export class Terms {
     ];
   }
 
-  schema(records: ReadonlyMap<string, number>, links: ReadonlyMap<string, number>): Outputs["schema"] {
+  schema(records: ReadonlyMap<string, number>, links: ReadonlyMap<string, number>, contents: ReadonlyMap<string, Holds> = new Map(), places = 0): Outputs["schema"] {
     return {
       classes: this.classes.map(({ id, broader }) => ({ item: this.item(id), broader: broader ? [broader.id] : [], records: records.get(id) ?? 0 })),
-      relationships: this.relationships.map(({ id, from, to, literal }) => ({ item: this.item(id), broader: [], from, to, links: links.get(id) ?? 0, literal })),
+      relationships: this.relationships.map(({ id, from, to, literal }) => ({ item: this.item(id), broader: [], from, to, links: links.get(id) ?? 0, literal, ...(contents.has(id) ? { holds: contents.get(id) } : {}) })),
+      places,
     };
   }
 

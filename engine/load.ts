@@ -70,7 +70,7 @@ const COORDINATES = new Map<string, Coordinate>([
     [[scheme + "://schema.org/latitude", "latitude"], [scheme + "://schema.org/longitude", "longitude"], [scheme + "://schema.org/geo", "geometry"]]),
 ]);
 /** Standard terms, or an attribute that is plainly called latitude or longitude, as an export from a database has it. */
-function coordinateOf(iri: string, label: string): Coordinate | undefined {
+export function coordinateOf(iri: string, label: string): Coordinate | undefined {
   const [, latitude, longitude] = /^(?:decimal )?(?:(lat|latitude)|(lng|lon|long|longitude))$/i.exec(label.trim()) ?? [];
   return COORDINATES.get(iri) ?? (latitude ? "latitude" : longitude ? "longitude" : undefined);
 }

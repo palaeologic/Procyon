@@ -4,27 +4,31 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import {
-  LIMITS, UNCOUNTED, type Count, type Direction, type Fact, type Filters, type Graph, type Group, type Item, type LinkCondition, type Note,
+  LIMITS, UNCOUNTED, type Condition, type Count, type Direction, type Fact, type Filters, type Graph, type Group, type GroupKey, type Item, type LinkCondition, type Note,
   type Op, type Outputs, type Page, type Reply, type Request,
 } from "../../contract/explorer.ts";
 import { TYPE, type Policy } from "../../contract/release.ts";
 import type { SavedView, View } from "../../contract/session.ts";
 import { digest } from "../../engine/digest.ts";
 import { position } from "../../engine/index.ts";
+import { UNIT } from "../../engine/places.ts";
 import { canonical, valid } from "../../engine/request.ts";
 import { Stopped } from "../../engine/run.ts";
 import { CATEGORIES } from "../../engine/scope.ts";
 import { fold, sortKey } from "../../engine/text.ts";
+import { arrange, ENOUGH, mostly, type Holds } from "../../engine/totals.ts";
 import { Unusable } from "../../server/releases.ts";
 import { byCharacter } from "./dialect.ts";
 import { Guard, not, type Family } from "./family.ts";
 import { Conditions, ends, leadsTo, tablesOf } from "./links.ts";
 import type { Attribute, Class, Link, Model } from "./mapping.ts";
 import { shortestPaths } from "./paths.ts";
+import { Whereabouts } from "./places.ts";
 import { select, texts } from "./query.ts";
 import { Asking, Records, type Found, type Full, type Place, type Selection, type Source } from "./records.ts";
 import { all, name, sql } from "./statement.ts";
 import { byName, linkFact, Terms, valueFact } from "./terms.ts";
+import { byKeys, Groupings, type Key } from "./totals.ts";
 import { literal } from "./values.ts";
 
 /** Something in a list, with how well it fits what was searched for. Definitions have no `found`. */
@@ -33,6 +37,8 @@ interface Slice { rows: Row[]; hasMore: boolean; total?: number }
 
 /** Counting everything takes the longest, so the numbers in the overview may be a minute old. While a database is away, they are counted again sooner. */
 const KEEP = 60_000, KEEP_PART = 5000, COUNT_ALL = 2500;
+/** Whole lists of numbers or places that are kept for their next pages. */
+const LISTS = 16;
 
 export class LiveEngine {
   /** Changes with the mapping and the databases, and not with their content. */
@@ -43,8 +49,11 @@ export class LiveEngine {
   private readonly links: ReadonlyMap<string, Link>;
   private readonly attributes: ReadonlyMap<string, { one: Class; attribute: Attribute }>;
   private readonly guard: Guard;
+  private readonly groupings: Groupings;
+  private readonly whereabouts: Whereabouts;
   private readonly cursors: Cursors;
   private readonly recent = new Map<string, { until: number; value: Promise<unknown>; missing: ReadonlySet<string> }>();
+  private readonly lists = new Map<string, { until: number; value: unknown }>();
   private readonly nameless = new Map<Family, { until: number; any: Promise<boolean> }>();
 
   /** Up to `most` records are read as a whole, and then ranked, counted and ordered exactly like released data. */
@@ -61,6 +70,8 @@ export class LiveEngine {
     this.records = new Records(model, this.sources, this.guard);
     this.links = new Map(model.links.map(link => [link.id, link]));
     this.attributes = new Map(model.classes.flatMap(one => one.attributes.map(attribute => [attribute.id, { one, attribute }] as const)));
+    this.groupings = new Groupings(this.records, this.links, this.attributes, this.guard);
+    this.whereabouts = new Whereabouts(model, this.records, this.links, this.guard);
     this.snapshot = digest(canonical([[...this.sources.values()].map(({ id, origin }) => [id, origin]), this.terms.schema(new Map(), new Map())]));
     this.cursors = new Cursors(secret, this.snapshot);
   }
@@ -106,8 +117,8 @@ export class LiveEngine {
       case "changes": return this.changes(request, ask);
       // Nothing is calculated here, so there is never anything to explain.
       case "explain": throw new Stopped("not-found");
-      // Totals and places belong here once this engine can answer them.
-      default: throw new Stopped("unsupported");
+      case "totals": return this.totals(request, ask);
+      case "places": return this.places(request, ask);
     }
   }
 
@@ -124,10 +135,11 @@ export class LiveEngine {
   }
 
   private async schema(ask: Asking): Promise<Partial<Reply<"schema">>> {
-    const [own, links] = await Promise.all([
-      this.remember("records", ask, counting => this.countRecords(counting)), this.remember("links", ask, counting => this.countLinks(counting)),
+    const [own, links, contents, places] = await Promise.all([
+      this.remember("records", ask, counting => this.countRecords(counting)), this.remember("links", ask, counting => this.countLinks(counting)), this.contents(ask),
+      this.remember("places", ask, counting => this.whereabouts.count(counting)),
     ]);
-    const data = this.terms.schema(this.withNarrower(own), links);
+    const data = this.terms.schema(this.withNarrower(own), links, contents, places ?? UNCOUNTED);
     if (data.classes.length + data.relationships.length > 2000) throw new Stopped("budget");
     return { data, returned: 1, total: 1, complete: true };
   }
@@ -161,6 +173,28 @@ export class LiveEngine {
   }
 
   private conditions = (ask: Asking) => new Conditions(ask, this.records, this.guard, this.links, this.attributes);
+
+  /** What each attribute holds, judged by its first values. Those that take too long to find aren't in it. */
+  private contents(ask: Asking): Promise<Map<string, Holds>> {
+    return this.remember("contents", ask, async looking => {
+      const found = await looking.each(this.sources.keys(), source => Promise.all([...this.records.families.values()].filter(({ root }) => root.source === source).map(async family => {
+        const { root, from, members } = family, held = members.flatMap(one => one.attributes.map(attribute => ({ one, attribute })));
+        const values = ({ attribute: { type } }: typeof held[number], texts: unknown[]) => texts.flatMap(text => this.guard.visible(text) === undefined ? [] : literal(text, type)?.value ?? []).slice(0, ENOUGH);
+        const rows = held.length ? await looking.rows(source, sql`SELECT ${select(held.map(({ one, attribute: { column } }) => family.text(one, column)))} FROM ${from} WHERE ${family.is(root)} LIMIT ${2 * ENOUGH}`) : [];
+        return Promise.all(held.map(async (one, i): Promise<[string, Holds] | undefined> => {
+          let known = values(one, rows.map(row => row[i]));
+          // Few of the first records say anything, so others have to be looked for.
+          if (known.length < ENOUGH && rows.length === 2 * ENOUGH) {
+            const text = family.text(one.one, one.attribute.column);
+            const more = await looking.briefly(ask => ask.rows(source, sql`SELECT ${select([text])} FROM ${from} WHERE ${all([family.is(root), this.guard.shown(text, family.kind)])} LIMIT ${ENOUGH}`));
+            if (more) known = values(one, more.map(([text]) => text));
+          }
+          return known.length ? [one.attribute.id, mostly(known)] : undefined;
+        }));
+      })));
+      return new Map(found.flat(2).filter(one => one !== undefined));
+    });
+  }
 
   /** Records of a class are those of its narrower classes too. */
   private withNarrower(own: ReadonlyMap<string, number>): Map<string, number> {
@@ -244,18 +278,95 @@ export class LiveEngine {
 
   private async pattern(request: Request<"pattern">, ask: Asking): Promise<Partial<Reply<"pattern">>> {
     const { type, where, within, at } = request.input;
-    // These name a part of an answer that only comes with totals and places.
-    if (within || at) throw new Stopped("unsupported");
-    const one = this.records.classes.get(type);
-    if (!one) throw new Stopped("not-found");
-    const family = this.records.of(one);
-    const conditions = this.conditions(ask);
-    const selection = { family, where: all([family.is(family.root), family.is(one), await conditions.all(family, where)]) };
-    const { rows, hasMore, total } = await this.list(request, ask, [selection]);
+    const conditions = this.conditions(ask), matching = await this.matching(conditions, type, where), { family } = matching;
+    if (within?.of !== undefined) this.relationship(within.of);
+    const about = [
+      ...within ? [await this.groupings.isIn(conditions, family, within, async id => (await this.records.read(ask, [this.records.parse(id)!])).size > 0)] : [],
+      ...at ? [await this.whereabouts.isAt(conditions, family, at)] : [],
+    ];
+    const { rows, hasMore, total } = await this.list(request, ask, [{ family, where: all([matching.where, ...about]) }]);
     const records = await this.records.read(ask, refsOf(rows));
     const counts = await Promise.all(where.filter((condition): condition is LinkCondition => "direction" in condition).map(async condition =>
       condition.count === "none" || !records.size ? undefined : this.records.numbers(ask, family.root, (await conditions.neighbours(family, condition)).numbers([...records.values()]))));
-    return this.finish<"pattern">(request, rows.filter(({ id }) => records.has(id)), hasMore, total, rows => ({ matches: rows.map(({ id }) => ({ item: records.get(id)!.item, counts: counts.map(found => found?.get(id) ?? 0) })) }));
+    return this.finish<"pattern">(request, rows.filter(({ id }) => records.has(id)), hasMore, total, rows => ({
+      matches: rows.map(({ id }) => ({ item: records.get(id)!.item, counts: counts.map(found => found?.get(id) ?? 0), ...(within?.of === undefined ? {} : { values: this.valuesOf(records.get(id)!, within.of) }) })),
+    }));
+  }
+
+  /** Records of a class that meet every condition. */
+  private async matching(conditions: Conditions, type: string, where: Condition[]): Promise<Selection> {
+    const one = this.records.classes.get(type);
+    if (!one) throw new Stopped("not-found");
+    const family = this.records.of(one);
+    return { family, where: all([family.is(family.root), family.is(one), await conditions.all(family, where)]) };
+  }
+
+  private relationship(id: string) {
+    if (!this.links.has(id) && !this.attributes.has(id)) throw new Stopped("not-found");
+  }
+
+  /** What a record states for an attribute, which can be of another class. */
+  private valuesOf({ family, texts }: Full, id: string): string[] {
+    const { one, attribute } = this.attributes.get(id) ?? {}, text = attribute && one?.root === family.root ? texts.get(attribute.column) : undefined;
+    return this.guard.visible(text) === undefined ? [] : [literal(text, attribute!.type)?.value ?? []].flat();
+  }
+
+  // Numbers and places
+
+  private async totals(request: Request<"totals">, ask: Asking): Promise<Partial<Reply<"totals">>> {
+    const { type, where, of, by, keep, order } = request.input;
+    if (of !== undefined) this.relationship(of);
+    else if ([order, keep?.measure].some(measure => measure && measure !== "records")) throw new Stopped("invalid");
+    const holds = of === undefined ? undefined : (await this.contents(ask)).get(of) === "dates" ? "dates" : "numbers";
+    const { whole, groups, repeated } = await this.kept(request, async () => this.groupings.count(ask, await this.matching(this.conditions(ask), type, where), by, of, holds));
+    const rows = arrange(groups, request.input, holds, byKeys).map(group => ({ group, id: digest(JSON.stringify(group.key.map(key => "none" in key ? { none: key.none } : "value" in key ? { value: key.value } : key.id))).slice(0, 32), label: "" }));
+    const part = this.cut(request, rows);
+    const items = await this.records.read(ask, part.rows.flatMap(({ group }) => group.key.flatMap(key => "id" in key && key.ref || [])));
+    const named = (key: Key): GroupKey => {
+      if (!("id" in key)) return "none" in key ? { none: key.none } : { value: key.value };
+      const item = key.ref ? items.get(key.id)?.item : this.terms.item(key.id);
+      // It was deleted a moment ago, so the numbers are wrong already.
+      if (!item) throw new Stopped("expired");
+      return { item };
+    };
+    return this.finish<"totals", (typeof rows)[number]>(request, part.rows, part.hasMore, part.total, rows => ({
+      ...(holds ? { holds } : {}), whole, groups: groups.length, repeated, rows: rows.map(({ group: { key, totals } }) => ({ key: key.map(named), totals })),
+    }));
+  }
+
+  private async places(request: Request<"places">, ask: Asking): Promise<Partial<Reply<"places">>> {
+    const { input } = request;
+    const { places, ...counts } = await this.kept(request, async () => "ids" in input ? this.whereabouts.named(ask, await this.namedIn(ask, input.ids))
+      : this.whereabouts.all(ask, await this.matching(this.conditions(ask), input.type, input.where), this.most));
+    const part = this.cut(request, places.map(place => ({ place, id: place.spot.join("_"), label: "" })));
+    const items = await this.records.read(ask, part.rows.flatMap(({ place: { of, first } }) => [of.ref, first.ref]));
+    const item = ({ id }: { id: string }) => {
+      const found = items.get(id);
+      if (!found) throw new Stopped("expired");
+      return found.item;
+    };
+    return this.finish<"places", (typeof part.rows)[number]>(request, part.rows, part.hasMore, part.total, rows => ({
+      places: rows.map(({ place: { spot: [latitude, longitude], of, first, by, ...place } }) => ({ latitude: latitude / UNIT, longitude: longitude / UNIT, of: item(of), ...place, first: item(first), by: by.map(({ id }) => this.terms.item(id)) })), ...counts,
+    }));
+  }
+
+  /** The records that some identifiers name, by family. */
+  private async namedIn(ask: Asking, ids: string[]): Promise<Selection[]> {
+    const found = [...(await this.records.read(ask, ids.flatMap(id => this.records.parse(id) ?? []))).values()];
+    if (!found.length) throw new Stopped("not-found");
+    return [...new Set(found.map(({ family }) => family))].map(family => ({ family, where: all([family.is(family.root), family.has(...found.filter(one => one.family === family).map(({ key }) => ({ root: family.root, key })))]) }));
+  }
+
+  /** A whole list, for the pages after the first. The first is always worked out anew. */
+  private async kept<T>(request: Request, work: () => Promise<T>): Promise<T> {
+    const { cursor, limit: _, ...question } = request.input as Page;
+    const key = canonical([request.op, question]), known = this.lists.get(key);
+    if (cursor !== undefined && known && known.until > Date.now()) return known.value as T;
+    const value = await work();
+    this.lists.delete(key);
+    this.lists.set(key, { until: Date.now() + KEEP, value });
+    for (const oldest of this.lists.keys()) if (this.lists.size > LISTS) this.lists.delete(oldest);
+    return value;
   }
 
   /** Selections, limited to a class. One that this reader has no such class of matches nothing. */
@@ -424,17 +535,22 @@ export class LiveEngine {
 
   // Pages
 
-  /** A page of a list that is there as a whole. */
-  private page<K extends Op>(request: Request, rows: { id: string; label: string }[], build: (rows: Row[]) => Outputs[K]): Partial<Reply<K>> {
+  /** The rows of one page, from a list that is there as a whole. */
+  private cut<R extends { id: string; label: string }>(request: Request, rows: R[]): { rows: R[]; hasMore: boolean; total: number } {
     const { cursor, limit = LIMITS.page } = request.input as Page;
     const after = this.cursors.open(request, cursor);
     const start = after ? rows.findIndex(({ id, label }) => id === after.id && after.fits(label)) + 1 : 0;
     if (after && !start) throw new Stopped("expired");
-    return this.finish(request, rows.slice(start, start + limit).map(row => ({ ...row, rank: 0 })), rows.length > start + limit, rows.length, build);
+    return { rows: rows.slice(start, start + limit), hasMore: rows.length > start + limit, total: rows.length };
+  }
+
+  private page<K extends Op>(request: Request, rows: { id: string; label: string }[], build: (rows: { id: string }[]) => Outputs[K]): Partial<Reply<K>> {
+    const part = this.cut(request, rows);
+    return this.finish(request, part.rows, part.hasMore, part.total, build);
   }
 
   /** Builds a reply that isn't too large. A cursor names the last row in it. */
-  private finish<K extends Op>(request: Request, rows: Row[], hasMore: boolean, total: number | undefined, build: (rows: Row[]) => Outputs[K]): Partial<Reply<K>> {
+  private finish<K extends Op, R extends { id: string; label: string } = Row>(request: Request, rows: R[], hasMore: boolean, total: number | undefined, build: (rows: R[]) => Outputs[K]): Partial<Reply<K>> {
     for (let reason: "page" | "bytes" = "page"; ; reason = "bytes") {
       const last = rows.at(-1), more = hasMore && !!last;
       const reply: Partial<Reply<K>> = {

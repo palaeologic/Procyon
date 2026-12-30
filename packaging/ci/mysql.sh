@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs a command against the MySQL that GitHub's Linux machines come with. Only for those: this
-# neither installs nor downloads anything, because MySQL is under the GPL. Nobody has run it yet.
+# neither installs nor downloads anything, because MySQL is under the GPL.
 #
 #   sh packaging/ci/mysql.sh bun test tests/live.test.ts sources/sql
 #

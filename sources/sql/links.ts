@@ -1,9 +1,9 @@
 /** Follows links, from one record at a time or inside a condition. */
-import type { Condition, Direction, LinkCondition, ValueCondition } from "../../contract/explorer.ts";
+import type { Condition, Direction, Hop, LinkCondition, ValueCondition } from "../../contract/explorer.ts";
 import { Stopped } from "../../engine/run.ts";
 import { fold } from "../../engine/text.ts";
 import type { Rows } from "./connect.ts";
-import { containing, inOrder, like, whole } from "./dialect.ts";
+import { containing, inOrder, isDated, like, numberIn, stated, whole } from "./dialect.ts";
 import { not, number, oneText, type Family, type Guard } from "./family.ts";
 import type { Attribute, Class, Link } from "./mapping.ts";
 import { at, filled, holds, isRecord, match, select, sides, texts } from "./query.ts";
@@ -52,6 +52,23 @@ export function tablesOf({ from, to, columns, toColumns, through }: Link, kind: 
   const [side, values] = through ? ["t", through.to] : ["a", columns];
   const end = far ? sql` ${new Sql([far])} ${to.table} AS b ON ${all([match("b", toColumns, side, values, kind), isRecord(to, "b", kind)])}` : sql``;
   return { tables: sql`${start}${end}`, where: all([isRecord(from, "a", kind), filled(side, values)]) };
+}
+
+/** Joins within a join. A table alone would lose its short name in brackets. */
+export const bracketed = (tables: Sql, areJoined: boolean) => areJoined ? sql`(${tables})` : tables;
+
+/** One link as a join. With `isSingle` tables there is one row for each record at most. */
+export interface Step { tables: Sql; on: Sql; far: Family; isSingle: boolean }
+
+/** Follows a link from records that a statement has already. `turn` gives the tables names of their own. */
+export function step(records: Records, link: Link, direction: Direction, near: Family, turn: number): Step {
+  const { near: start, far: end, own, other, through } = ends(link, direction);
+  const far = records.of(end).as(`g${turn}`), joining = `j${turn}`, place = far.place(end), from = near.place(start);
+  return {
+    far, tables: through ? sql`(${far.from} JOIN ${through.table} AS ${name(joining)} ON ${match(place, other, joining, through.far, far.kind)})` : bracketed(far.from, far.members.length > 1),
+    on: all([through ? match(joining, through.near, from, own, far.kind) : match(place, other, from, own, far.kind), far.is(end)]),
+    isSingle: direction === "out" && !through && other === end.key,
+  };
 }
 
 /** From values of some columns to what the same rows have in others. Two databases can only be compared like this, letter for letter. */
@@ -108,18 +125,34 @@ export class Conditions {
   }
 
   private async find(near: Family, { predicate, direction, type, item, where = [] }: LinkCondition): Promise<Neighbours> {
-    const link = this.links.get(predicate);
-    if (!link && !this.attributes.has(predicate)) throw new Stopped("not-found");
+    this.relationship(predicate);
     const kind = type === undefined ? undefined : this.records.classes.get(type);
     if (type !== undefined && !kind) throw new Stopped("not-found");
     const ref = item === undefined ? undefined : this.records.parse(item);
     if (item !== undefined && !(ref && (await this.records.read(this.ask, [ref])).size)) throw new Stopped("not-found");
-    const side = link && ends(link, direction);
+    return this.along(near, { predicate, direction }, async far => all([...kind ? [far.is(kind)] : [], ...ref ? [ref.root === far.root ? far.has(ref) : NOTHING] : [], await this.all(far, where)]));
+  }
+
+  /** The link of this name, or nothing for an attribute, which leads to no record. */
+  private relationship(predicate: string): Link | undefined {
+    const link = this.links.get(predicate);
+    if (!link && !this.attributes.has(predicate)) throw new Stopped("not-found");
+    return link;
+  }
+
+  /** Whether some links, one after another, lead to a record that meets a condition. Without any, it is about the record itself. */
+  async reach(near: Family, [hop, ...rest]: readonly Hop[], condition: (last: Family) => Sql | Promise<Sql>): Promise<Sql> {
+    return hop ? (await this.along(near, hop, far => this.reach(far, rest, condition))).some : condition(near);
+  }
+
+  /** Neighbours that meet a condition, which is put together once their table has a name in the statement. */
+  async along(near: Family, { predicate, direction }: Hop, condition: (far: Family) => Promise<Sql>): Promise<Neighbours> {
+    const link = this.relationship(predicate), side = link && ends(link, direction);
     // This link never starts from such a record.
     if (side?.near.root !== near.root) return isAmong(near, near.root, near.root.key, []);
     const { near: start, far: end, own, other, through } = side;
     const far = this.records.of(end).as(`f${++this.count}`), joining = `t${this.count}`;
-    const wanted = all([far.is(end), ...kind ? [far.is(kind)] : [], ...ref ? [ref.root === far.root ? far.has(ref) : NOTHING] : [], await this.all(far, where)]);
+    const wanted = all([far.is(end), await condition(far)]);
     // The far side, with the joining table if that is in the same database.
     const there = { source: end.source, kind: far.kind, where: wanted, number: sql`count(DISTINCT ${far.whole()})` };
     const beyond: Beside = through?.source === end.source
@@ -227,7 +260,9 @@ function compare(column: Sql, text: Sql, { type }: Column, test: "is" | "contain
     return test === "is" ? sql`${start} = ${moment}` : test === "from" ? sql`${start} >= ${moment}` : sql`${start} <= ${moment}`;
   }
   if (isNumber) return !NUMBER.test(asked) ? NOTHING : test === "is" ? sql`${column} = ${size}` : test === "from" ? sql`${column} >= ${size}` : sql`${column} <= ${size}`;
-  // Text has no size. Released data compares the numbers in it, which a database would have to guess at.
-  if (test !== "is") throw new Stopped("unsupported");
-  return like(text, whole(fold(asked)), kind, unicode);
+  if (test === "is") return like(text, whole(fold(asked)), kind, unicode);
+  // Text can hold numbers or dates too, and is compared as what it is asked for.
+  const said = stated(text, type, kind), beside = (one: Sql, value: Sql) => test === "from" ? sql`${one} >= ${value}` : sql`${one} <= ${value}`;
+  if (NUMBER.test(asked)) return beside(numberIn(said, kind), size);
+  return /^\d{4}-\d\d-\d\d/.test(asked) ? all([isDated(said, kind), beside(inOrder(sql`substr(${said}, 1, ${number(asked.length)})`, kind), sql`${asked}`)]) : NOTHING;
 }

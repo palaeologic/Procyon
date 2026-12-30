@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { UNCOUNTED, type Condition, type Inputs, type Item, type Op, type Reply } from "../../contract/explorer.ts";
+import { UNCOUNTED, type Condition, type Grouping, type Hop, type Inputs, type Item, type Op, type Outputs, type Reply } from "../../contract/explorer.ts";
 import type { Policy } from "../../contract/release.ts";
 import { Engine } from "../../engine/index.ts";
 import { load } from "../../engine/load.ts";
@@ -15,7 +15,7 @@ import { Stopped } from "../../engine/run.ts";
 import { ReleaseDirectory, Unusable } from "../../server/releases.ts";
 import { gather } from "../index.ts";
 import type { Database } from "./connect.ts";
-import { awkward, clean, KINDS, lab, make, nested, type Made } from "./fixture.ts";
+import { awkward, clean, KINDS, lab, make, nested, survey, type Made } from "./fixture.ts";
 import { guess } from "./guess.ts";
 import { LiveEngine } from "./live.ts";
 import { bind, type Mapping } from "./mapping.ts";
@@ -84,10 +84,14 @@ describe.each(KINDS)("a live %s database", kind => {
     ["a lab", () => Promise.all([make(kind, "live_lab", lab(kind))])],
     ["an awkward one", () => Promise.all([make(kind, "live_awkward", awkward(kind))])],
     ["one with classes within classes", () => Promise.all([make(kind, "live_nested", nested(kind))])],
+    ["a survey of places", () => Promise.all([make(kind, "live_survey", survey(kind))])],
     ["a lab, linked to a file", () => Promise.all([make(kind, "live_own", lab(kind) + signature), make("sqlite", "reference", reference)])],
   ] as const)("that is %s", (_, create) => {
     let live: LiveEngine, copy: Engine, made: Made[], everything: Item[];
     const change = (mapping: Mapping) => { if (made.length > 1) crossing(mapping); };
+    /** Links that lead from a class to others in its own database. */
+    const ways = (type: string): Hop[] => (copy.answer({ v: 1, op: "schema", input: {} }).data as Reply<"schema">["data"] & {}).relationships
+      .filter(({ literal, from, to, item }) => !literal && from[0] === type && !(made.length > 1 && /_(gene|study)$/.test(item.id)) && to.length).map(({ item }) => ({ predicate: item.id, direction: "out" }));
     beforeAll(async () => {
       made = await create();
       const { engine, mapping } = await engineOf(made.map(({ connection }) => connection), { change });
@@ -141,6 +145,85 @@ describe.each(KINDS)("a live %s database", kind => {
       }
     }, 60_000);
 
+    test("counts and adds up the same, in the same groups, and names the same records behind each", async () => {
+      const { classes, relationships } = copy.answer({ v: 1, op: "schema", input: {} }).data as Reply<"schema">["data"] & {};
+      const links = relationships.filter(({ literal, item }) => !literal && !/^(rdf|rdfs|skos|owl)_/.test(item.id)), values = relationships.filter(({ literal }) => literal);
+      /** Every way to go on from a class, and what is there. */
+      const ways = (type: string): { hop: Hop; to: string }[] => links.flatMap(({ item: { id: predicate }, from: [from], to: [to] }) =>
+        [...from === type ? [{ hop: { predicate, direction: "out" }, to } as const] : [], ...to === type ? [{ hop: { predicate, direction: "in" }, to: from } as const] : []]);
+      const groupings = (type: string, along: Hop[]): Grouping[] => [{ by: "class", along }, ...along.length ? [{ by: "record", along } as const] : [],
+        ...values.filter(({ from }) => from[0] === type).flatMap(({ item: { id: predicate }, holds }): Grouping[] => [{ by: "value", along, predicate }, ...holds === "dates" ? (["year", "month"] as const).map(per => ({ by: "value", along, predicate, per }) as const) : []])];
+      let asked = 0, refused = 0;
+      const compare = async (input: Inputs["totals"], behind: boolean) => {
+        const answer = copy.answer({ v: 1, op: "totals", input }) as Reply<"totals">, own = await ask(live, "totals", input);
+        asked++;
+        // Records of another database can't be groups. That is said, and never left out.
+        if (own.reason === "unsupported" && made.length > 1) return void refused++;
+        expect({ input, ...said(own) as object }).toEqual({ input, ...said(answer) as object });
+        for (const { key } of behind ? answer.data!.rows : []) {
+          await same("pattern", { type: input.type, where: input.where, limit: 500, within: { by: input.by, key: key.map(one => "item" in one ? { item: one.item.id } : one), of: input.of } });
+        }
+      };
+      for (const { item: { id: type } } of classes) {
+        const near = groupings(type, []), one = ways(type).flatMap(({ hop, to }) => groupings(to, [hop]));
+        const two = ways(type).flatMap(({ hop, to }) => ways(to).flatMap(next => groupings(next.to, [hop, next.hop])));
+        const every = [...near, ...one, ...two].map(by => [by]);
+        const pairs = every.flatMap(([by], i) => every.length < 2 ? [] : [[by, every[(i * 7 + 3) % every.length][0]], [every[(i * 5 + 1) % every.length][0], by]]);
+        await compare({ type, where: [], by: [], limit: 500 }, false);
+        for (const { item: { id: of } } of values) await compare({ type, where: [], by: [], of, limit: 500 }, false);
+        for (const [i, by] of [...every, ...pairs].entries()) {
+          const of = i % 3 ? values[i % values.length].item.id : undefined, order = (["records", "sum", "average", "smallest", "largest", undefined] as const)[i % 6];
+          await compare({ type, where: [], by, limit: 500, down: i % 2 > 0, ...of ? { of, order } : {}, ...i % 5 === 1 ? { keep: { measure: "records", test: "from", value: "2" } } : {} }, i % 4 === 0);
+        }
+        await compare({ type, where: [{ predicate: values[0].item.id, test: "present" }], by: [{ by: "class" }], limit: 500 }, true);
+      }
+      expect(asked).toBeGreaterThan(100);
+      expect(refused > 0).toBe(made.length > 1);
+    }, 120_000);
+
+    test("finds the same places, and the same records at each", async () => {
+      const { classes, places } = copy.answer({ v: 1, op: "schema", input: {} }).data as Reply<"schema">["data"] & {};
+      for (const { item: { id: type } } of classes) {
+        const found = await same("places", { type, where: [], limit: 500 });
+        expect(found!.places.length > 0).toBe(!!places && /^(Site|Harbour|Depot|Tube)$/.test(type));
+        for (const { latitude, longitude } of found!.places) await same("pattern", { type, where: [], at: { latitude, longitude }, limit: 500 });
+        await same("pattern", { type, where: [], at: { latitude: 1, longitude: 2 } });
+      }
+      await same("places", { ids: everything.slice(0, 500).map(({ id }) => id), limit: 500 });
+      await same("places", { ids: [everything[0].id] });
+      await same("places", { ids: ["Nonsense-1"] });
+
+      // The database puts many records together itself. Only the first by name can be another one, because it has an order of its own.
+      const { engine: ordered } = await engineOf(made.map(({ connection }) => connection), { most: 2, change });
+      const plain = ({ places, ...counts }: Outputs["places"]) => ({ ...counts, places: places.map(({ latitude, longitude, count, linked, owners, by }) => [latitude, longitude, count, linked, owners, ...by.map(({ id }) => id).sort()]).sort() });
+      for (const { item: { id: type } } of classes) {
+        const many = (await ask(ordered, "places", { type, where: [], limit: 500 })).data!;
+        expect({ type, ...plain(many) }).toEqual({ type, ...plain((copy.answer({ v: 1, op: "places", input: { type, where: [], limit: 500 } }) as Reply<"places">).data!) });
+        for (const { latitude, longitude, first } of many.places) expect((await ask(ordered, "pattern", { type, where: [], at: { latitude, longitude }, limit: 500 })).data!.matches.map(({ item }) => item.id)).toContain(first.id);
+      }
+    }, 60_000);
+
+    test("gives numbers and places in pages that belong together", async () => {
+      const { classes } = copy.answer({ v: 1, op: "schema", input: {} }).data as Reply<"schema">["data"] & {};
+      const pages = async <K extends "totals" | "places">(op: K, input: Inputs[K]) => {
+        const rows: unknown[] = [], listed = ({ data }: Reply<K>) => (data as { rows?: unknown[]; places?: unknown[] }).rows ?? (data as { places: unknown[] }).places;
+        for (let cursor: string | undefined, more = true; more;) {
+          const reply = await ask(live, op, { ...input, limit: 2, cursor });
+          rows.push(...listed(reply));
+          expect(reply.total).toBe((copy.answer({ v: 1, op, input }) as Reply).total!);
+          more = !reply.complete;
+          cursor = reply.next;
+        }
+        expect(rows).toEqual(listed(await ask(live, op, { ...input, limit: 500 })));
+      };
+      for (const { item: { id: type } } of classes) {
+        await pages("totals", { type, where: [], by: [{ by: "class" }] });
+        await pages("places", { type, where: [] });
+      }
+      const [{ item: { id: type } }] = classes, own = ways(type)[0];
+      if (own) await pages("totals", { type, where: [], by: [{ by: "record", along: [own] }] });
+    });
+
     test("connects two records in the same way", async () => {
       for (let i = 0; i < everything.length; i += 5) {
         for (const j of [1, 7, 40, 90]) for (const hops of [1, 3, 4]) if (everything[i + j]) await same("path", { from: everything[i].id, to: everything[i + j].id, hops });
@@ -157,8 +240,9 @@ describe.each(KINDS)("a live %s database", kind => {
       expect(contents(now)).toEqual(contents(before));
       const schemas = [copy.answer({ v: 1, op: "schema", input: {} }) as Reply<"schema">, await ask(live, "schema", {})].map(reply => reply.data!);
       const terms = schemas.map(({ classes, relationships }) => [...classes.map(({ item, records, broader }) => [item.id, records, broader]),
-        ...relationships.filter(({ item }) => !/^(rdf|rdfs|skos|owl)_/.test(item.id)).map(({ item, links, from, to, literal }) => [item.id, links, from, to, literal])]);
+        ...relationships.filter(({ item }) => !/^(rdf|rdfs|skos|owl)_/.test(item.id)).map(({ item, links, from, to, literal, holds }) => [item.id, links, from, to, literal, holds])]);
       expect(terms[1]).toEqual(terms[0]);
+      expect(schemas[1].places).toBe(schemas[0].places!);
       for (const [id] of terms[0]) await same("definitions", { id: id as string, limit: 100 });
     });
 
@@ -201,6 +285,18 @@ describe.each(KINDS)("a live %s database", kind => {
     }
   });
 
+  test("goes on in a list of numbers as it was, and starts anew with what is there now", async () => {
+    const { connection, change } = await make(kind, "live_list", "CREATE TABLE cup (id integer NOT NULL PRIMARY KEY, colour varchar(20) NOT NULL); INSERT INTO cup VALUES (1, 'blue'), (2, 'green'), (3, 'red'), (4, 'red');");
+    const { engine } = await engineOf([connection]);
+    const input = { type: "Cup", where: [], by: [{ by: "value", predicate: "Cup_colour" }] as Grouping[], limit: 2 };
+    const shown = ({ data, total }: Reply<"totals">) => [total, ...data!.rows.map(({ key: [key], totals }) => `${"value" in key && key.value} ${totals.records}`)];
+    const first = await ask(engine, "totals", input);
+    expect(shown(first)).toEqual([3, "blue 1", "green 1"]);
+    await change("UPDATE cup SET colour = 'black' WHERE id < 4");
+    expect(shown(await ask(engine, "totals", { ...input, cursor: first.next }))).toEqual([3, "red 2"]);
+    expect(shown(await ask(engine, "totals", input))).toEqual([2, "black 3", "red 1"]);
+  });
+
   test("follows a joining table also between classes that nothing else points at", async () => {
     const { connection } = await make(kind, "live_joined", `CREATE TABLE pen (id integer NOT NULL PRIMARY KEY, name varchar(40) NOT NULL); INSERT INTO pen VALUES (1, 'Blue'), (2, 'Red');
       CREATE TABLE cup (id integer NOT NULL PRIMARY KEY, name varchar(40) NOT NULL); INSERT INTO cup VALUES (1, 'Big'), (2, 'Small');
@@ -234,10 +330,17 @@ describe.each(KINDS)("a live %s database", kind => {
       expect(await ask2([{ predicate: "Stain_marker", direction: "out", where: [{ predicate: "Marker_note", test: "contains", value: "note" }] }], "Stain")).toEqual([]);
       const { item, notes, attributes } = (await ask(engine, "describe", { id: "Marker-1" })).data!;
       expect([item.label, attributes, notes[0].text]).toEqual(["Common", [], "The policy of this server keeps one text of this record from being shown."]);
-      const everything = await Promise.all([ask(engine, "search", { text: "" }), ...[1, 2, 3].map(i => ask(engine, "describe", { id: `Marker-${i}` })), ask(engine, "expand", { id: "Stain-2", predicate: "Stain_marker", direction: "out" }),
+      // Nor by adding up, by a group or by what stands behind one.
+      const count = async (by: Grouping[], of?: string) => (await ask(engine, "totals", { type: "Marker", where: [], by, of })).data!;
+      expect(await count([{ by: "value", predicate: "Marker_note" }], "Marker_note")).toMatchObject({ whole: { records: 3, values: 0, missing: 2, unreadable: 1 }, rows: [{ key: [{ value: "fine" }] }, { key: [{ none: "missing" }], totals: { records: 2 } }] });
+      expect((await ask(engine, "totals", { type: "Stain", where: [], by: [{ by: "record", along: [{ predicate: "Stain_marker", direction: "out" }] }] })).data!.rows.map(({ key: [one] }) => "item" in one && one.item.label)).toEqual(["Common", "Marker 2"]);
+      const behind = async (value: string) => (await ask(engine, "pattern", { type: "Marker", where: [], within: { by: [{ by: "value", predicate: "Marker_note" }], key: [{ value }], of: "Marker_note" } })).data!.matches;
+      expect(await behind("a FORBIDDEN-7 note")).toEqual([]);
+      expect(await behind("fine")).toMatchObject([{ item: { id: "Marker-3" }, values: ["fine"] }]);
+      const everything = await Promise.all([count([{ by: "class" }], "Marker_note"), ask(engine, "search", { text: "" }), ...[1, 2, 3].map(i => ask(engine, "describe", { id: `Marker-${i}` })), ask(engine, "expand", { id: "Stain-2", predicate: "Stain_marker", direction: "out" }),
         ask(engine, "path", { from: "Stain-1", to: "Marker-1", hops: 2 }), ask(engine, "relationshipCounts", { id: "Marker-2" })]);
       expect(JSON.stringify(everything)).not.toContain("FORBIDDEN");
-      expect(JSON.stringify(everything[2])).toContain('"label":"Marker 2"');
+      expect(JSON.stringify(everything[3])).toContain('"label":"Marker 2"');
     }
     // Its place in a long list doesn't tell what it begins with either.
     const { engine } = await engineOf([connection], { rules: policy("FORBIDDEN-\\d"), most: 1 });
@@ -302,7 +405,9 @@ describe("several databases", () => {
       ["catalog", {}], ["schema", {}], ["search", { text: "" }], ["search", { text: id }], ["search", { text: "", type: id }], ["search", { text: "", origin: id }], ["describe", { id }], ["relationshipCounts", { id }], ["definitions", { id }],
       ["relationshipCounts", { id: "Marker-2" }], ["relationshipCounts", { id: "Marker-2", type: id }], ["expand", { id: "Marker-2", predicate: id, direction: "out" }], ["expand", { id: "Marker-2", predicate: "CellType_markers", direction: "in", type: id }],
       ["path", { from: "Marker-2", to: id, hops: 4 }], ["pattern", { type: id, where: [] }], ["pattern", { type: "Marker", where: [{ predicate: id, direction: "out" }] }], ["pattern", { type: "Marker", where: [{ predicate: "CellType_markers", direction: "in", item: id }] }],
-      ["changes", { id }], ["explain", { id: `reference/x/y/${id}` }],
+      ["changes", { id }], ["explain", { id: `reference/x/y/${id}` }], ["totals", { type: id, where: [], by: [] }], ["totals", { type: "Marker", where: [], by: [], of: id }],
+      ["totals", { type: "Marker", where: [], by: [{ by: "record", along: [{ predicate: id, direction: "out" }] }] }], ["totals", { type: "Marker", where: [], by: [{ by: "class" }] }], ["places", { ids: ["Marker-2", id] }], ["places", { type: "Marker", where: [] }],
+      ["pattern", { type: "Marker", where: [], within: { by: [{ by: "class" }], key: [{ item: id }] } }], ["pattern", { type: "Marker", where: [], within: { by: [], key: [], of: id } }],
     ];
     const answer = async (engine: LiveEngine, [op, input]: [Op, object]) => JSON.stringify(await engine.answer({ v: 1, op, input }, AbortSignal.timeout(5000))).replaceAll(/"sourceAt":"[^"]*"/g, "");
     const reader = some("own");
@@ -357,9 +462,12 @@ test("numbers from before a database went away don't hide that it is away", asyn
 
 describe("a live source", () => {
   test("gives a reason of its own for what it can't answer, and no wrong or empty answer", async () => {
-    const { engine } = await engineOf([(await make("sqlite", "unsupported", lab("sqlite"))).connection]);
-    expect((await ask(engine, "pattern", { type: "Antibody", where: [{ predicate: "Antibody_clone", test: "from", value: "5" }] })).reason).toBe("unsupported");
-    for (const part of [{ within: { by: [], key: [] } }, { at: { latitude: 0, longitude: 0 } }]) expect((await ask(engine, "pattern", { type: "Antibody", where: [], ...part })).reason).toBe("unsupported");
+    const [own, other] = await Promise.all([make("sqlite", "unsupported", lab("sqlite")), make("sqlite", "genes", reference)]);
+    const { engine } = await engineOf([own.connection, other.connection], { change: ({ links }) => { links.push({ id: "Marker_gene", label: "Gene", from: "Marker", to: "Gene", columns: ["gene_symbol"] }); } });
+    // No statement can group by what is in another database. Finding the same records works.
+    const along: Hop[] = [{ predicate: "Marker_gene", direction: "out" }];
+    expect((await ask(engine, "totals", { type: "Marker", where: [], by: [{ by: "record", along }] })).reason).toBe("unsupported");
+    expect((await ask(engine, "pattern", { type: "Marker", where: [], within: { by: [{ by: "record", along }], key: [{ item: "Gene-CD4" }] } })).data!.matches.map(({ item }) => item.id)).toEqual(["Marker-2"]);
     expect((await ask(engine, "explain", { id: "unsupported/Antibody-1/Antibody_target/Marker-1" })).reason).toBe("not-found");
     expect(await ask(engine, "changes", {})).toMatchObject({ data: { before: [], changes: [] }, complete: true });
     for (const request of [null, {}, { v: 1, op: "sql", input: {} }, { v: 1, op: "search", input: { text: "x", sql: "SELECT 1" } }]) expect((await engine.answer(request, AbortSignal.timeout(1000))).reason).toBe("invalid");
