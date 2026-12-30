@@ -30,6 +30,7 @@ export interface Scope {
   snapshot: string;
   graphs: Graph[];
   origins: Map<string, string>;
+  requires: Map<string, readonly string[]>;
   items: Map<string, Item>;
   search: Entry[];
   links: Map<string, Map<string, Link>>;
@@ -116,6 +117,7 @@ export function prepare(bundle: Bundle, grants: readonly string[], prohibited: r
     graphs, cursorSecret,
     snapshot: digest(partitions.map((g, i) => [graphs[i], g.checksum])),
     origins: new Map(graphs.map(g => [g.id, g.origin])),
+    requires: new Map(partitions.map(g => [g.id, [...g.requires]])),
     items: new Map(), search: [], links: new Map(), definitions: new Map(),
     attributes: new Map(), review: new Set(), proofs: new Map(),
   };

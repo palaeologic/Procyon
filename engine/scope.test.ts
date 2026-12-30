@@ -3,6 +3,7 @@ import type { Inputs, Op, Reply } from "../contract.ts";
 import type { Bundle, Partition } from "../snapshot.ts";
 import { execute, prepare, type Scope } from "./index.ts";
 import { digest } from "./scope.ts";
+import { compare } from "./diff.ts";
 
 const time = "2030-01-01T00:00:00Z";
 function graph(id: string, requires: string[] = []): Partition {
@@ -134,6 +135,19 @@ test("hard node and byte ceilings never convert partial pages to full results", 
   expect(reduced).toMatchObject({ reason: "bytes", complete: false, truncated: true });
   expect(reduced.next).toBeTruthy();
   expect(Buffer.byteLength(JSON.stringify(reduced))).toBeLessThanOrEqual(2 * 1024 * 1024);
+});
+
+test("comparison excludes changes in access and caps reported changes", () => {
+  expect(compare(scope, narrow, "seed")?.changes).toHaveLength(0);
+  expect(compare(scope, narrow, "seed")?.before).toBe(compare(narrow, narrow, "seed")?.before);
+  expect(compare(narrow, scope, "seed")?.before).toBe(compare(narrow, narrow, "seed")?.before);
+  expect(compare(narrow, scope, "b1")).toBeUndefined();
+  const larger = prepare(fixture(103), ["terms", "a"], []);
+  const added = compare(larger, narrow, "seed");
+  expect(added?.truncated).toBe(true);
+  expect(added?.changes).toHaveLength(100);
+  expect(added?.changes.every(c => c.change === "Added")).toBe(true);
+  expect(compare(narrow, larger, "seed")?.changes.every(c => c.change === "Removed")).toBe(true);
 });
 
 test("corrupt, mislabelled or prohibited partitions fail closed", () => {
