@@ -27,7 +27,7 @@ flowchart LR
 |---|---|---|
 | Import | [sources/](../sources), [integrations/django/](../integrations/django) | Turns tables, databases, GraphQL APIs and Django projects into one RDF file. The Django part runs inside the other project and depends on nothing but Django |
 | Release | [release/](../release), Python | Reads RDF and an ontology, refuses what doesn't fit, validates with SHACL, calculates conclusions, writes a version and makes it live |
-| Reasoner | [release/reasoner.py](../release/reasoner.py), [release/owl.py](../release/owl.py), [release/rules.py](../release/rules.py) | Turns OWL and people's own rules into one kind of rule, and calculates conclusions with their proofs |
+| Reasoner | [release/reasoner.py](../release/reasoner.py), [release/owl.py](../release/owl.py), [release/typical.py](../release/typical.py), [release/rules.py](../release/rules.py), [release/derive.py](../release/derive.py) | Turns OWL, what follows from "some", and people's own rules into one kind of rule, and calculates conclusions with their proofs |
 | Contracts | [contract/](../contract) | The three agreements between the parts: exploration, release format, and sessions with access |
 | Engine | [engine/](../engine) | Answers questions about one exact set of graphs. It has no idea who is asking |
 | Live engine | [sources/sql/live.ts](../sources/sql/live.ts) | Answers the same questions with SQL, from databases as they are now |

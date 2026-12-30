@@ -8,7 +8,7 @@ What works today, what is missing, and what may come next. Nothing here is a pro
 - **Exploring**: search, graph, table, map, paths of up to 20 links, saved and shared views, export
 - **Questions**: from menus or in plain words, with counts, sums and averages in groups
 - **Query languages**: SPARQL and GraphQL, in the app and for programs
-- **Reasoning**: most of OWL 2 RL, rules of your own, SWRL, contradictions, and "Why?" for every step
+- **Reasoning**: OWL 2 RL with a few documented differences and some of what lies beyond it, rules of your own, SWRL, contradictions, and "Why?" for every step
 - **Publishing**: SHACL, proofs, rollback, quarantine, what changed since the version before, and change proposals as files
 - **People**: sign-in with OpenID Connect, and access per graph with a file or your own permission service, or none at all
 
@@ -34,7 +34,7 @@ What people who know large graph platforms may look for and not find:
 - **Similarity, clusters and other graph algorithms**, and full-text search inside long documents.
 - **An assistant** that turns free text into queries with a language model.
 - **More databases**, such as Oracle, SQL Server or MongoDB.
-- **OWL 2 beyond the RL profile.** Procyon never makes up a record, so "every cell has some nucleus" adds nothing for a cell without one.
+- **All of OWL 2.** Procyon never makes up a record. "Every cell has some nucleus" counts where a definition asks for a nucleus, but it adds no link. [Reasoning](reasoning.md#what-procyon-does-with-owl-2) lists what is left out.
 
 ## Candidates
 
