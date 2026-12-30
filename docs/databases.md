@@ -264,6 +264,6 @@ Run `ANALYZE` afterwards. SQLite has no index that helps to search inside a name
 
 A live view and a release of the same data get the same questions, and have to give the same answers: every record, link, search, path and definition, thousands of questions with conditions, and numbers and places with the records behind each. The databases are a lab as Django would make it, one with composite keys, reserved words and circular links, one with classes within classes, one with coordinates and words among numbers, and two that are linked.
 
-Other tests try to write, to find prohibited text and hidden databases, and to smuggle in SQL. All of them run on PostgreSQL 16, MySQL 8 and SQLite 3.51 whenever something changes.
+Other tests try to write, to find prohibited text and hidden databases, and to smuggle in SQL. All of them run on PostgreSQL 16, MySQL 8 and SQLite 3.54 whenever something changes. On a Mac, Procyon uses the SQLite of the system, and there we tested 3.51.
 
 Not tested: MariaDB, and other versions of PostgreSQL and MySQL.
