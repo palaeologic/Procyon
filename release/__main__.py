@@ -1,13 +1,19 @@
 """Publish, inspect and withdraw releases. Messages never contain anything from the data."""
 
 from argparse import ArgumentParser, Namespace
+import json
 from pathlib import Path
 import sys
 
-from .errors import ReleaseError
-from .publish import Report, check, forget, mark_late, publish, quarantine, rollback
-from .store import Store
-from .verify import verify
+try:
+    from .draft import draft
+    from .errors import ReleaseError
+    from .publish import Report, check, forget, mark_late, publish, quarantine, rollback
+    from .store import Store
+    from .verify import verify
+except ModuleNotFoundError as error:
+    sys.exit(f"Python can't find the module {error.name}. Set up the release step first: "
+             "CONTRIBUTING.md says how.")
 
 COUNTED = ("items", "facts", "values", "notes")
 
@@ -22,6 +28,16 @@ def arguments() -> Namespace:
                            help="release directory (default: %(default)s)")
         return found
 
+    text = "Turn RDF files of any kind into the sources of a release, and say what doesn't fit"
+    new = commands.add_parser("draft", help=text, description=text)
+    new.add_argument("files", metavar="FILE", type=Path, nargs="+")
+    new.add_argument("--into", metavar="DIR", type=Path, required=True,
+                     help="new folder for the ontology, records, shapes, policy and configuration")
+    new.add_argument("--show", choices=("classes", "instances"),
+                     help="what becomes a record (default: instances, unless there are few)")
+    new.add_argument("--policy", metavar="FILE", type=Path,
+                     help="what must be left out (default: text that could be a sequence)")
+    new.add_argument("--to", metavar="DIR", type=Path, help="also publish it to this directory")
     for name, text in (("publish", "Build, validate and activate a release"),
                        ("check", "Do everything except activate, and print a summary")):
         build = command(name, text)
@@ -42,6 +58,8 @@ def arguments() -> Namespace:
 
 
 def run(options: Namespace) -> None:
+    if options.command == "draft":
+        return write_draft(options)
     store = Store(options.to)
     if options.command == "publish":
         report = publish(options.config, store, options.at)
@@ -62,6 +80,19 @@ def run(options: Namespace) -> None:
         elif options.command == "quarantine":
             quarantine(store, options.graph, options.lift)
         status(store)
+
+
+def write_draft(options: Namespace) -> None:
+    about, lines = draft(options.files, options.into, options.show, options.policy)
+    (options.into / "open.json").write_text(json.dumps(about, ensure_ascii=False), encoding="utf-8")
+    print("\n".join(lines), flush=True)
+    if options.to:
+        report = publish(options.into / "release.json", Store(options.to))
+        records, calculated = (entry["counts"] for entry in report.manifest["graphs"][1:])
+        print(f"Ready: {records['items']:,} records with {records['facts']:,} links and classes, "
+              f"{records['values']:,} attributes and {calculated['facts']:,} calculated facts.")
+        if count := report.left_out["definitions"]:
+            print(f"Procyon doesn't use {count:,} further statements about classes and links.")
 
 
 def summarise(report: Report) -> None:
@@ -96,6 +127,8 @@ def main() -> int:
     except ReleaseError as error:
         print(f"Refused. {error}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        return 130
     except Exception:
         print("Failed for an unexpected reason. The details are hidden because they could "
               "quote the data. Run status to see what is live.", file=sys.stderr)

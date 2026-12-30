@@ -12,7 +12,7 @@ import { readAssets } from "../server/http.ts";
 import { Pool } from "../server/pool.ts";
 import { ReleaseDirectory } from "../server/releases.ts";
 import { Sessions } from "../server/sessions.ts";
-import { demoSignIn } from "../server/signin.ts";
+import { codeSignIn } from "../server/signin.ts";
 import { MemoryViews } from "../server/views.ts";
 import type { View } from "../contract/session.ts";
 import { writeRelease } from "./release.ts";
@@ -26,7 +26,7 @@ const releases = new ReleaseDirectory(root, report);
 const pool = new Pool({ file: name => releases.file(name), policy: openPolicy, report });
 const codes: string[] = [];
 const server = listen(application({
-  origins: [ORIGIN], signIn: demoSignIn("urn:bench", ["Reader"], (_, code) => codes.push(code)), releases, pool, report,
+  origins: [ORIGIN], signIn: codeSignIn("demo", "urn:bench", ["Reader"], (_, code) => codes.push(code)), releases, pool, report,
   access: { decide: async () => ({ graphs: ["terms", "a", "ac"], capabilities: ["read", "save"], revision: "1" }) },
   sessions: new Sessions(60), views: new MemoryViews(), assets: readAssets("dist/web"), title: "Bench", isolation: "workers",
 }), "127.0.0.1", PORT);

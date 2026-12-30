@@ -1,0 +1,122 @@
+/** `bun run open`, from a file that an ontology editor could have written to a graph in the browser. */
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+
+const { NODE_ENV: _, ...clean } = process.env;
+let folder: string, env: Record<string, string | undefined>;
+test.beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "procyon-open-test-"));
+  // Whatever the command writes lands in here, so the test sees what it leaves behind.
+  env = { ...clean, TMPDIR: folder };
+});
+const running = new Set<ChildProcess>();
+test.afterEach(() => {
+  for (const process of running) process.kill();
+  running.clear();
+  rmSync(folder, { recursive: true });
+});
+
+class Opened {
+  output = "";
+  readonly process: ChildProcess;
+  constructor(...args: string[]) {
+    this.process = spawn("bun", ["server/open.ts", ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
+    running.add(this.process);
+    for (const stream of [this.process.stdout!, this.process.stderr!]) stream.on("data", (data: Buffer) => { this.output += data; });
+  }
+  get links(): string[] {
+    return this.output.match(/http:\S+#code=\S+/g) ?? [];
+  }
+  async first() {
+    await expect.poll(() => this.links.length, { message: "It never printed a link", timeout: 20_000 }).toBe(1);
+    return this.links[0];
+  }
+  stop() {
+    const ended = new Promise(resolve => this.process.once("exit", resolve));
+    this.process.kill("SIGINT");
+    return ended;
+  }
+}
+const details = (page: Page) => page.getByRole("complementary", { name: "Details" });
+const find = async (page: Page, text: string, name: RegExp) => {
+  await page.getByLabel("Search records, classes and relationships").fill(text);
+  await page.getByRole("complementary", { name: "Search" }).getByRole("button", { name }).click();
+};
+
+test("an ontology with instances opens with one command, for one person, and leaves nothing behind", async ({ page, context }) => {
+  const elsewhere: string[] = [];
+  page.on("request", request => { if (!/^(http:\/\/127\.0\.0\.1:80\d\d\/|data:|blob:)/.test(request.url())) elsewhere.push(request.url()); });
+  const opened = new Opened("examples/immunology.ttl");
+  const link = await opened.first();
+  expect(opened.output).toContain("18 classes, 20 relationships and attributes and 87 instances");
+
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "What are you looking for?" })).toBeVisible();
+  await expect(page.getByText("Immunology, a teaching example").first()).toBeVisible();
+  await expect(page.getByText("Only you can see this, and only on this computer.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Saved views" })).toHaveCount(0);
+
+  // Found by another name. Its links and their meaning come from the file.
+  await find(page, "killer t cell", /^Cytotoxic T cell/);
+  await expect(details(page)).toContainText("Kills cells that show a foreign peptide on MHC class I.");
+  await page.getByRole("main").getByRole("button", { name: /Expresses/ }).click();
+  await expect(page.locator(".detail-line")).toContainText("4 records, 3 links");
+
+  // The file doesn't say what this one is. A rule works it out, and says why.
+  await find(page, "ige receptor", /^High-affinity IgE receptor/);
+  await details(page).getByRole("button", { name: "Why?" }).first().click();
+  await expect(details(page)).toContainText("Leads to");
+  await expect(details(page)).toContainText("Surface molecule");
+
+  // The link has done its work. Another browser needs the next one.
+  const other = await (await context.browser()!.newContext()).newPage();
+  await other.goto(link);
+  await expect(other.getByRole("alert")).toContainText("already been used");
+  await expect(other.getByRole("heading", { name: "Immunology, a teaching example" })).toBeVisible();
+  await expect.poll(() => opened.links.length).toBe(2);
+  await other.goto(opened.links[1]);
+  await expect(other.getByRole("heading", { name: "What are you looking for?" })).toBeVisible();
+
+  expect(elsewhere).toEqual([]);
+  expect(readdirSync(folder).some(name => name.startsWith("procyon-open-"))).toBe(true);
+  expect(await opened.stop()).toBe(0);
+  expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
+});
+
+test("two ontologies can be open at once, and neither signs the other out", async ({ page }) => {
+  const file = join(folder, "classes.ttl");
+  writeFileSync(file, `@prefix : <https://example.org/x#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    :Tree a rdfs:Class ; rdfs:label "Tree" . :Oak a rdfs:Class ; rdfs:label "Oak" ; rdfs:subClassOf :Tree .`);
+  const first = new Opened("examples/immunology.ttl"), one = await first.first();
+  const second = new Opened(file), two = await second.first();
+  expect(new URL(one).port).not.toBe(new URL(two).port);
+  await page.goto(one);
+  await expect(page.getByRole("heading", { name: "What are you looking for?" })).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto(two);
+  // This file has no instances, so its classes are on the graph.
+  await find(other, "oak", /^Oak/);
+  await other.getByRole("main").getByRole("button", { name: /Kind of/ }).click();
+  await expect(other.locator(".detail-line")).toContainText("2 records, 1 link");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "What are you looking for?" })).toBeVisible();
+  await Promise.all([first.stop(), second.stop()]);
+});
+
+test("what can't be opened says why, without a server and without files", () => {
+  const run = (args: string[], more = {}) => spawnSync("bun", ["server/open.ts", ...args], { env: { ...env, ...more } as NodeJS.ProcessEnv, encoding: "utf8" });
+  for (const [args, more, message] of [
+    [[], {}, "Name at least one file"], [["package.json"], {}, "package.json: holds no statements"], [["missing.owl"], {}, "missing.owl: cannot be read"],
+    [["examples/immunology.ttl"], { PROCYON_ORIGIN: "https://explorer.example.org" }, "beside settings for a real deployment"],
+    [["examples/immunology.ttl"], { NODE_ENV: "production" }, "in production"],
+  ] as const) {
+    const { status, stderr, stdout } = run([...args], more);
+    expect(status).toBe(1);
+    expect(stderr).toContain(message);
+    expect(stdout).not.toContain("http:");
+  }
+  expect(readdirSync(folder)).toEqual([]);
+});

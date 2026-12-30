@@ -38,6 +38,7 @@ IRREFLEXIVE = "owl_IrreflexiveProperty"
 NOTHING = "owl_Nothing"
 SAME = "owl_sameAs"
 DIFFERENT = "owl_differentFrom"
+OTHER_NAME = "skos_altLabel"
 
 IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,64}")
 ESCAPES = {code: f"\\u{code:04X}" for code in [*range(0x20), 0x7F]}
@@ -113,6 +114,8 @@ COMMON = {
     SAME: Term(OWL + "sameAs", "Same as",
                "The publisher states that two records describe one and the same thing, "
                "and they stay separate records."),
+    OTHER_NAME: Term(SKOS + "altLabel", "Also called",
+                     "Another name of the record. Search finds the record by it too."),
 }
 
 # Said about "Same as" where rules can conclude it too.

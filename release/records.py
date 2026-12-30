@@ -11,10 +11,11 @@ from .errors import Problems
 from .ontology import Ontology
 from .reasoner import broader
 from .terms import (
-    COMMON, DIFFERENT, EQUIVALENT_CLASS, IDENTIFIER, PROCYON, RDF, RESERVED, STANDARD_IRIS,
-    SUBCLASS, TYPE, XSD, Names)
-from .text import CODES, DESCRIPTIONS, LABELS, is_plain, plain_text
+    COMMON, DIFFERENT, EQUIVALENT_CLASS, IDENTIFIER, OTHER_NAME, PROCYON, RDF, RESERVED,
+    STANDARD_IRIS, SUBCLASS, TYPE, XSD, Names)
+from .text import CODES, DESCRIPTIONS, LABELS, TOO_LONG, is_plain, is_too_long, plain_text
 
+LINKS_ONLY = COMMON.keys() - {OTHER_NAME} | {DIFFERENT}
 PUBLISHER_NOTES = {PROCYON + "uncertain": "uncertain", PROCYON + "note": "other"}
 
 
@@ -84,6 +85,8 @@ class RecordReader:
         if predicate in PUBLISHER_NOTES:
             if not is_plain(target):
                 return "note that is not plain text"
+            if is_too_long(target.value):
+                return TOO_LONG
             self._once(self._notes, (key, PUBLISHER_NOTES[predicate], target.value))
             return None
         return self._add_fact(file, key, predicate, target)
@@ -97,6 +100,8 @@ class RecordReader:
         relation = self._relation(predicate)
         if relation is None:
             return "undeclared predicate"
+        if relation == OTHER_NAME and not is_plain(target):
+            return "other name that is not plain text"
         if isinstance(target, NamedNode):
             other = self._names.id(target.value)
             if relation == TYPE and other not in self._ontology.classes:
@@ -107,8 +112,10 @@ class RecordReader:
             else:
                 self._facts[fact] = file
             return None
-        if relation in COMMON or relation == DIFFERENT:
+        if relation in LINKS_ONLY:
             return "literal where a record or class belongs"
+        if is_too_long(target.value):
+            return TOO_LONG
         datatype = target.datatype.value
         if datatype == RDF + "langString" or datatype == XSD + "string":
             local = ""

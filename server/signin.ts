@@ -11,12 +11,12 @@ export interface ProviderSignIn {
   begin(): Promise<{ location: string; note: string }>;
   finish(callback: URL, note: string): Promise<Identity | undefined>;
 }
-/** Sign-in for the local demo: a code that works once. */
-export interface DemoSignIn {
-  mode: "demo";
+/** Sign-in on one's own computer, for the demo or for one's own files: a code that works once. */
+export interface CodeSignIn {
+  mode: "demo" | "local";
   redeem(code: unknown): Identity | undefined;
 }
-export type SignIn = ProviderSignIn | DemoSignIn;
+export type SignIn = ProviderSignIn | CodeSignIn;
 
 /** An HTTPS address with nothing hidden in it. */
 export function secureUrl(value: string): URL {
@@ -108,7 +108,7 @@ export async function providerSignIn({ origin, issuer, clientId, clientSecret, o
 }
 
 /** Each code works once and is then replaced. `changed` hears about every new one. */
-export function demoSignIn(issuer: string, people: string[], changed: (person: string, code: string) => void): DemoSignIn {
+export function codeSignIn(mode: CodeSignIn["mode"], issuer: string, people: string[], changed: (person: string, code: string) => void): CodeSignIn {
   const codes = new Map<string, string>();
   const issue = (person: string) => {
     const code = token();
@@ -117,7 +117,7 @@ export function demoSignIn(issuer: string, people: string[], changed: (person: s
   };
   people.forEach(issue);
   return {
-    mode: "demo",
+    mode,
     redeem(code) {
       const subject = typeof code === "string" ? codes.get(code) : undefined;
       if (subject === undefined) return undefined;
