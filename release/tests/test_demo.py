@@ -8,6 +8,8 @@ from tempfile import TemporaryDirectory
 from typing import Any
 import unittest
 
+import pyoxigraph
+
 from release.config import load
 from release.publish import publish
 from release.store import Store
@@ -55,6 +57,31 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(set(config.namespaces), {"https://example.org/procyon/demo/id/",
                                                   "https://example.org/procyon/demo/terms#"})
         self.assertEqual(set(config.namespaces.values()), {""})
+
+    def test_one_dataset_of_named_graphs_gives_the_same_files(self) -> None:
+        """A host that already releases named graphs points at them instead of splitting them up."""
+        config = json.loads((DEMO / "release-2.json").read_text())
+        with TemporaryDirectory() as name:
+            folder = Path(name)
+            for file in ("policy.json", "shapes.ttl"):
+                (folder / file).write_bytes((DEMO / file).read_bytes())
+            named, quads = {}, []
+            for graph in config["graphs"]:
+                iri = named[graph["id"]] = pyoxigraph.NamedNode(
+                    f"https://host.example.org/graphs/{graph['id']}/7")
+                quads += [pyoxigraph.Quad(quad.subject, quad.predicate, quad.object, iri)
+                          for file in graph["files"]
+                          for quad in pyoxigraph.parse(path=DEMO / file["path"])]
+            data = pyoxigraph.serialize(quads, format=pyoxigraph.RdfFormat.N_QUADS)
+            (folder / "released.nq").write_bytes(data)
+            for graph in config["graphs"]:
+                graph["files"] = [{"path": "released.nq", "graph": named[graph["id"]].value,
+                                   "sha256": sha256(data).hexdigest()}]
+            (folder / "release.json").write_text(json.dumps(config))
+            entries = by_id(publish(folder / "release.json", Store(folder / "to"), AT).manifest)
+        for key, entry in self.entries[1].items():
+            self.assertEqual((entries[key]["sha256"], entries[key]["rdf"]),
+                             (entry["sha256"], entry["rdf"]))
 
     def test_definitions(self) -> None:
         graph = self.graphs[1]["definitions"]
