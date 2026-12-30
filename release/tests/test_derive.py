@@ -247,10 +247,11 @@ class OwnRuleTests(unittest.TestCase):
         self.assertEqual(set(explain(records, [], (), own=[rule], described={"a", "marker"})),
                          {("a", "expresses", "marker")})
 
-    def test_an_attribute_is_never_concluded(self) -> None:
-        rule = Rule("x", ((0, "size", 1), (0, "near", 2)), (2, "size", 1))
-        self.assertEqual(explain([("a", "near", "b")], [], (), [("a", "size", "3", "", "")],
-                                 [rule]), {})
+    def test_nothing_is_concluded_about_a_value(self) -> None:
+        for then in ((2, "size", 1), (1, TYPE, "A"), (1, TYPE, NOTHING), (1, SAME, 2)):
+            rule = Rule("x", ((0, "size", 1), (0, "near", 2)), then)
+            found = infer([("a", "near", "b")], [], RULES, [("a", "size", "3", "", "")], [rule])
+            self.assertEqual((found.conclusions, found.contradictions), ({}, []))
 
     def test_a_rule_without_conditions(self) -> None:
         rule = Rule("x", (), ("a", TYPE, "Listed"))

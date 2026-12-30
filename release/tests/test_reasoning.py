@@ -245,6 +245,19 @@ class OwnRuleTests(ReasoningCase):
         with self.assertRaisesRegex(ReleaseError, r"graphs\[1\]: unknown field"):
             self.publish()
 
+    def test_different_records_can_be_a_condition(self) -> None:
+        self.config["rules"] = ["contradictions"]
+        self.write_text("own.rules", """PREFIX : <https://example.org/t/>
+            PREFIX owl: <http://www.w3.org/2002/07/owl#>
+            RULE "Meets another" "Different things meet."
+            IF { ?one owl:differentFrom ?other } THEN { ?one :meets ?other }""")
+        self.write("one.ttl", ''':a rdfs:label "Alpha" ; owl:differentFrom :b .
+            :b rdfs:label "Beta" .''')
+        self.assertIn(("a", "meets", "b"), self.file(self.publish()["one-c"]).facts)
+        self.config["rules"] = ["same"]
+        with self.assertRaisesRegex(ReleaseError, "own.rules line 4: a relationship that the"):
+            self.publish(words="2")
+
     def test_too_many_conclusions_name_the_rule_to_look_at(self) -> None:
         self.write("one.ttl", "".join(
             f':n{i} rdfs:label "N" ; :in :b ; :near :n{i + 1} .' for i in range(30)) + """

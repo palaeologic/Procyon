@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from release.errors import ReleaseError
+from release.terms import SWITCHES
 from release.tests.support import AT, ONTOLOGY, RECORDS, SHAPES, ReleaseCase
 
 # Every refused statement below mentions this word, so finding it in a message is a leak.
@@ -146,6 +147,10 @@ class StatementTests(RefusalCase):
         self.write("ontology.ttl", ONTOLOGY + ":Thing a rdf:Property .")
         self.refused("ontology.ttl: both a class and a relationship (1 statement)")
         self.write("ontology.ttl", ONTOLOGY + ":Canary a rdfs:Class .")
+        self.refused("ontology.ttl: definition without a label (1 statement)")
+        self.config["rules"] = list(SWITCHES)
+        self.write("ontology.ttl", ONTOLOGY + """:canary a owl:ObjectProperty .
+            :Thing rdfs:subClassOf [ owl:onProperty :canary ; owl:hasSelf true ] .""")
         self.refused("ontology.ttl: definition without a label (1 statement)")
 
     def test_syntax_errors_name_only_the_line(self) -> None:

@@ -283,6 +283,9 @@ class Reader:
             self._fail("a conclusion that is an attribute. Only classes and links can follow")
         if then[1] == RDF + "type" and isinstance(then[2], int):
             self._fail("a conclusion without the name of its class")
+        classes = {pattern[2] for pattern in when if pattern[1] == RDF + "type"}
+        if then[0] in classes or then[1] != RDF + "type" and then[2] in classes:
+            self._fail("a class where a record belongs")
         if not {term for term in then if isinstance(term, int)} <= used:
             self._fail("a variable in THEN that isn't in IF")
         if not {term for test in tests for term in test[1:] if isinstance(term, int)} <= used:
@@ -293,11 +296,11 @@ class Reader:
         subject = self._term()
         if isinstance(subject, tuple) or subject in (self._kinds or ()):
             self._fail("something else where a record belongs")
-        if self._took("A"):
-            if self._kind() == "variable":
-                return subject, RDF + "type", self._term()
-            return subject, RDF + "type", self._known("class")
-        predicate, target = self._known("relationship"), self._term()
+        predicate = RDF + "type" if self._took("A") else self._known("relationship")
+        if predicate == RDF + "type":
+            return subject, predicate, (
+                self._term() if self._kind() == "variable" else self._known("class"))
+        target = self._term()
         if target in (self._kinds or ()):
             self._fail("a class or relationship where a record or value belongs")
         return subject, predicate, target
@@ -309,7 +312,7 @@ class Reader:
             self._fail(f"a variable where the name of a {kind} belongs")
         iri = self._iri()
         declared = kind if self._kinds is None else self._kinds.get(iri)
-        if declared != kind and iri != OWL + "Nothing" and (
+        if declared != kind and iri not in (OWL + "Nothing", RDF + "type") and (
                 (kind, declared) != ("relationship", "attribute")):
             self._fail(f"a {kind} that the ontology doesn't declare")
         return iri

@@ -10,9 +10,9 @@ from .owl import Axioms
 from .rules import Reader, Rule, WrittenRule, identified
 from .terms import (
     CHAIN, CHARACTERISTICS, COMMON, CONCLUDES, DCTERMS, DIFFERENT, DISJOINT, DISJOINT_PROPERTY,
-    DOMAIN, EQUIVALENT_CLASS, EQUIVALENT_PROPERTY, INVERSE, NEEDS, NOTHING, OWL, PROCYON, PROV,
-    RANGE, RDF, RDFS, RESERVED, RULES, SAME, SAME_BY_RULE, SCHEMA, STANDARD, STANDARD_IRIS,
-    SUBCLASS, SUBPROPERTY, TYPE, XSD, Names)
+    DOMAIN, EQUIVALENT_CLASS, EQUIVALENT_PROPERTY, INVERSE, NEEDS, NOTHING, OTHER_NAME, OWL,
+    PROCYON, PROV, RANGE, RDF, RDFS, RESERVED, RULES, SAME, SAME_BY_RULE, SCHEMA, STANDARD,
+    STANDARD_IRIS, SUBCLASS, SUBPROPERTY, TYPE, XSD, Names)
 from .text import DESCRIPTIONS, LABELS, plain_text
 
 CATEGORIES = {
@@ -37,7 +37,6 @@ ENDS = {
 }
 # Declared whenever they are switched on. Others are declared once the ontology needs them.
 ALWAYS_DECLARED = RULES.keys() - NEEDS.values() | {"rule_contradictions"}
-
 
 # Gives rules that aren't in OWL, once it is known what each term is.
 OwnRules = Callable[[Mapping[str, str]], Iterable[WrittenRule]]
@@ -70,6 +69,8 @@ def read_ontology(name: str, statements: Collection[Triple], names: Names,
     content = Content()
     declared = _categories(name, statements, problems)
     known = declared | {term.iri: "relationship" for key, term in COMMON.items() if key != TYPE}
+    if "rule_contradictions" in rules:
+        known[STANDARD[DIFFERENT].iri] = "relationship"
     rest = []
     for statement in statements:
         subject, predicate, target = statement
@@ -90,8 +91,9 @@ def read_ontology(name: str, statements: Collection[Triple], names: Names,
             rest.append(statement)
     content.categories = {names.id(iri): category for iri, category in declared.items()}
     attributes = _attributes(content, statements, names)
-    axioms = Axioms(rest, known, {iri: content.labels.get(names.id(iri), "") for iri in declared},
-                    attributes, rules)
+    labels = {iri: content.labels[names.id(iri)] for iri in declared
+              if names.id(iri) in content.labels}
+    axioms = Axioms(rest, known, labels, attributes, rules)
     stated = {(names.id(one), key, names.id(other)) for one, key, other in axioms.facts}
     content.facts += stated.difference(content.facts)
     # The words that people give a rule count more than those made from an axiom.
@@ -147,8 +149,9 @@ def _attributes(content: Content, statements: Iterable[Triple], names: Names) ->
     found = {subject.value: "" for subject, predicate, target in statements
              if predicate.value == RDF + "type" and isinstance(subject, NamedNode)
              and target == NamedNode(OWL + "DatatypeProperty")}
-    return found | {names.iri(key): datatype for key, predicate, datatype, *_ in content.values
-                    if predicate == RANGE}
+    found |= {names.iri(key): datatype for key, predicate, datatype, *_ in content.values
+              if predicate == RANGE}
+    return found | {STANDARD[OTHER_NAME].iri: "string"}
 
 
 def _characterise(content: Content, declared: dict[str, str], iri: str, target: object,

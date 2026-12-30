@@ -53,6 +53,10 @@ class OwnRuleTests(unittest.TestCase):
         self.assertIn(f"FILTER(?x1 IN (<{T}a>, <{T}b>))", text)
         self.assertEqual(Reader("text", text).one_rule(), rule.rule._replace(key=""))
 
+    def test_the_type_can_be_written_out(self) -> None:
+        one, = rules(simple(f"?x <{RDF}type> lab:Cell", f"?x <{RDF}type> lab:Strong"))
+        self.assertEqual(one.rule, rules(simple("?x a lab:Cell"))[0].rule)
+
     def test_nothing_is_a_class_that_only_rules_can_name(self) -> None:
         rule, = rules(simple("?x lab:activates ?x", f"?x a <{OWL}Nothing>"))
         self.assertEqual(rule.rule.then, (0, RDF + "type", OWL + "Nothing"))
@@ -76,6 +80,8 @@ class OwnRuleTests(unittest.TestCase):
                 (simple("?x a lab:Cell", "?canary a lab:Cell"), "a variable in THEN that isn't"),
                 (simple("?x a lab:Cell", "?x a ?canary"), "a conclusion without the name of its"),
                 (simple("?x a lab:Cell", '?x lab:size "canary"'), "a conclusion that is an attri"),
+                (simple("?x a ?c", "?x lab:influences ?c"), "a class where a record belongs"),
+                (simple("?x a ?c", "?c a lab:Strong"), "a class where a record belongs"),
                 (simple("?x a lab:Cell . FILTER(?canary > 1)"), "a variable in FILTER that is in"),
                 (simple("?x lab:size ?s . FILTER(?s > \"canary\")"), "a comparison by size with"),
                 (simple("?x lab:size ?s . FILTER(1 < ?s)"), "doesn't start with a variable"),

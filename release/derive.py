@@ -299,13 +299,15 @@ class Derivation:
         rule = plan.rule
         subject, predicate, target = (
             bound[term] if isinstance(term, int) else term for term in rule.then)
-        if target == NOTHING:
-            self._clash(subject, rule, premises)
-        elif isinstance(subject, tuple) and isinstance(target, tuple) and predicate == SAME:
+        if isinstance(subject, tuple) and isinstance(target, tuple) and predicate == SAME:
             if self._values_clash and subject != target:
                 self._clash(premises[0][0], rule, premises)
-        elif not isinstance(subject, tuple) and not isinstance(target, tuple) and (
-                predicate != SAME or subject != target):
+        elif isinstance(subject, tuple) or isinstance(target, tuple):
+            # Only links and classes of records can follow, never anything about a value.
+            return
+        elif target == NOTHING:
+            self._clash(subject, rule, premises)
+        elif predicate != SAME or subject != target:
             self._offer((subject, predicate, target), rule.key, premises, rule.ontology)
 
     def _steps(self, premises: Iterable[Statement]) -> int:
