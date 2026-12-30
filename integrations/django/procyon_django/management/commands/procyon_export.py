@@ -50,7 +50,7 @@ class Command(BaseCommand):
             raise CommandError(f"{error}.") from None
         apps = dict.fromkeys(model._meta.app_config.verbose_name for model in choice.models)
         export = Export(choice, base)
-        version = datetime.now().strftime("%Y-%m-%d-%H%M")
+        version = datetime.now().strftime("%Y-%m-%d.%H%M")
         databases = {model._default_manager.db for model in choice.models}
         try:
             with snapshots(databases), self._open(output) as write:

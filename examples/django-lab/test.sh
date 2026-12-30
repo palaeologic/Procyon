@@ -4,7 +4,8 @@
 #   sh examples/django-lab/test.sh
 #   sh packaging/ci/postgres.sh sh examples/django-lab/test.sh
 #
-# Needs the environment in examples/django-lab/.venv, which README.md there sets up.
+# Needs the environment in examples/django-lab/.venv, which README.md there sets up, and Bun for
+# the last part.
 set -eu
 cd "$(dirname "$0")"
 if [ -n "${PROCYON_TEST_DATABASE_URL:-}" ]; then
@@ -15,3 +16,6 @@ python=$PWD/.venv/bin/python
 "$python" manage.py test --no-input "$@"
 cd ../../integrations/django
 "$python" -m django test --settings tests.settings --no-input "$@"
+cd ../..
+# Reads the API of the example the way `bun run open http://…` does, and compares it with the export.
+if command -v bun >/dev/null; then bun test sources/graphql.test.ts; fi

@@ -12,5 +12,6 @@ The rule looks at whole words, so a secretion is no secret. It knows names and n
 |---|---|
 | [Django project](django.md) | Name it: `python manage.py procyon_export lab lab.Supplier.contact_email`. A model whose own name sounds private, such as `ApiToken`, stays out in the same way |
 | Database | Let `bun run import` write its mapping with `--write-mapping mapping.json`, add the column to the class, and import again with `--mapping mapping.json` |
+| [GraphQL API](graphql-import.md) | Add `--also Supplier.contactEmail` |
 
 The rule doesn't apply to files that you made yourself, such as tables saved from a spreadsheet or an ontology. What is in them is read.

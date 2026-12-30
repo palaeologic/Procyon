@@ -43,7 +43,7 @@ Nothing is exported unless you name it, so nobody exports the user accounts in `
 
 ## What stays private
 
-**A field or model is left out when its name says that it holds a password, a secret, a token, a key, a session or an e-mail address, until you name it.** [The same rule](private-fields.md) applies to databases.
+**A field or model is left out when its name says that it holds a password, a secret, a token, a key, a session or an e-mail address, until you name it.** [The same rule](private-fields.md) applies to databases and APIs.
 
 - What was left out doesn't get into the file in some other way. A record is called what `str()` makes of it. If that would use a field or a model that was left out, the record gets a plain name instead, such as "Sample 42". The command doesn't even read those fields.
 - The command only reads. On PostgreSQL the database enforces this, because everything happens in one read-only transaction.
@@ -120,3 +120,5 @@ python -m release publish lab-release/release.json
 | `lab.Antibody can't be read (ProgrammingError)` | The table doesn't fit the model. Run `python manage.py migrate`, or leave the model out with `--exclude` |
 | Many records are called "Sample 1", "Sample 2" | The command says why. Often `str()` uses a model that you haven't exported. Name that model too |
 | Links are missing | The other model isn't exported, or the record at the other end is missing or hidden. The command lists both |
+
+If you can't run commands in the project, but it has a GraphQL API, Procyon can [read that instead](graphql-import.md). It gets less that way.

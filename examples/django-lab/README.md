@@ -80,6 +80,16 @@ Open the link that it prints. Then:
 
 When the data changes, export and open it again. [docs/django.md](../../docs/django.md) explains how to do this with a project of your own.
 
+## 5. Read the API instead
+
+If you could reach only the API and not the project, Procyon would still get nearly all of it. With `runserver` running in the other terminal:
+
+```sh
+bun run open http://127.0.0.1:8000/graphql
+```
+
+[docs/graphql-import.md](../../docs/graphql-import.md) explains what it reads and how to sign in.
+
 ## With PostgreSQL
 
 Create an empty database, and put its address into the environment before you run `migrate`, `load_example` and the other commands:
@@ -105,4 +115,4 @@ The PostgreSQL driver, psycopg, needs `libpq`, which comes with PostgreSQL. If i
 
 The API has no sign-in, so keep it on your own computer, where `runserver` puts it. It also leaves out GraphiQL, Graphene's page for writing queries, because that page loads its code from other servers.
 
-`sh test.sh` runs the tests here and those of the export itself. From the top folder, `sh packaging/ci/postgres.sh sh examples/django-lab/test.sh` runs them on a PostgreSQL that is there only for the test.
+`sh test.sh` runs the tests here, those of the export, and one that compares both ways into Procyon. From the top folder, `sh packaging/ci/postgres.sh sh examples/django-lab/test.sh` runs them on a PostgreSQL that is there only for the test.

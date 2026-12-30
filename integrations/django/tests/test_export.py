@@ -90,7 +90,7 @@ class Definitions(TestCase):
         found = Exported("tests", title="A lab")
         about = found.of(BASE)
         self.assertEqual((about["rdf:type"], about["dct:title"]), ("owl:Ontology", "A lab"))
-        self.assertRegex(about["owl:versionInfo"], r"^\d{4}-\d\d-\d\d-\d{4}$")
+        self.assertRegex(about["owl:versionInfo"], r"^\d{4}-\d\d-\d\d\.\d{4}$")
         self.assertEqual(found.of("Reagent"), {
             "rdf:type": "owl:Class", "rdfs:label": "Reagent",
             "rdfs:comment": "Something that comes in a bottle."})
