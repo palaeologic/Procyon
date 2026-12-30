@@ -65,6 +65,13 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByLabel("Search records, classes and relationships").fill(name);
       await search.getByRole("button", { name: new RegExp("^" + name) }).click();
     };
+    await find("Antibody 05");
+    await page.getByRole("button", { name: "Find a path" }).click();
+    await page.getByLabel("Second record").fill("Basel");
+    await page.getByRole("dialog").getByRole("button", { name: /^Basel/ }).click();
+    await page.getByRole("button", { name: "Find the path" }).click();
+    await details.getByRole("button", { name: "Next path" }).click();
+    await check(page, "paths of the same length");
     await find("Sample 001");
     await page.getByRole("button", { name: "Find a path" }).click();
     await page.getByLabel("Second record").fill("Passage 20");

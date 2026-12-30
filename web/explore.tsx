@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Canvas } from "./canvas";
 import { useAnswer, useData } from "./data";
 import { Details, From, inOrder } from "./details";
@@ -26,8 +26,14 @@ export function Explore({ dark, panel, setPanel, search, setSearch, go }: {
   }, [message, dismiss]);
   const [focus, setFocus] = useState(0);
   // On a narrow screen only one panel fits, so go to where something just happened.
-  useEffect(() => { if (selection && !(selection.kind === "item" && selection.item.id === work?.seed.id)) setPanel("details"); }, [selection, work?.seed.id, setPanel]);
-  useEffect(() => { if (work) setPanel("graph"); }, [work, setPanel]);
+  useEffect(() => { if (selection && selection.kind !== "path" && !(selection.kind === "item" && selection.item.id === work?.seed.id)) setPanel("details"); }, [selection, work?.seed.id, setPanel]);
+  const before = useRef(work);
+  useEffect(() => {
+    const [last, path] = [before.current?.path, work?.path];
+    before.current = work;
+    // Whoever goes through paths of the same length in the details stays there.
+    if (work && !(path && path !== last && path.input === last?.input)) setPanel("graph");
+  }, [work, setPanel]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.target instanceof HTMLElement && event.target.closest("input, textarea, select, dialog")) return;

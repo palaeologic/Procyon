@@ -35,7 +35,7 @@ The map works the same way. Arrow keys go to the next mark, and with Shift they 
 
 | What | How |
 |---|---|
-| Nineteen screens, in light and dark | IBM's accessibility checker with its WCAG 2.2 rules, in Chrome |
+| More than twenty screens, in light and dark | IBM's accessibility checker with its WCAG 2.2 rules, in Chrome |
 | The way from a search to an explanation | A test that only uses the keyboard |
 | Counting, and the map | Tests that only use the keyboard |
 | Moving a record, and moving the map | A test with keys, and one with buttons |

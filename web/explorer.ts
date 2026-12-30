@@ -57,6 +57,12 @@ export function useExplorerState() {
     });
   }, []);
 
+  // The details follow when a path that they tell is undone, or another one comes back.
+  useEffect(() => {
+    if (work) setSelected(old => old.selection?.kind !== "path" || old.selection.path === work.path ? old
+      : { selection: work.path ? { kind: "path", path: work.path } : { kind: "item", item: work.seed }, trail: [] });
+  }, [work]);
+
   /**
    * One thing at a time. Starting another, or cancelling, ends the one before it. `what` is
    * asked for in words. An answer that never came is always said, never taken for "nothing".
@@ -116,15 +122,16 @@ export function useExplorerState() {
       if (!work) return;
       const reply = await ask("path", input);
       if (signal.aborted) return;
-      const [facts, ...others] = reply.data?.paths ?? [];
-      if (!facts) {
+      const path = change.firstPath(input, reply);
+      if (!path) {
         const text = `No path of ${plural(input.hops, "link")} or fewer connects these two records in the data you can see.`;
         return input.hops === LIMITS.hops ? text
           : { text, action: { label: `Look up to ${LIMITS.hops} links away`, act: () => void findPath({ ...input, hops: LIMITS.hops }) } };
       }
-      commit(change.showPath(work, input, facts));
-      show({ kind: "path", path: { input, facts } });
-      return `Found a path of ${plural(facts.length, "link")}.${others.length ? ` ${others.length}${reply.truncated ? " or more" : ""} ${others.length === 1 ? "other is" : "others are"} just as short.` : ""}`;
+      commit(change.showPath(work, path));
+      show({ kind: "path", path });
+      const others = path.choices.length - 1;
+      return `Found a path of ${plural(path.facts.length, "link")}.${others ? ` ${others}${path.more ? " or more" : ""} ${others === 1 ? "other is" : "others are"} just as short. Details shows them one by one.` : ""}`;
     });
     return {
       expand: (plan: Plan, most: number = LIMITS.page) => run("Loading links", "links", async (ask, signal) => {
@@ -155,6 +162,7 @@ export function useExplorerState() {
         follow(isItem(premise.object) ? { kind: "fact", fact: premise } : { kind: "item", item: premise.subject });
       },
       findPath,
+      pickPath: (path: Path) => { edit(old => change.showPath(old, path)); show({ kind: "path", path }); },
     };
   }, [work, commit, run, show, follow]);
 

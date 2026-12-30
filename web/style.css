@@ -199,6 +199,7 @@ em { font-style: normal; color: var(--muted); font-weight: 400; }
 .attributes dd { min-width: 0; display: grid; justify-items: end; gap: 2px; text-align: right; }
 .versions dt { color: var(--muted); }
 .source-line { color: var(--muted); font-size: .87rem; }
+.choices { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 14px; padding: 3px; border-radius: 11px; background: var(--raised); text-align: center; }
 /* A line runs from mark to mark, like a route on a timetable. */
 .trail { list-style: none; margin-top: 14px; }
 .trail li { position: relative; display: flex; gap: 11px; padding-bottom: 12px; }

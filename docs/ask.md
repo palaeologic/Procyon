@@ -20,7 +20,7 @@ Open **Ask**. Choose a class and add conditions from the menus, or write the que
 | Average dilution per isotype | Compares an attribute |
 | Where are the samples? | Shows them on the map |
 
-Procyon understands the names in **Definitions**, one or several of them, and a small set of phrases. It does so in your browser and without a language model. It never guesses. If your words fit several things, it asks which one you mean.
+Procyon understands the names in **Definitions**, also in the plural, and a small set of phrases. It does so in your browser and without a language model. It never guesses. If your words fit several things, it asks which one you mean.
 
 ## Count and compare
 
@@ -44,7 +44,9 @@ How the numbers are made:
 
 **Find a path**, above the graph, looks for the shortest chain of links between two records. It follows links in both directions. A shared class doesn't count as a connection.
 
-It looks up to 6 links away first. If there is nothing, you can look further, up to 20 links. When several paths are equally short, it says so and shows the first by the names of its records. A path tells you how records are linked. It is not a new fact.
+It looks up to 6 links away first. If there is nothing, you can look further, up to 20 links. A path tells you how records are linked. It is not a new fact.
+
+When several paths are equally short, **Details** shows up to five of them one by one, in the order of the names on them, and says when there are more. A saved view opens with the first.
 
 A long path is drawn in rows. **Details** and **Table** tell it record by record. An arrow up marks a link that was recorded the other way round.
 
@@ -78,6 +80,7 @@ A mark with a number stands for several records. Select it to list them. A mark 
 | Things to group by | 2, each up to 3 links away |
 | Groups | 100,000 |
 | Links in a path | 20 |
+| Paths of the same length | 5 |
 | Places on one map | 2,000, those with the most records |
 
 When an answer would take too long or grow too large, Procyon stops and says so. It never shows a part as if it were the whole. [Performance](performance.md) has the times we measured.

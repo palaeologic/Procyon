@@ -19,7 +19,8 @@ export interface Expansion {
 /** How the same records are shown. */
 export type Shown = "graph" | "table" | "map";
 
-export interface Path { input: Inputs["path"]; facts: Fact[] }
+/** A path on the graph, and all that are just as short and were found with it. `more` says that there are others still. */
+export interface Path { input: Inputs["path"]; facts: Fact[]; choices: Fact[][]; more: boolean }
 
 export interface Workspace {
   seed: Item;
@@ -124,16 +125,23 @@ export function collapse(work: Workspace, plan: Plan): Workspace {
   return place({ ...work, expansions: work.expansions.filter(one => keyOf(one.plan) !== keyOf(plan)) });
 }
 
-export function showPath(work: Workspace, input: Inputs["path"], facts: Fact[]): Workspace {
-  const hidden = new Set([...work.hidden].filter(id => !facts.some(({ subject, object }) => [subject.id, (object as Item).id].includes(id))));
-  return place({ ...work, hidden, path: { input, facts } });
+/** The first of the paths in an answer, if there is one. */
+export function firstPath(input: Inputs["path"], { data, truncated }: Reply<"path">): Path | undefined {
+  const choices = data?.paths ?? [];
+  return choices.length ? { input, facts: choices[0], choices, more: truncated } : undefined;
+}
+
+export function showPath(work: Workspace, path: Path): Workspace {
+  const hidden = new Set([...work.hidden].filter(id => !path.facts.some(({ subject, object }) => [subject.id, (object as Item).id].includes(id))));
+  // Without the last path first, or what both have in common would keep a place that only suited that one.
+  return place({ ...place({ ...work, path: undefined }), hidden, path });
 }
 
 /** One record of a path, and the link to the next one. `onward` says that the link was recorded in this direction. */
 export interface Stop { item: Item; fact?: Fact; onward?: boolean }
 
 /** A path in the order someone walks it, whichever way each link was recorded. */
-export function stopsOf({ input, facts }: Path): Stop[] {
+export function stopsOf({ input, facts }: Pick<Path, "input" | "facts">): Stop[] {
   let at = input.from;
   const stops = facts.map((fact): Stop => {
     const [subject, object] = [fact.subject, fact.object as Item];
@@ -199,10 +207,8 @@ export async function replay(view: View, ask: Ask): Promise<Workspace | undefine
       cursor = reply.next;
     } while (cursor && left > 0);
   }
-  if (view.path) {
-    const [first] = (await ask("path", view.path)).data?.paths ?? [];
-    if (first) work = showPath(work, view.path, first);
-  }
+  const path = view.path && firstPath(view.path, await ask("path", view.path));
+  if (path) work = showPath(work, path);
   if (view.evidence) {
     const proof = (await ask("explain", { id: view.evidence })).data?.proof;
     if (proof) work = showEvidence(work, view.evidence, proof.premises);

@@ -23,7 +23,7 @@ export function Details({ terms = false }: { terms?: boolean }) {
   </aside>;
 }
 const identity = (selection: Selection) => selection.kind + ":" + (selection.kind === "item" ? selection.item.id
-  : selection.kind === "path" ? selection.path.facts.map(({ id }) => id).join() : selection.fact.id);
+  : selection.kind === "path" ? `${selection.path.input.from} ${selection.path.input.to}` : selection.fact.id);
 
 function Selected({ selection }: { selection: Selection }) {
   if (selection.kind === "why") return <Why fact={selection.fact}/>;
@@ -176,11 +176,16 @@ function LinkDetails({ fact }: { fact: Fact }) {
 /** A path, one record after another. Each link keeps the direction it was recorded in. */
 function PathDetails({ path }: { path: Path }) {
   const { graphs, lookOf } = useData();
-  const { follow } = useExplorer();
-  const stops = stopsOf(path);
+  const { follow, pickPath } = useExplorer();
+  const { choices, facts, more } = path, stops = stopsOf(path), at = choices.indexOf(facts);
+  const turn = (by: number) => pickPath({ ...path, facts: choices[(at + by + choices.length) % choices.length] });
   return <>
     <h2>Path</h2>
     <p>{plural(path.facts.length, "link")} from <ItemLink item={stops[0].item}/> to <ItemLink item={stops.at(-1)!.item}/>. This is how the records are linked, not a new fact.{stops.some(stop => stop.onward === false) && " An arrow up marks a link that was recorded the other way round."}</p>
+    {choices.length > 1 && <div className="choices" role="group" aria-label="Paths of the same length">
+      <Button icon="left" label="Previous path" hideLabel kind="quiet" onClick={() => turn(-1)}/>
+      <span role="status">Path {at + 1} of {more ? `the first ${choices.length}. There are more of this length.` : `${choices.length} of this length`}</span>
+      <Button icon="right" label="Next path" hideLabel kind="quiet" onClick={() => turn(1)}/></div>}
     <ol className="trail">{stops.map(({ item, fact, onward }) => <li key={item.id}>
       <Mark look={lookOf(item)} size={26}/><div><ItemLink item={item}/>
         {fact && <p><Icon name={onward ? "down" : "up"} size={15}/><span><button type="button" className="link plain" onClick={() => follow({ kind: "fact", fact })}>{fact.predicate.label}</button>{!onward && <span className="unseen"> (the other way round)</span>} <Source graphs={graphs} id={fact.graph} kind={fact.kind}/></span>

@@ -3,7 +3,7 @@ import { LIMITS, type Fact, type Inputs, type Item, type Reply } from "../contra
 import { Engine } from "../engine/index";
 import { build, open, STANDARD, twoAudiences } from "../engine/fixture";
 import { isView, visible } from "../engine/view";
-import { collapse, contents, expand, hide, move, relayout, replay, roomFor, showEvidence, showPath, start, stopsOf, toView, type Ask, type Plan, type Workspace } from "./workspace";
+import { collapse, contents, expand, firstPath, hide, move, relayout, replay, roomFor, showEvidence, showPath, start, stopsOf, toView, type Ask, type Plan, type Workspace } from "./workspace";
 
 const engine = new Engine(open(twoAudiences(), STANDARD), "test");
 const ask: Ask = async (op, input) => engine.answer({ v: 1, op, input }) as Reply<typeof op>;
@@ -62,6 +62,19 @@ test("a path is told from its start, whichever way each link was recorded", asyn
   ]);
 });
 
+test("another path of the same length is drawn as if the first had never been there", () => {
+  const twice = new Engine(open(build([
+    { id: "terms", role: "ontology", items: { link: { label: "Link", category: "relationship" } } },
+    { id: "a", role: "records", requires: ["terms"], items: Object.fromEntries(["a", "b1", "b2", "c1", "c2", "d"].map(id => [id, { label: id }])),
+      facts: ["1", "2"].flatMap(way => [["a", "link", "b" + way], ["b" + way, "link", "c" + way], ["c" + way, "link", "d"]] as [string, string, string][]) },
+  ]), ["terms", "a"]), "test");
+  const input = { from: "a", to: "d", hops: 20 }, path = firstPath(input, twice.answer({ v: 1, op: "path", input }) as Reply<"path">)!;
+  const alone = start(path.facts[0].subject), second = { ...path, facts: path.choices[1] };
+  const work = showPath(showPath(alone, path), second);
+  expect(ids(work)).toEqual(["a", "b2", "c2", "d"]);
+  expect(work.positions).toEqual(showPath(alone, second).positions);
+});
+
 describe("a saved view", () => {
   test("holds valid instructions and nothing that was found", async () => {
     let work = expand(start(seed), recorded, await page(recorded));
@@ -82,9 +95,9 @@ describe("a saved view", () => {
   test("replays to the same canvas", async () => {
     const proof = (await ask("explain", { id: "a-calculated/t1/associated/r1" })).data!.proof;
     const input = { from: "r1", to: "plain", hops: 4 };
-    const [facts] = (await ask("path", input)).data!.paths;
+    const path = firstPath(input, await ask("path", input))!;
     let work = expand(start(seed), recorded, await page(recorded));
-    work = move(hide(showEvidence(showPath(work, input, facts), "a-calculated/t1/associated/r1", proof.premises), "r2"), "r1", { x: 300, y: 40 });
+    work = move(hide(showEvidence(showPath(work, path), "a-calculated/t1/associated/r1", proof.premises), "r2"), "r1", { x: 300, y: 40 });
     const again = await replay(toView(work, "graph"), ask) as Workspace;
     expect(contents(again)).toEqual(contents(work));
     expect(toView(again, "graph")).toEqual(toView(work, "graph"));
