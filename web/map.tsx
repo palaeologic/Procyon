@@ -113,7 +113,8 @@ function Atlas({ spots, chosen, dark, embedded, open, listOnly }: {
 
   useEffect(() => {
     loadOutline().then(setOutline, () => setFailed(true));
-    const watch = new ResizeObserver(([{ contentRect: { width, height } }]) => { if (width) setSize({ width, height }); });
+    // A map that was hidden for a moment comes back as it was left.
+    const watch = new ResizeObserver(([{ contentRect: { width, height } }]) => { if (width) setSize(old => old?.width === width && old.height === height ? old : { width, height }); });
     watch.observe(box.current!);
     return () => watch.disconnect();
   }, []);
