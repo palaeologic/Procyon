@@ -167,6 +167,24 @@ class InstanceTests(DraftCase):
                      "owl:disjointWith", "rdf:rest"):
             self.assertIn(part, turtle)
 
+    def test_axioms_about_records_and_rules_go_on_too(self) -> None:
+        definitions, records, _ = self.open(LAB + """
+            @prefix swrl: <http://www.w3.org/2003/11/swrl#> .
+            :t2 a :TCell ; rdfs:label "Cell two" ; owl:differentFrom :t1 .
+            <urn:swrl:var#x> a swrl:Variable . <urn:swrl:var#y> a swrl:Variable .
+            [] a swrl:Imp ; rdfs:label "Carrying shows a cell" ; swrl:body ( [
+                a swrl:IndividualPropertyAtom ; swrl:propertyPredicate :carries ;
+                swrl:argument1 <urn:swrl:var#x> ; swrl:argument2 <urn:swrl:var#y> ] ) ;
+                swrl:head ( [ a swrl:ClassAtom ; swrl:classPredicate :TCell ;
+                    swrl:argument1 <urn:swrl:var#x> ] ) .
+            [] a owl:NegativePropertyAssertion ; owl:sourceIndividual :t1 ;
+                owl:assertionProperty :carries ; owl:targetIndividual :cd3 .""")
+        self.assertEqual(set(records.labels), {"t1", "t2", "cd3"})
+        self.assertIn(("t2", "owl_differentFrom", "t1"), records.facts)
+        self.assertIn("Carrying shows a cell", definitions.labels.values())
+        self.assertEqual([text for *_, text in self.calculated.notes], [
+            "“Cell one → Carries → CD3” can't be true. It can't be that Cell one carries CD3."])
+
     def test_too_many_classes_are_cut_down_to_those_in_use(self) -> None:
         more = "".join(f':C{i} a owl:Class ; rdfs:label "C{i}" ; rdfs:subClassOf :Cell .'
                        for i in range(20))
@@ -360,6 +378,15 @@ class ExampleTests(DraftCase):
         self.assertIsNone(records.types["FceRI"])
         self.assertIn(("FceRI", "rdf_type", "SurfaceMolecule"), self.calculated.facts)
         self.assertIn(("IL2", "actsOn", "NKCell"), self.calculated.facts)
+        rules = {definitions.raw["descriptions"][str(i)] for i, kind in enumerate(
+            definitions.raw["categories"]) if kind == "rule"}
+        for sentence in (
+                "Whatever is a T cell and expresses CD4 is a CD4 T cell.",
+                "Whatever is a Cell type and has function Antigen presentation is an "
+                "Antigen-presenting cell.",
+                "If A secretes B and B activates C, then A influences C."):
+            self.assertIn(sentence, rules)
+        self.assertEqual(self.calculated.notes, [])
 
 
 if __name__ == "__main__":

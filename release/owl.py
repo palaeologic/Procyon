@@ -701,6 +701,7 @@ class Axioms:
         for predicate in sorted(LABELS):
             for text in self._about.get(NamedNode(iri), {}).get(predicate, ()):
                 if isinstance(text, Literal) and text.value.strip():
+                    self._used.add(NamedNode(iri))
                     return shorten(" ".join(text.value.split()))
         last = iri.rstrip("/#").rsplit("#", 1)[-1].rsplit("/", 1)[-1]
         return shorten(unquote(last).replace("_", " ").strip() or "Unnamed")

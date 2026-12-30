@@ -184,7 +184,7 @@ function Why({ fact }: { fact: Fact }) {
   return <>
     <h2>Why is this here?</h2>
     <p className="big"><Statement fact={fact}/></p>
-    <p><KindTag kind={fact.kind}/> Nobody recorded this. {proof && (goesOn ? "It follows from the facts below. Some of them are calculated too, and explain themselves."
+    <p><KindTag kind={fact.kind}/> Nobody recorded this. {proof && (goesOn ? "It follows from the facts below. Each one that is calculated too has a “Why?” of its own."
       : proof.premises.length ? "It follows from the original facts below." : "The rule below says it directly.")}</p>
     {proof && <>
       {proof.premises.length > 0 && <Section title="Because"><ol className="premises">{proof.premises.map((premise, i) => <li key={i + premise.id}>
