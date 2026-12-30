@@ -41,17 +41,20 @@ export class MemoryViews implements ViewStore {
   }
 }
 
+/** The address as it was, or an error. Options in it could switch encryption off, so there may be none. */
+export function plainAddress(address: string): string {
+  const { protocol, search, hash } = new URL(address);
+  if (!["postgres:", "postgresql:"].includes(protocol) || search || hash) throw new Error("Not a plain PostgreSQL address");
+  return address;
+}
+
 /** Keeps views in PostgreSQL. The connection must be encrypted, to a server with a trusted certificate. */
 export class PostgresViews implements ViewStore {
   private readonly sql: SQL;
 
   /** `authority` is the certificate of a private authority, for a server that no public one vouches for. */
   constructor(address: string, authority?: string) {
-    const url = new URL(address);
-    if (!["postgres:", "postgresql:"].includes(url.protocol)) throw new Error("Not a PostgreSQL address");
-    // Options in the address could switch encryption off, so there may be none.
-    if (url.search || url.hash) throw new Error("A PostgreSQL address can't have options");
-    this.sql = new SQL(address, { tls: { rejectUnauthorized: true, ...(authority ? { ca: authority } : {}) }, max: 8, connectionTimeout: 5, idleTimeout: 60 });
+    this.sql = new SQL(plainAddress(address), { tls: { rejectUnauthorized: true, ...(authority ? { ca: authority } : {}) }, max: 8, connectionTimeout: 5, idleTimeout: 60 });
   }
 
   async save(owner: string, view: View, shared: boolean) {

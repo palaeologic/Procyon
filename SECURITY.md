@@ -62,7 +62,7 @@ Every change runs these tests on GitHub. [CONTRIBUTING.md](CONTRIBUTING.md#comma
 | Text stays text, and what a reader really sees | `bun run test:e2e`, in Chrome |
 | Release checks, prohibited content, separate audiences, rollback and quarantine | `python -m unittest discover -s release/tests -t .` |
 | Released RDF gives exactly the files that Procyon reads | `python -m release verify` |
-| Saved views with the smallest database rights, over TLS | `tests/postgres.test.ts` |
+| Saved views with the smallest database rights, over TLS | `tests/views.test.ts` |
 | No secret in any commit | `sh scripts/secrets.sh` |
 | Pinned dependencies with known licences | `bun run notices --check` |
 | Container files match their digests | `python packaging/test_prepare.py` and `prepare.py --check` |

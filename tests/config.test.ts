@@ -40,6 +40,7 @@ describe("settings for a deployment", () => {
     expect(wrong({ PROCYON_ISOLATON: "workers" })).toEqual(["PROCYON_ISOLATON"]);
     expect(wrong({ PROCYON_SESSION_MINUTES: "100000" })).toEqual(["PROCYON_SESSION_MINUTES"]);
     expect(wrong({ PROCYON_LISTEN: "8060" })).toEqual(["PROCYON_LISTEN"]);
+    expect(wrong({ PROCYON_DATABASE_URL: "postgres://procyon:s3cret@db.example.org/procyon?sslmode=disable" })).toEqual(["PROCYON_DATABASE_URL"]);
     expect(wrong({ PROCYON_ACCESS_URL: "https://permissions.example.org" })).toContain("PROCYON_ACCESS_FILE");
     expect(wrong({ PROCYON_ACCESS_FILE: undefined, PROCYON_ACCESS_URL: "https://permissions.example.org" })).toEqual(["PROCYON_ACCESS_TOKEN"]);
   });

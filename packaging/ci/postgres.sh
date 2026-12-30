@@ -3,7 +3,7 @@
 # certificate from an authority made for this one run. Needs PostgreSQL's programs and
 # openssl, not root. Everything it makes is in one temporary folder, which it deletes.
 #
-#   sh packaging/ci/postgres.sh bun test tests/postgres.test.ts
+#   sh packaging/ci/postgres.sh bun test tests/views.test.ts
 #
 # The command gets PROCYON_TEST_DATABASE_URL and PROCYON_TEST_DATABASE_CA_FILE.
 # PG_BIN names the folder with initdb and pg_ctl, PG_PORT the port (55432).

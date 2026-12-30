@@ -17,9 +17,7 @@ You need [Bun](https://bun.sh) 1.5.0, Python 3.10 or newer, and Google Chrome fo
 bun install --frozen-lockfile
 python3 -m venv .venv
 .venv/bin/pip install --require-hashes --no-deps -r requirements.txt
-. .venv/bin/activate
-python -m release publish demo/release-1.json --to .local/releases
-python -m release publish demo/release-2.json --to .local/releases
+bun run demo:data
 bun run demo
 ```
 
@@ -31,18 +29,19 @@ Everything that these commands create is in folders that Git ignores: `node_modu
 
 | Command | What it does |
 |---|---|
-| `bun run demo` | Starts the demo with synthetic data |
+| `bun run demo:data` | Publishes both releases of the synthetic demo |
+| `bun run demo` | Builds the app and starts the demo |
 | `bun run build` | Writes the app and the server to `dist/` |
 | `bun run check` | Checks the types |
 | `bun run lint` | Checks the code style |
-| `bun run test` | Runs the unit and integration tests. Publish the demo releases first |
+| `bun run test` | Runs the unit and integration tests. Run `demo:data` first |
 | `bun run test:e2e` | Runs the browser tests with the installed Google Chrome |
 | `python -m unittest discover -s release/tests -t .` | Tests the release step |
 | `python packaging/test_prepare.py` | Tests the container recipe |
 | `bun run notices` | Writes `THIRD_PARTY_NOTICES.md` |
 | `bun run notices --check` | Checks licences, pinned versions and that file. Needs Python 3.10 in `.venv` |
 | `sh scripts/secrets.sh` | Searches the whole history for secrets |
-| `sh packaging/ci/postgres.sh bun test tests/postgres.test.ts` | Tests saved views against a throwaway PostgreSQL. Needs PostgreSQL's programs and `openssl` |
+| `sh packaging/ci/postgres.sh bun test tests/views.test.ts` | Tests saved views against a throwaway PostgreSQL. Needs PostgreSQL's programs and `openssl` |
 | `docker compose config --quiet` | Checks the Compose file |
 
 Continuous integration runs all of them on every pull request, without secrets.

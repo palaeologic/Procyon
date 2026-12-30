@@ -41,6 +41,4 @@ runs:
 
     - name: Publish the synthetic demo releases
       shell: bash
-      run: |
-        .venv/bin/python -m release publish demo/release-1.json --to .local/releases
-        .venv/bin/python -m release publish demo/release-2.json --to .local/releases
+      run: bun run demo:data

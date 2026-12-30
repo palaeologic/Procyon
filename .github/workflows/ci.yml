@@ -77,7 +77,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       # The PostgreSQL that this runner image already has.
-      - run: sh packaging/ci/postgres.sh bun test tests/postgres.test.ts
+      - run: sh packaging/ci/postgres.sh bun test tests/views.test.ts
 
   licences:
     name: Licences and notices

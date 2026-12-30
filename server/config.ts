@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { secureUrl, type Provider } from "./signin.ts";
+import { plainAddress } from "./views.ts";
 
 export interface HostConfig {
   listen: { hostname: string; port: number };
@@ -79,7 +80,7 @@ export function hostConfig(env: Record<string, string | undefined>): HostConfig 
       return Number(value);
     }, () => 60),
   };
-  const database = read<string | undefined>("DATABASE_URL", itself, absent);
+  const database = read<string | undefined>("DATABASE_URL", plainAddress, absent);
   const authority = read<string | undefined>("DATABASE_CA_FILE", path => readFileSync(path, "utf8"), absent);
   if (database) config.database = { address: database, authority };
   if (wrong.size) throw new BadSettings([...wrong].sort());
