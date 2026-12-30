@@ -30,7 +30,7 @@ pip install --require-hashes --only-binary=:all: --no-deps -r requirements.txt
 
 Every command takes `--to DIR` for the release directory, which is `.local/releases` if left out. `publish` and `check` also take `--at TIME`, the release time in UTC, for builds that must be repeatable to the byte.
 
-- **What a mark covers.** Conclusions are built from their record graph and its ontology, and a record graph is built from its ontology. So a mark on an ontology covers everything that uses it.
+- **What a mark covers.** Conclusions are built from their record graphs and the ontology, and a record graph is built from its ontology. So a mark on an ontology covers everything that uses it, and a mark on one record graph covers all conclusions that rest on it.
 - **`late` ends by itself** when the graph gets a new version, not when some other graph does. It stays after a rollback.
 - **`quarantine` never ends by itself**, not even when the graph gets a new version or leaves the release.
 - **`rollback` drops the release it leaves**, so a second rollback goes one step further back and never returns to a bad release. Its files stay on disk until the next `publish` or `forget`, because a server may still be reading them.
@@ -60,11 +60,13 @@ Only what is different reaches your readers. A graph that says the same as the l
 
 | In your files | In the draft |
 |---|---|
+| Several files with records | Each is a source of its own, with the name and version that the file gives itself, or else the name of the file. Conclusions rest on [all of them together](#conclusions-from-several-record-graphs). If there are more than 20, the last ones become one source |
+| A file with definitions only | Part of the definitions, which all sources share |
 | Classes with instances | Definitions, and the instances are the records |
 | Classes without instances, or with very few | The classes are the records, with "Kind of" links between them. A restriction such as "part of some organ" becomes a link too. `--show instances` or `--show classes` decides otherwise |
 | A class that an instance links to | A record, so that it can be on the graph |
 | Classes and relationships that nobody declared | Declared, with names made from their addresses |
-| Several names, texts or codes for one record | One of each is shown: English or without a language first, `skos:prefLabel` before `rdfs:label`. The others stay as "Also called" or as a comment |
+| Several names, texts or codes for one record | One of each is shown, also when several files describe the record: English or without a language first, `skos:prefLabel` before `rdfs:label`. The others stay as "Also called" or as a comment |
 | A record without a name | It gets one from its address, and a note that says so |
 | A link to something that no file describes | A record with a note, or a plain address if it looks like a web page |
 | A blank node with a class of yours | A record such as "Measurement 1" |
@@ -117,11 +119,27 @@ A release is described by one JSON file. Unknown fields are refused, so a typing
 - `mapping` is your own version number for the way records were turned into RDF. It is part of every fingerprint, so changing it changes every graph.
 - `staleAt` is the release time plus `freshDays`.
 
+### Conclusions from several record graphs
+
+Give the data of each source a graph of its own. Then every fact names its source, and each source gets new versions at its own pace: a database every night, a published ontology twice a year. `conclusions` inside a record graph, as above, rest on that graph alone. To let a rule use facts of several graphs, give the conclusions an entry of their own:
+
+```json
+{ "id": "calculated", "role": "conclusions", "origin": "Calculated by Procyon", "from": ["lab", "immunology"] }
+```
+
+- **The record graphs need the same `audience` and the same `ontology`.** Each can be in one such list, and then has no `conclusions` of its own. A list holds 50 at most.
+- **Only people who may read all of these graphs see the conclusions.** For everyone else there are none, not even those that rest on a single graph, because the missing ones would hint at the rest. If many people may read only one of the graphs, its conclusions are better off inside that graph.
+- **A record may be in several graphs.** It is one record in Explorer, with the facts of all of them, and each fact names its own source. If the labels differ, that of the first graph by `id` is shown, and search finds the record by the others too.
+- **To link to a record of another graph**, give that record a label in this graph as well. A graph that says no more than that isn't shown as a source of the record.
+- **A statement in two graphs** counts once as a reason, and the explanation names the first of them.
+
 ### Versions
 
-A graph whose content, `origin`, `sourceAt` or any other setting changed must get a new `version`. Release refuses it otherwise. The version of a graph of conclusions is made from both its sources: `2+1` was calculated from version 2 of the records and version 1 of the ontology.
+A graph whose content, `origin`, `sourceAt` or any other setting changed must get a new `version`. Release refuses it otherwise. The version of a graph of conclusions is made from those of everything it rests on: `2+1` was calculated from version 2 of the records and version 1 of the ontology. With several record graphs, their versions come first, in the order of their `id`. If that is longer than 64 characters, a digest of 16 takes its place. `sourceAt` is the latest of theirs.
 
 A graph that did not change keeps its version, release time, stale time and file, so its readers see no trace of an update to some other graph. If only its ontology changed, one digest in `requires` changes and nothing else.
+
+In the manifest, `requires` names the exact versions that a graph rests on: for conclusions first the record graphs, in the order of their `id`, and then the ontology. The numbers in a proof run through them in that order: the facts and then the attributes of the first record graph, those of the next, and at the end the conclusions themselves.
 
 Each manifest entry also keeps, in `before`, the entry of the version it replaced. "What changed" compares a graph with that version, and not with the previous release. Otherwise a release that only updated a hidden graph would empty the list of changes, and so give the hidden update away. The files of a replaced version stay for as long as some retained manifest names it.
 
@@ -139,7 +157,7 @@ Each manifest entry also keeps, in `before`, the entry of the version it replace
 | `skos:exactMatch`, `skos:closeMatch` or `owl:sameAs` | A link. The two records are never merged |
 | `procyon:uncertain` or `procyon:note` | A review note |
 
-Anything else is refused. So is a blank node, and a link to a record that this same graph doesn't describe, because that would name something its readers may not know about.
+Anything else is refused. So is a blank node, and a link to a record that has no label in this same graph, because that would name something its readers may not know about.
 
 - Every record needs a label. It may have one label, one code and one description, each plain text. Language tags on them are not kept.
 - An attribute is plain text, with or without a language, or has an XSD datatype.
@@ -184,7 +202,7 @@ For large graphs, give each property a shape and a target of its own, as [demo/s
 
 ## Reasoning
 
-Each record graph is reasoned over alone, with its ontology. No conclusion ever combines two audiences, even for someone who may read both, so seeing a conclusion never says anything about data outside its own audience.
+Each record graph is reasoned over alone, with its ontology, unless the configuration [brings several together](#conclusions-from-several-record-graphs). No conclusion ever combines two audiences, even for someone who may read both, so seeing a conclusion never says anything about data outside its own audience.
 
 Release understands most of OWL 2 and rules of your own. [Reasoning](reasoning.md) says what follows from what, how to write a rule, and where the limits are. This section has what concerns the release itself.
 

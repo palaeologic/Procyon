@@ -105,7 +105,7 @@ A JSON file that you keep outside the repository:
 }
 ```
 
-- An audience lists **exact graph ids** from your release configuration. A record graph also needs its ontology, and conclusions need their record graph too. If something is missing, the graphs that rest on it stay hidden. The `audience` in a release never gives anyone access.
+- An audience lists **exact graph ids** from your release configuration. A record graph also needs its ontology, and conclusions need every record graph that they rest on too. If something is missing, the graphs that rest on it stay hidden. The `audience` in a release never gives anyone access.
 - Someone who isn't listed, is listed twice, or has a role or audience that isn't defined gets no data.
 - If the file isn't valid, nobody gets data until it is. Write a new file next to the old one and rename it over it, so that the server never reads half a file.
 

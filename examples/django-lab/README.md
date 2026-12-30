@@ -113,7 +113,7 @@ THEN { ?marker owl:sameAs ?molecule }
 bun run open examples/django-lab/lab.nt examples/immunology.ttl examples/django-lab/immunology.rules
 ```
 
-Search for `Anti-CD3 Q3-17`, choose **Find a path**, and then "Thymus". The antibody finds CD3, naive CD4 T cells express CD3, and they mature in the thymus. The link in the middle is dashed, because it follows from both sources. **Why?** shows how.
+Search for `Anti-CD3 Q3-17`, choose **Find a path**, and then "Thymus". The antibody finds CD3, naive CD4 T cells express CD3, and they mature in the thymus. The link in the middle is dashed, because it follows from both sources. **Why?** shows how. The first fact there has a **Why?** of its own, and that names the two: the marker CD3 of "Immunology teaching lab" and the molecule CD3 of "Immunology, a teaching example" have the same gene symbol.
 
 ## 7. Read the API instead
 
