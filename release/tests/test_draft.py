@@ -185,6 +185,18 @@ class InstanceTests(DraftCase):
         self.assertEqual([text for *_, text in self.calculated.notes], [
             "“Cell one → Carries → CD3” can't be true. It can't be that Cell one carries CD3."])
 
+    def test_own_rules_go_with_the_file(self) -> None:
+        rules = self.file("""PREFIX : <https://example.org/lab#>
+            RULE "Large cell" "A cell of more than 7 is a T cell."
+            IF { ?cell :size ?size . FILTER(?size > 7) } THEN { ?cell a :TCell }""", "my.rules")
+        self.open(LAB + ':t2 a :Cell ; rdfs:label "Cell two" ; :size 8 .', rules)
+        self.assertIn(("t2", "rdf_type", "TCell"), self.calculated.facts)
+        with self.assertRaisesRegex(ReleaseError, "^my.rules: put all your rules into one file$"):
+            self.open(LAB, rules, rules)
+        self.file("RULE canary", "my.rules")
+        with self.assertRaisesRegex(ReleaseError, "^my.rules line 1: expected the name of"):
+            self.open(LAB, rules)
+
     def test_too_many_classes_are_cut_down_to_those_in_use(self) -> None:
         more = "".join(f':C{i} a owl:Class ; rdfs:label "C{i}" ; rdfs:subClassOf :Cell .'
                        for i in range(20))

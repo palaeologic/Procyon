@@ -12,11 +12,12 @@ import json
 from pathlib import Path
 import re
 from sys import intern
+from typing import Any
 from urllib.parse import unquote
 
 from pyoxigraph import BlankNode, Literal, NamedNode, RdfFormat, Triple, serialize
 
-from .config import VERSION, is_origin
+from .config import VERSION, is_origin, read_bytes
 from .errors import ReleaseError
 from .formats import read_any
 from .policy import Policy
@@ -579,7 +580,8 @@ class Draft:
 
     # Files
 
-    def write(self, folder: Path, policy: bytes | None) -> dict[str, str]:
+    def write(self, folder: Path, policy: bytes | None,
+              own_rules: Path | None = None) -> dict[str, str]:
         """Write the sources of a release. Returns the title and the record to start from."""
         if folder.exists() and any(folder.iterdir()):
             raise ReleaseError(f"{folder.name}: this folder isn't empty")
@@ -594,7 +596,7 @@ class Draft:
         title, version = self._title()
         namespaces = self._namespaces()
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        config = {
+        config: dict[str, Any] = {
             "v": 1, "release": "draft", "mapping": "1", "namespaces": namespaces,
             "policy": "policy.json", "shapes": "shapes.ttl",
             "rules": list(SWITCHES), "freshDays": 365,
@@ -608,6 +610,9 @@ class Draft:
                  "conclusions": {"id": "calculated", "origin": "Calculated by Procyon"}},
             ],
         }
+        if own_rules:
+            (folder / own_rules.name).write_bytes(read_bytes(own_rules))
+            config["graphs"][0]["ownRules"] = own_rules.name
         (folder / "release.json").write_text(
             json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         return {"title": title, "start": Names(namespaces).id(self._start())}
@@ -689,10 +694,16 @@ def draft(files: Iterable[Path], folder: Path, show: str | None = None,
     else:
         rules = Policy(SEQUENCES["prohibited"]["predicates"], SEQUENCES["prohibited"]["patterns"])
     result = Draft(rules)
+    own_rules = []
     for file in files:
-        result.read(file)
+        if file.suffix.lower() == ".rules":
+            own_rules.append(file)
+        else:
+            result.read(file)
+    if len(own_rules) > 1:
+        raise ReleaseError(f"{own_rules[1].name}: put all your rules into one file")
     result.arrange(show)
-    return result.write(folder, folder_policy), list(result.report())
+    return result.write(folder, folder_policy, *own_rules), list(result.report())
 
 
 def _plain(term: object, file: int) -> Term | None:
