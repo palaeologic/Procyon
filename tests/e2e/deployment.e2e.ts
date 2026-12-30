@@ -13,14 +13,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 
 const LISTEN = "127.0.0.1:8461", ORIGIN = "https://localhost:8462", ISSUER = "https://localhost:8463";
-const folder = mkdtempSync(join(tmpdir(), "procyon-deployment-"));
+let folder: string;
 const file = (name: string) => join(folder, name);
-const settings = {
+const settings = () => ({
   PATH: process.env.PATH, HOME: process.env.HOME, NODE_EXTRA_CA_CERTS: file("ca.pem"),
   PROCYON_ORIGIN: ORIGIN, PROCYON_LISTEN: LISTEN, PROCYON_ISSUER: ISSUER, PROCYON_CLIENT_ID: "explorer", PROCYON_CLIENT_SECRET_FILE: file("secret"),
   PROCYON_RELEASES: ".local/releases", PROCYON_POLICY: "demo/policy.json", PROCYON_PINS: file("pins.txt"), PROCYON_ACCESS_FILE: file("access.json"),
   PROCYON_TITLE: "Test explorer", PROCYON_SESSION_MINUTES: "10",
-};
+});
 const servers: Server[] = [];
 let host: ChildProcess, log = "";
 
@@ -92,12 +92,13 @@ const proxy = (tls: { key: Buffer; cert: Buffer }) => listen(createServer(tls, (
 test.use({ ignoreHTTPSErrors: true, baseURL: ORIGIN });
 
 test.beforeAll(async () => {
+  folder = mkdtempSync(join(tmpdir(), "procyon-deployment-"));
   const tls = certificates();
   writeFileSync(file("secret"), "not a real secret\n");
   writeFileSync(file("pins.txt"), `# Approved for this test\n${JSON.parse(readFileSync(".local/releases/active.json", "utf8")).current}\n`);
   allow(...EVERYTHING);
   await Promise.all([provider(tls), proxy(tls)]);
-  host = spawn("bun", ["dist/server/host.js"], { env: settings, stdio: ["ignore", "ignore", "pipe"] });
+  host = spawn("bun", ["dist/server/host.js"], { env: settings(), stdio: ["ignore", "ignore", "pipe"] });
   host.stderr!.on("data", (data: Buffer) => { log += data; });
   await expect.poll(() => fetch(`http://${LISTEN}/ready`).then(({ status }) => status, () => 0), { message: "The server didn't start", timeout: 15_000 }).toBe(200);
 });
@@ -177,7 +178,7 @@ test("the log says what happened and nothing about anyone, and the server stops 
 });
 
 test("a wrong setting stops the start, by name and without its value", () => {
-  const { status, stderr } = spawnSync("bun", ["dist/server/host.js"], { env: { ...settings, PROCYON_ORIGIN: "http://wrong.example.org", PROCYON_ISOLATON: "workers" }, encoding: "utf8" });
+  const { status, stderr } = spawnSync("bun", ["dist/server/host.js"], { env: { ...settings(), PROCYON_ORIGIN: "http://wrong.example.org", PROCYON_ISOLATON: "workers" }, encoding: "utf8" });
   expect(status).toBe(1);
   expect(stderr).toContain("PROCYON_ISOLATON, PROCYON_ORIGIN");
   expect(stderr).not.toContain("wrong.example.org");
