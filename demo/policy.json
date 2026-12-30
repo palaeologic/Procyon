@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "prohibited": {
+    "predicates": [
+      "https://example.org/procyon/demo/terms#sequence",
+      "https://example.org/procyon/demo/terms#peptideSequence",
+      "https://example.org/procyon/demo/terms#alleleSequence",
+      "https://example.org/procyon/demo/terms#receptorSequence",
+      "https://example.org/procyon/demo/terms#orfSequence"
+    ],
+    "patterns": ["[ACDEFGHIKLMNPQRSTVWY]{8,}"]
+  }
+}

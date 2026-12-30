@@ -1,0 +1,46 @@
+# Everything Release needs, for CPython 3.10 to 3.14 on macOS and Linux with glibc, on x86-64
+# and ARM64. Install with:
+#   pip install --require-hashes --only-binary=:all: --no-deps -r requirements.txt
+# Alpine and other systems with musl are left out: the pyoxigraph wheels for them carry GCC's
+# libraries, whose licence nobody has approved for this step.
+# rdflib, pyshacl and pyoxigraph are used directly. The rest are what they need. All licences
+# are MIT, BSD, Apache-2.0 or, for owlrl, the W3C Software licence.
+html5rdf==1.2.1 \
+    --hash=sha256:1f519121bc366af3e485310dc8041d2e86e5173c1a320fac3dc9d2604069b83e
+importlib_metadata==9.0.1 ; python_version < "3.12" \
+    --hash=sha256:bba5600596a7e21f3eef53281cf28d6a5195634d2f2b78ff9501a3272c6eaab0
+isodate==0.7.2 ; python_version < "3.11" \
+    --hash=sha256:28009937d8031054830160fce6d409ed342816b543597cece116d966c6d99e15
+owlrl==7.6.2 \
+    --hash=sha256:83347bf7f133979e87b2b18695d51d25510b99cec3f6919b5df05d4fbf058ae0
+packaging==26.4 \
+    --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+prettytable==3.18.0 \
+    --hash=sha256:b3346e0e6f79180833aebaac088ae926340586cf6d7d991b9eb125b65f72313a
+pyoxigraph==0.5.14 \
+    --hash=sha256:768c74113c64e5d0cc9213a120f241053c25204bbeb6e9d9952ae323b486a440 \
+    --hash=sha256:d36392ecdf55d2c67f4ac74da539fd0da899dfa5dc042593b8f3293877d2e036 \
+    --hash=sha256:a755ddb47e54b5e1865764546b563334bc515d330214db8dbff39716a18f5893 \
+    --hash=sha256:c021113cf40bcda7a547166d6de0cc30181ccb6f4b804a23b0963ce260be4bb7 \
+    --hash=sha256:dd181fa5b1dca55c83302c68afd1a2453020119d3c71bf1b98153b767ddc0644 \
+    --hash=sha256:28055a09ebdbb0b65af8c52dbf89d472cfae15336d6254004f1c4f839bb27bdb \
+    --hash=sha256:ec555722af68002800234d442d225e98895be22474d2cd194243e69a40bade1f \
+    --hash=sha256:73a9c3fa85c873adb93863092799f102ef379d5fc1f93b868ab3a179c78ae554 \
+    --hash=sha256:2d1b05161eaf583246ef2bc59584b2c56ef1961528a6d14995d1bc1b70549160 \
+    --hash=sha256:e266376d7423261cf486f4553d582bcfcbc10389bae75fb336b7b0a727289fa3 \
+    --hash=sha256:01d43d740a0513d949420afba7b0834239ef19a391727dc42fca2e3e7a955d2d \
+    --hash=sha256:c10563d6d6ce373ba28ef44c7449eef3f64ddb7a8cfb8fba4186002ff8e6bf24
+pyparsing==3.3.4 \
+    --hash=sha256:908d480b884e4c8418067f47abf4c4a90ac920b2b4e9436d6ca18080337b2dac
+pyshacl==0.40.2 \
+    --hash=sha256:edf0a7c15074902a1a420e8cfb89a764a9eed990b6ea15b8c30c40f2220eef61
+rdflib[html]==7.6.0 \
+    --hash=sha256:30c0a3ebf4c0e09215f066be7246794b6492e054e782d7ac2a34c9f70a15e0dd
+wcwidth==0.9.6 \
+    --hash=sha256:282021de86c9a0df4e256368e23fb3051e125a796e3e1c23a127a0f7facfe08c \
+    --hash=sha256:588d1eca0332b5032ac36d659a429f6a0ed37e30a9160101d08352568d9f7349 \
+    --hash=sha256:8250f11f3f4bf48fe4bacb076ebea90ccf68bd01e95fc93bf2899e28536f9d56 \
+    --hash=sha256:d71521ccee1bf117a6cc7d1fed8c8d926e908e5b8cda9bc6f84fef386be7233b \
+    --hash=sha256:a1e564ff7fc57c735e8d798048c2be7ccad6f6e8caa5e2e44979ec56b98aa85c
+zipp==4.1.2 ; python_version < "3.12" \
+    --hash=sha256:b30cb6cd253122169c47de245ca24a86bac2a5d3802ba15bf7ba6414eb9e144d

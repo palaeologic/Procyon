@@ -1,0 +1,44 @@
+name: Set up Procyon
+description: Installs the pinned Bun, Python and every dependency from its lock file
+
+inputs:
+  python:
+    description: Version of Python for the release step
+    default: "3.10"
+
+runs:
+  using: composite
+  steps:
+    # Not a third-party action: this way the file is checked against its digest before it runs.
+    - name: Install Bun
+      shell: bash
+      env:
+        VERSION: 1.5.0
+        DIGEST: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
+      run: |
+        test "$(cat .bun-version)" = "$VERSION"
+        curl --fail --silent --show-error --location --proto =https --proto-redir =https \
+          --output "$RUNNER_TEMP/bun.zip" "https://github.com/oven-sh/bun/releases/download/bun-v$VERSION/bun-linux-x64.zip"
+        echo "$DIGEST  $RUNNER_TEMP/bun.zip" | sha256sum --check --quiet
+        unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
+
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python }}
+
+    # Bun runs no install scripts of dependencies unless package.json trusts them.
+    - name: Install dependencies
+      shell: bash
+      env:
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      run: |
+        bun install --frozen-lockfile
+        python -m venv .venv
+        .venv/bin/pip install --disable-pip-version-check --quiet --require-hashes --only-binary :all: --no-deps -r requirements.txt
+        .venv/bin/pip check
+        echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+    - name: Publish the synthetic demo releases
+      shell: bash
+      run: bun run demo:data

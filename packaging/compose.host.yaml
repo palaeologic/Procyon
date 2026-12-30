@@ -1,0 +1,82 @@
+# Example of a real deployment. Copy it, change every example.org value and every path, and
+# read docs/deploy.md first. The image has not been built or run yet.
+#
+#   docker compose -f packaging/compose.host.yaml up --build --detach
+#
+# A reverse proxy on the same computer has to accept HTTPS and pass it on to 127.0.0.1:8060.
+
+services:
+  procyon:
+    image: procyon-host:local
+    pull_policy: build
+    build:
+      context: ..
+      dockerfile: packaging/Dockerfile
+      target: host
+    ports:
+      # Loopback only, so that nobody can go around the proxy.
+      - "127.0.0.1:8060:8060"
+    environment:
+      PROCYON_ORIGIN: https://explorer.example.org
+      # Inside the container's own network. The ports entry above decides who can reach it.
+      PROCYON_LISTEN: "0.0.0.0:8060"
+      PROCYON_ISSUER: https://login.example.org
+      # Only if the provider keeps its token or key addresses on other origins:
+      # PROCYON_ISSUER_ORIGINS: https://keys.example.org
+      PROCYON_CLIENT_ID: procyon-explorer
+      PROCYON_CLIENT_SECRET_FILE: /run/secrets/client_secret
+      PROCYON_RELEASES: /releases
+      PROCYON_POLICY: /config/policy.json
+      PROCYON_PINS: /config/pins.txt
+      PROCYON_ACCESS_FILE: /config/access.json
+      # Instead of PROCYON_ACCESS_FILE, a permission service of your own:
+      # PROCYON_ACCESS_URL: https://permissions.example.org/v1/access
+      # PROCYON_ACCESS_TOKEN_FILE: /run/secrets/access_token
+      PROCYON_DATABASE_URL_FILE: /run/secrets/database_url
+      # Only if a private authority signed the database certificate:
+      # PROCYON_DATABASE_CA_FILE: /config/database-ca.pem
+      PROCYON_TITLE: Procyon
+      PROCYON_ISOLATION: dedicated
+      PROCYON_SESSION_MINUTES: "60"
+    secrets:
+      - client_secret
+      - database_url
+    volumes:
+      # Mount folders, not single files. A file that is replaced by renaming, which is the
+      # safe way, would otherwise stay the old one inside the container.
+      - type: bind
+        source: /srv/procyon/releases
+        target: /releases
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/procyon/config
+        target: /config
+        read_only: true
+        bind:
+          create_host_path: false
+    # This user must be able to read the mounted files and secrets, and nothing else.
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    # Starting values. Every set of graphs has an index of its own, so measure with your data.
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 512
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+
+secrets:
+  # Files outside the repository. Compose mounts them as they are, so their own owner and
+  # permissions decide who can read them.
+  client_secret:
+    file: /srv/procyon/secrets/client_secret
+  database_url:
+    file: /srv/procyon/secrets/database_url

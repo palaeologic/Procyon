@@ -1,0 +1,41 @@
+/** Procyon Explorer for a real deployment. Every setting is described in docs/deploy.md. */
+import { join } from "node:path";
+import { CatalogFile, PermissionService } from "./access.ts";
+import { application, listen } from "./app.ts";
+import { BadSettings, hostConfig } from "./config.ts";
+import { readAssets } from "./http.ts";
+import { report, whereabouts } from "./log.ts";
+import { Pool } from "./pool.ts";
+import { readPolicy, ReleaseDirectory, Unusable } from "./releases.ts";
+import { Sessions } from "./sessions.ts";
+import { providerSignIn } from "./signin.ts";
+import { PostgresViews } from "./views.ts";
+
+/** The built app sits beside the built server. From source, it is in dist. */
+export const webDirectory = join(import.meta.dir, import.meta.url.endsWith(".ts") ? "../dist/web" : "../web");
+
+async function start() {
+  const config = hostConfig(process.env);
+  const releases = new ReleaseDirectory(config.releases, report, { pins: config.pins });
+  const policy = await readPolicy(config.policy);
+  await releases.live();
+  const pool = new Pool({ file: digest => releases.file(digest), policy, report });
+  const server = listen(application({
+    origins: [config.provider.origin], signIn: await providerSignIn(config.provider), releases, pool, report,
+    access: "url" in config.access ? new PermissionService(config.access.url, config.access.token) : new CatalogFile(config.access.file),
+    sessions: new Sessions(config.sessionMinutes), assets: readAssets(webDirectory),
+    views: config.database && new PostgresViews(config.database.address, config.database.authority),
+    title: config.title, notice: config.notice, isolation: config.isolation,
+  }), config.listen.hostname, config.listen.port);
+  report("started", `${config.isolation} isolation`);
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => void server.stop().then(() => { pool.close(); process.exit(0); }));
+  }
+}
+
+if (import.meta.main) {
+  start().catch((error: unknown) => {
+    report("not-started", error instanceof BadSettings || error instanceof Unusable ? error.message : whereabouts(error));
+    process.exit(1);
+  });
+}

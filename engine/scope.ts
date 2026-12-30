@@ -1,0 +1,198 @@
+import type { Category, Direction, Fact, Graph, Item, Kind, Literal, Note } from "../contract/explorer.ts";
+import type { GraphEntry } from "../contract/release.ts";
+import { digest } from "./digest.ts";
+
+export const CATEGORIES: readonly Category[] = ["entity", "class", "relationship", "rule"];
+export const ENTITY = 0, CLASS = 1, RELATIONSHIP = 2, RULE = 3;
+
+/**
+ * Everything one exact set of graphs contains, in flat columns. A row is addressed by its
+ * position. An edge is a fact seen from one end: the fact's position times two, plus one
+ * when it arrives instead of leaves.
+ */
+export interface Columns {
+  ids: string[];
+  labels: string[];
+  category: Uint8Array;
+  /** The graph that names an item, and any others that declare it too. */
+  home: Uint16Array;
+  alsoIn: Map<number, number[]>;
+  /** Class of a record, or -1. */
+  type: Int32Array;
+  typeCalculated: Set<number>;
+  codes: Map<number, string>;
+  descriptions: Map<number, string>;
+  /** Folded text for search, and each item's place in label order. */
+  text: string[];
+  rank: Uint32Array;
+  byRank: Uint32Array;
+
+  subject: Int32Array;
+  predicate: Int32Array;
+  object: Int32Array;
+  source: Uint16Array;
+  /** An item's edges, by direction, relationship label, neighbour label, then evidence. */
+  firstEdge: Uint32Array;
+  edges: Uint32Array;
+
+  /** Literal statements, grouped by subject. */
+  firstValue: Uint32Array;
+  valuePredicate: Int32Array;
+  valueSource: Uint16Array;
+  values: string[];
+  datatypes: string[];
+  languages: string[];
+
+  notes: Map<number, { graph: number; reason: Note["reason"]; text: string }[]>;
+
+  /** Proofs of the facts from `firstProof` on: a rule, and a run of positions in `premises`. */
+  firstProof: number;
+  rules: Int32Array;
+  premises: Int32Array;
+  firstPremise: Uint32Array;
+}
+
+/** One reader's whole world. Nothing outside these graphs is in memory here. */
+export class Scope {
+  readonly snapshot: string;
+  private readonly index: Map<string, number>;
+  private readonly numbers: Map<string, number>;
+  private readonly narrower = new Map<number, Uint8Array>();
+
+  constructor(readonly graphs: GraphEntry[], readonly at: Columns, index: Map<string, number>) {
+    this.index = index;
+    this.numbers = new Map(graphs.map((graph, i) => [graph.id, i]));
+    this.snapshot = digest(graphs.map(g =>
+      [g.id, g.origin, g.version, g.sourceAt, g.releasedAt, g.staleAt, g.sha256].join("\n")).join("\n\n"));
+  }
+
+  find(id: string): number | undefined {
+    return this.index.get(id);
+  }
+
+  kind(graph: number): Kind {
+    return this.graphs[graph].kind;
+  }
+
+  graph(i: number, late: readonly string[] = []): Graph {
+    const { id, origin, role, kind, version, sourceAt, releasedAt, staleAt, counts } = this.graphs[i];
+    return {
+      id, origin, role, kind, version, sourceAt, releasedAt, staleAt,
+      stale: late.includes(id) || Date.parse(staleAt) <= Date.now(),
+      facts: counts.facts + counts.values,
+    };
+  }
+
+  item(i: number): Item {
+    const { at } = this;
+    const category = CATEGORIES[at.category[i]];
+    const type = at.type[i];
+    const code = at.codes.get(i);
+    const description = at.descriptions.get(i);
+    return {
+      id: at.ids[i], label: at.labels[i], category,
+      ...(type >= 0 ? { type: at.ids[type] } : {}),
+      typeLabel: type >= 0 ? at.labels[type] : category === "entity" ? "No recorded class" : NAMES[category],
+      ...(at.typeCalculated.has(i) ? { typeCalculated: true as const } : {}),
+      ...(code === undefined ? {} : { code }),
+      ...(description === undefined ? {} : { description }),
+      graph: this.graphs[at.home[i]].id,
+    };
+  }
+
+  /** Graphs that declare an item, for filters. */
+  declaredIn(i: number): number[] {
+    return [this.at.home[i], ...this.at.alsoIn.get(i) ?? []];
+  }
+
+  neighbour(edge: number): number {
+    return edge & 1 ? this.at.subject[edge >>> 1] : this.at.object[edge >>> 1];
+  }
+
+  /**
+   * The run of edges that leave or enter an item along one relationship, as positions in
+   * `edges`. They sit together, so finding them takes two binary searches however large the hub.
+   */
+  along(item: number, direction: Direction, predicate: number): [start: number, end: number] {
+    const { at } = this;
+    const wanted = (direction === "in" ? 1 : 0) * at.ids.length + at.rank[predicate];
+    const place = (position: number) => {
+      const edge = at.edges[position];
+      return (edge & 1) * at.ids.length + at.rank[at.predicate[edge >>> 1]];
+    };
+    const search = (before: (key: number) => boolean) => {
+      let low = at.firstEdge[item], high = at.firstEdge[item + 1];
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (before(place(middle))) low = middle + 1;
+        else high = middle;
+      }
+      return low;
+    };
+    return [search(key => key < wanted), search(key => key <= wanted)];
+  }
+
+  fact(position: number): Fact {
+    const { at } = this;
+    const [s, p, o] = [at.subject[position], at.predicate[position], at.object[position]];
+    const { id: graph, kind } = this.graphs[at.source[position]];
+    return {
+      id: [graph, at.ids[s], at.ids[p], at.ids[o]].join("/"), graph, kind,
+      subject: this.item(s), predicate: this.item(p), object: this.item(o),
+    };
+  }
+
+  /** The statement a reference names, if this reader can see it. */
+  findFact(id: string): number | undefined {
+    const [graphId, ...terms] = id.split("/");
+    const graph = this.numbers.get(graphId);
+    const [s, p, o] = terms.map(term => this.find(term));
+    if (graph === undefined || s === undefined || p === undefined || o === undefined) return undefined;
+    const [start, end] = this.along(s, "out", p);
+    for (let i = start; i < end; i++) {
+      const position = this.at.edges[i] >>> 1;
+      if (this.at.object[position] === o && this.at.source[position] === graph) return position;
+    }
+    return undefined;
+  }
+
+  attribute(subject: number, position: number): Fact {
+    const { at } = this;
+    const { id: graph, kind } = this.graphs[at.valueSource[position]];
+    const [value, datatype, language] = [at.values[position], at.datatypes[position], at.languages[position]];
+    const object: Literal = { value, ...(datatype ? { datatype } : {}), ...(language ? { language } : {}) };
+    const predicate = at.valuePredicate[position];
+    const mark = "~" + digest([value, datatype, language].join("\n")).slice(0, 16);
+    return {
+      id: [graph, at.ids[subject], at.ids[predicate], mark].join("/"), graph, kind,
+      subject: this.item(subject), predicate: this.item(predicate), object,
+    };
+  }
+
+  /** Marks a class and every narrower one, so a filter for a class finds all its records. */
+  within(type: string): Uint8Array {
+    const start = this.find(type);
+    if (start === undefined || this.at.category[start] !== CLASS) return new Uint8Array(0);
+    const known = this.narrower.get(start);
+    if (known) return known;
+    const { at } = this;
+    const marks = new Uint8Array(at.ids.length);
+    marks[start] = 1;
+    const subclass = this.find("rdfs_subClassOf");
+    for (const queue = [start]; subclass !== undefined && queue.length > 0;) {
+      const [from, to] = this.along(queue.pop()!, "in", subclass);
+      for (let i = from; i < to; i++) {
+        const narrower = this.neighbour(at.edges[i]);
+        if (marks[narrower]) continue;
+        marks[narrower] = 1;
+        queue.push(narrower);
+      }
+    }
+    this.narrower.set(start, marks);
+    return marks;
+  }
+}
+
+const NAMES: Record<Category, string> = {
+  entity: "Record", class: "Class", relationship: "Relationship", rule: "Rule",
+};

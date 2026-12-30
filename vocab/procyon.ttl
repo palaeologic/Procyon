@@ -1,0 +1,65 @@
+# The Procyon vocabulary.
+#
+# The namespace https://w3id.org/procyon/vocab# is proposed and not registered yet, so its
+# IRIs don't lead anywhere today. Procyon never tries to open them.
+#
+# It holds only what the standard vocabularies lack: chains of links, review notes, and names
+# for the rules, so that a proof can say which one it followed.
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix procyon: <https://w3id.org/procyon/vocab#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://w3id.org/procyon/vocab> a owl:Ontology ;
+    dcterms:title "Procyon vocabulary" ;
+    dcterms:license <https://spdx.org/licenses/MIT> ;
+    owl:versionInfo "1.0, namespace proposed but not registered" .
+
+procyon:chainOf a rdf:Property ;
+    rdfs:label "Chain of" ;
+    rdfs:comment "Two to four links of the second relationship in a row are summed up as one link of the first." ;
+    rdfs:domain rdf:Property ;
+    rdfs:range rdf:Property .
+
+procyon:uncertain a rdf:Property ;
+    rdfs:label "Uncertain" ;
+    rdfs:comment "A publisher's note that something about this record, such as a match, is not settled." ;
+    rdfs:range xsd:string .
+
+procyon:note a rdf:Property ;
+    rdfs:label "Note" ;
+    rdfs:comment "Any other note from the publisher that a reader should see beside this record." ;
+    rdfs:range xsd:string .
+
+procyon:Note a rdfs:Class ;
+    rdfs:label "Generated note" ;
+    rdfs:comment "A note that Procyon added during release. dcterms:subject names the record and rdfs:comment holds the text." .
+
+procyon:reason a rdf:Property ;
+    rdfs:label "Reason" ;
+    rdfs:comment "Why a note was generated: missing, repeated or limit." ;
+    rdfs:domain procyon:Note ;
+    rdfs:range xsd:string .
+
+procyon:rule_subproperty a prov:Plan ;
+    rdfs:label "Broader relationship" ;
+    rdfs:comment "If two records are linked by a relationship that is a kind of a broader one, the broader relationship links them too." .
+
+procyon:rule_subclass a prov:Plan ;
+    rdfs:label "Broader class" ;
+    rdfs:comment "If a record belongs to a class that is a kind of a broader class, it belongs to the broader class too." .
+
+procyon:rule_domain a prov:Plan ;
+    rdfs:label "Class from where a link starts" ;
+    rdfs:comment "If every link of a relationship starts from one class, a record with such a link belongs to that class." .
+
+procyon:rule_range a prov:Plan ;
+    rdfs:label "Class from where a link leads" ;
+    rdfs:comment "If every link of a relationship leads to one class, a record that such a link leads to belongs to that class." .
+
+procyon:rule_chain a prov:Plan ;
+    rdfs:label "Chained links" ;
+    rdfs:comment "If two to four links of one relationship follow each other from record to record, one summary link joins the first record to the last." .

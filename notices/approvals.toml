@@ -1,0 +1,79 @@
+# Which licences Procyon accepts. `bun run notices --check` reads this file.
+# docs/licences.md explains the policy and how to add an entry.
+
+# Licences that need no approval, as SPDX identifiers. The project owner named MIT, BSD,
+# Apache-2.0, ISC, Zlib and PSF, "and similar".
+allowed = [
+  "MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "Zlib", "PSF-2.0",
+  # Similar: permissive, or a dedication to the public domain.
+  "MIT-0", "0BSD", "Unlicense", "CC0-1.0", "blessing", "Python-2.0", "Unicode-3.0", "IJG", "W3C-20150513",
+  "CDLA-Permissive-2.0",
+]
+
+# Copyleft components the project owner has approved. Only he adds to this list.
+
+[[approved]]
+component = "bun"
+parts = ["WebKit", "TinyCC"]
+licences = ["LGPL-2.0-or-later", "LGPL-2.1-or-later"]
+condition = "Inside an unmodified Bun binary, with notices and source instructions."
+
+[[approved]]
+component = "bun"
+parts = ["cssparser", "cssparser-macros", "selectors", "dtoa-short", "Mozilla root certificates"]
+licences = ["MPL-2.0"]
+condition = "Inside an unmodified Bun binary, with notices and links to the source of these files."
+
+[[approved]]
+component = "libgcc"
+licences = ["GPL-3.0-or-later WITH GCC-exception-3.1"]
+condition = "Unmodified, in the container recipe, with notices and source instructions."
+
+[[approved]]
+component = "libstdc++"
+licences = ["GPL-3.0-or-later WITH GCC-exception-3.1"]
+condition = "Unmodified, in the container recipe, with notices and source instructions."
+
+# Packages whose own metadata is missing something. Someone read the licence text to fill it
+# in. `sha256` is the digest of that text, so an entry stops applying when the text changes.
+
+[[stated]]
+package = "pypi:isodate"
+licence = "BSD-3-Clause"
+sha256 = "25e65cb278149bbc4ab2bdceb91be0809622d435de762d8d013ef0341781a977"
+why = "The metadata only says BSD. The text has the three clauses."
+
+[[stated]]
+package = "pypi:pyshacl"
+licence = "Apache-2.0"
+sha256 = "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
+why = "The metadata names no version. The text is version 2.0."
+
+[[stated]]
+package = "pypi:owlrl"
+licence = "W3C-20150513"
+sha256 = "cbc594f677493a93b8a60d78e887ab62624ff97ea2da2fbce82dfce5e5c696f2"
+why = "The metadata names it in words. The text is the W3C Software and Document Notice and License of 2015."
+
+# Packages that come without a licence text, or that only some systems install. `texts` are in notices/.
+
+[[supplied]]
+package = "npm:bun-types"
+licence = "MIT"
+source = "https://github.com/oven-sh/bun/tree/bun-v1.5.0/packages/bun-types"
+texts = ["bun/LICENSE.md", "bun/MIT.txt"]
+why = "The package has no licence file. These are the terms of Bun's repository, which it is part of."
+
+[[supplied]]
+package = "pypi:pyoxigraph"
+licence = "MIT OR Apache-2.0"
+source = "https://github.com/oxigraph/oxigraph/tree/v0.5.14/python"
+texts = ["pypi/pyoxigraph-LICENSE-MIT.txt"]
+why = "The wheel names both licences but holds neither text. This is the MIT one from its repository."
+
+[[supplied]]
+package = "npm:accessibility-checker-engine"
+licence = "Apache-2.0"
+source = "https://github.com/IBMa/equal-access/tree/4.0.36/accessibility-checker-engine"
+texts = ["npm/accessibility-checker-engine-LICENSE.txt"]
+why = "The package names Apache-2.0 but has no licence file. This is the file from its repository."

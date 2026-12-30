@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "release": "demo-2",
+  "mapping": "1.0",
+  "namespaces": {
+    "https://example.org/procyon/demo/id/": "",
+    "https://example.org/procyon/demo/terms#": ""
+  },
+  "policy": "policy.json",
+  "shapes": "shapes.ttl",
+  "rules": ["subproperty", "subclass", "domain", "range", "chain"],
+  "freshDays": 30,
+  "graphs": [
+    {
+      "id": "definitions",
+      "role": "ontology",
+      "origin": "Definitions",
+      "audience": "common",
+      "version": "1",
+      "sourceAt": "2026-12-28T09:00:00Z",
+      "files": [
+        { "path": "ontology.ttl" }
+      ]
+    },
+    {
+      "id": "set-a",
+      "role": "records",
+      "origin": "Record set A",
+      "audience": "standard",
+      "version": "2",
+      "sourceAt": "2026-12-29T09:00:00Z",
+      "ontology": "definitions",
+      "files": [
+        { "path": "set-a.ttl" },
+        { "path": "set-a-additions.ttl" }
+      ],
+      "conclusions": { "id": "set-a-calculated", "origin": "Calculated from Record set A" }
+    },
+    {
+      "id": "set-b",
+      "role": "records",
+      "origin": "Record set B",
+      "audience": "extended",
+      "version": "1",
+      "sourceAt": "2026-12-28T09:00:00Z",
+      "ontology": "definitions",
+      "files": [
+        { "path": "set-b.ttl" }
+      ],
+      "conclusions": { "id": "set-b-calculated", "origin": "Calculated from Record set B" }
+    }
+  ]
+}
