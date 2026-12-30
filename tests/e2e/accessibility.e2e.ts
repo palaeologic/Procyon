@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./demo";
+import { expect, surveyTest, test } from "./demo";
 import { check } from "./rules";
 
 const section = (page: Page, name: string) => page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name }).click();
@@ -50,6 +50,63 @@ for (const colorScheme of ["light", "dark"] as const) {
     await check(page, "definitions");
     await section(page, "Saved views");
     await check(page, "saved views");
+  });
+}
+
+surveyTest.use({ bypassCSP: true });
+for (const colorScheme of ["light", "dark"] as const) {
+  surveyTest(`long paths, numbers and the map pass them too in ${colorScheme}`, async ({ page, as }) => {
+    surveyTest.setTimeout(120_000);
+    page.setDefaultTimeout(10_000);
+    await page.emulateMedia({ colorScheme });
+    await as("Reader");
+    const search = page.getByRole("complementary", { name: "Search" }), details = page.getByRole("complementary", { name: "Details" }), answer = page.getByRole("region", { name: "Answer" });
+    const find = async (name: string) => {
+      await page.getByLabel("Search records, classes and relationships").fill(name);
+      await search.getByRole("button", { name: new RegExp("^" + name) }).click();
+    };
+    await find("Sample 001");
+    await page.getByRole("button", { name: "Find a path" }).click();
+    await page.getByLabel("Second record").fill("Passage 20");
+    await page.getByRole("dialog").getByRole("button", { name: /^Passage 20/ }).click();
+    await check(page, "path dialog");
+    await page.getByRole("button", { name: "Find the path" }).click();
+    await page.getByRole("button", { name: "Look up to 20 links away" }).waitFor();
+    await check(page, "no path nearby");
+    await page.getByRole("button", { name: "Look up to 20 links away" }).click();
+    await expect(details.getByRole("listitem")).toHaveCount(21);
+    await check(page, "long path");
+    await page.getByRole("button", { name: "Table", exact: true }).click();
+    await check(page, "long path as a table");
+
+    await page.getByRole("button", { name: "Graph", exact: true }).click();
+    await find("Basel");
+    await page.getByRole("main").getByRole("button", { name: /Taken at/ }).first().click();
+    await page.getByRole("button", { name: "Map", exact: true }).click();
+    await page.getByRole("application").getByRole("button", { name: "13 records, Basel" }).click();
+    await expect(page.getByRole("region", { name: "Places on the map" }).getByRole("listitem")).toHaveCount(13);
+    await check(page, "map of the graph");
+
+    await section(page, "Ask");
+    const ask = async (text: string) => { await page.getByLabel("In your own words").fill(text); await page.keyboard.press("Enter"); };
+    await ask("Average dilution per isotype");
+    await expect(answer.getByRole("row")).toHaveCount(5);
+    await page.getByRole("button", { name: "Leave out some groups" }).click();
+    await check(page, "average");
+    await answer.getByRole("button", { name: "10 records, IgG1" }).click();
+    await expect(page.getByRole("dialog").getByRole("row")).toHaveCount(11);
+    await check(page, "records behind a number");
+    await page.keyboard.press("Escape");
+    await ask("Average storage temperature per site and month");
+    await expect(answer.getByRole("row").nth(3)).toBeVisible();
+    await check(page, "negative numbers in two groups");
+    await ask("Where are the samples?");
+    const map = page.getByRole("application");
+    await map.waitFor();
+    await page.getByRole("button", { name: "Moving around" }).click();
+    for (let i = 0; i < 10; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect(page.getByText("This is as close as the map goes.")).toBeVisible();
+    await check(page, "map with help");
   });
 }
 

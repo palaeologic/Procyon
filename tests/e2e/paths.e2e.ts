@@ -1,8 +1,5 @@
 import type { Page } from "@playwright/test";
 import { expect, surveyTest as test } from "./demo";
-import { check } from "./rules";
-
-test.use({ bypassCSP: true });
 
 const details = (page: Page) => page.getByRole("complementary", { name: "Details" });
 const panel = (page: Page, name: string) => page.getByRole("navigation", { name: "Panels" }).getByRole("button", { name }).click();
@@ -27,7 +24,6 @@ test("a path that is longer than usual is offered, and told record by record eve
   await expect(steps.first()).toHaveText(/^Passage 20Grown from Original Survey, version 1$/);
   await expect(steps.nth(19)).toHaveText(/^Passage 01Started from Original/);
   await expect(steps.last()).toHaveText("Sample 001");
-  await check(page, "long path");
 
   // Whoever looks at one record on the way finds the path again.
   await page.getByRole("button", { name: "Table", exact: true }).click();
@@ -37,7 +33,6 @@ test("a path that is longer than usual is offered, and told record by record eve
   await expect(details(page).getByRole("heading", { name: "Passage 07" })).toBeVisible();
   await details(page).getByRole("button", { name: "Back to the path" }).click();
   await expect(steps).toHaveCount(21);
-  await check(page, "long path as a table");
 });
 
 test("a link that was recorded the other way round is marked, and explained in words", async ({ page, as }) => {

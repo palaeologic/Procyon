@@ -106,12 +106,14 @@ function Numbers({ question, counting, schema, names, change, open }: Props) {
   const attribute = schema.relationships.find(({ item }) => item.id === shown.of)?.item;
   if (last?.reason === "budget") return <p className="hint" role="status">That makes too many groups, or takes too long to add up. Group by something with fewer different values, or narrow the question.</p>;
 
-  const sizes = rows.map(({ totals }) => Number(totals[shown.measure] ?? 0));
+  // Records that belong nowhere are often the most. They have a number, but no bar that would dwarf the real groups.
+  const isGroup = ({ key }: Row) => !key.some(one => "none" in one);
+  const sizes = rows.map(row => isGroup(row) ? Number(row.totals[shown.measure] ?? 0) : 0);
   const [low, high] = [Math.min(0, ...sizes), Math.max(0, ...sizes)];
   const some = (which: "missing" | "unreadable") => !!shown.of && rows.some(({ totals }) => totals[which]);
   const heading = (key: Measure | "name", title: string, className?: string) => <th key={title} scope="col" className={className} aria-sort={order !== key ? undefined : down ? "descending" : "ascending"}>
     <button type="button" onClick={() => change({ ...counting, order: key, down: order === key ? !down : key !== "name" })}>{title}<span aria-hidden="true">{order !== key ? "" : down ? " ↓" : " ↑"}</span></button></th>;
-  const records = (row: Row) => <button type="button" className="link" onClick={() => setBehind(row)} aria-label={`${plural(row.totals.records, "record")}: ${row.key.map((key, i) => keyInWords(key, shown.by[i], schema)).join(", ")}`}>{number(row.totals.records)}</button>;
+  const records = (row: Row) => <button type="button" className="link" onClick={() => setBehind(row)} aria-label={`${plural(row.totals.records, "record")}, ${row.key.map((key, i) => keyInWords(key, shown.by[i], schema)).join(", ")}`}>{number(row.totals.records)}</button>;
   return <div className={last === answer.last ? "numbers" : "numbers old"} aria-busy={answer.loading}>
     {data && <Whole data={data} attribute={attribute} shown={rows.length ? last!.total : undefined} open={() => setBehind({ key: [], totals: data.whole })}/>}
     {rows.length > 0 && <table>
@@ -122,7 +124,7 @@ function Numbers({ question, counting, schema, names, change, open }: Props) {
       <tbody>{rows.map((row, i) => <tr key={i}>
         {row.key.map((key, at) => <th key={at} scope="row">{"item" in key ? <span className="named"><Mark look={lookOf(key.item)} size={24}/>{key.item.label}</span> : "none" in key ? <em>{keyInWords(key, shown.by[at], schema)}</em> : keyInWords(key, shown.by[at], schema)}</th>)}
         <td className="measure"><div><span title={String(row.totals[shown.measure] ?? "")}>{shown.of ? inFigures(row.totals, shown.measure, dates) || <em>{row.totals.unreadable ? `Not a ${dates ? "date" : "number"}` : "No value"}</em> : records(row)}</span>
-          {!(dates && shown.of) && row.totals[shown.measure] !== undefined && <span className="bar" aria-hidden="true"><i className={sizes[i] < 0 ? "below" : undefined} style={{ left: `${100 * (Math.min(sizes[i], 0) - low) / (high - low || 1)}%`, width: `${100 * Math.abs(sizes[i]) / (high - low || 1)}%` }}/></span>}</div></td>
+          {!(dates && shown.of) && isGroup(row) && row.totals[shown.measure] !== undefined && <span className="bar" aria-hidden="true"><i className={sizes[i] < 0 ? "below" : undefined} style={{ left: `${100 * (Math.min(sizes[i], 0) - low) / (high - low || 1)}%`, width: `${100 * Math.abs(sizes[i]) / (high - low || 1)}%` }}/></span>}</div></td>
         {shown.of && <td className="count">{records(row)}</td>}{some("missing") && <td className="count">{number(row.totals.missing ?? 0)}</td>}{some("unreadable") && <td className="count">{number(row.totals.unreadable ?? 0)}</td>}
       </tr>)}</tbody></table>}
     {data && by.length > 0 && !rows.length && data.groups > 0 && <p className="hint">None of the {plural(data.groups, "group")} meets that condition.</p>}

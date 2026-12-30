@@ -1,8 +1,5 @@
 import type { Page } from "@playwright/test";
 import { expect, surveyTest as test } from "./demo";
-import { check } from "./rules";
-
-test.use({ bypassCSP: true });
 
 const details = (page: Page) => page.getByRole("complementary", { name: "Details" });
 const section = (page: Page, name: string) => page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name }).click();
@@ -29,7 +26,6 @@ test("records on the graph appear on a map, at the place of what they link to", 
   await expect(map(page)).toHaveAccessibleName("Map of 2 places");
   await expect(places(page)).toContainText("12 records have no coordinates and are shown at the place of a record they link to. 1 record links to more than one place and is shown at each.");
   await expect(places(page).getByRole("row", { name: /Sample 007/ })).toContainText("Lisbon Taken at");
-  await check(page, "map of the graph");
 
   // Selecting works as on the graph, and a new start leads back to it.
   await mark(page, "13 records, Basel").click();
@@ -61,7 +57,6 @@ test("a whole class is on the map, and what can't be is counted", async ({ page,
   await expect(map(page)).toHaveAccessibleName("Map of 14 places");
   await expect(places(page)).toContainText("2 records aren't on the map, because their coordinates are out of range, half missing or contradict each other.");
   await expect(places(page).getByRole("row")).toHaveCount(15);
-  await check(page, "map of a class");
   await places(page).getByRole("button", { name: "Reykjavík" }).click();
   await expect(details(page).getByRole("heading", { name: "Reykjavík" })).toBeVisible();
   // Whoever comes back finds the map again.
@@ -154,7 +149,6 @@ test("everything works with the keyboard alone, and the table says the same", as
   await page.getByRole("button", { name: "Moving around" }).click();
   await page.getByRole("group", { name: "Move the map" }).getByRole("button", { name: "Left" }).click();
   expect(await at()).toBeCloseTo(x, 0);
-  await check(page, "map with help");
 });
 
 test("asking where records are leads to the map", async ({ page, as }) => {
