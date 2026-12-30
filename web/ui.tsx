@@ -51,7 +51,7 @@ export function Control({ icon, text, action, disabled, pressed, children }: {
     aria-pressed={pressed} onClick={action} disabled={disabled}><Icon name={icon} />{children}</button>;
 }
 
-export function Logo() {
+export function Logo({ title }: { title?: string }) {
   return <div className="pc-logo">
     <svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true">
       <path d="M7 19 24 6l10 18-21 10Z" fill="none" stroke="currentColor" strokeWidth="2.5"/>
@@ -59,7 +59,7 @@ export function Logo() {
       <circle cx="7" cy="19" r="4" fill="currentColor"/><circle cx="13" cy="34" r="4" fill="currentColor"/>
       <circle cx="34" cy="24" r="4" fill="currentColor"/><circle cx="24" cy="6" r="5" fill="#da8344"/>
     </svg>
-    <strong>Procyon</strong><span>Explorer</span>
+    <strong>{title || "Procyon"}</strong>{!title && <span>Explorer</span>}
   </div>;
 }
 

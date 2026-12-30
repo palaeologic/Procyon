@@ -168,7 +168,7 @@ export function Inspector(view: Props) {
   const prior = useRef<Selection[]>([]);
   const scroll = useRef<HTMLElement>(null);
   useEffect(() => { scroll.current?.scrollTo(0, 0); }, [selection]);
-  useEffect(() => { prior.current = []; }, [work?.seed, selection?.tag === "node"]);
+  useEffect(() => { if (selection?.tag === "node") prior.current = []; }, [work?.seed, selection]);
   function follow(next: Selection) {
     if (selection) prior.current = [...prior.current.slice(-9), selection];
     inspect(next);

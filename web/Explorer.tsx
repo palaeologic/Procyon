@@ -186,20 +186,21 @@ export default function Explorer({ session }: { session: Account }) {
   const selected = selection?.tag === "edge" ? selection.edge : undefined;
   const last = state?.steps.at(-1);
   const active = state && last && state.pages.get(keyFor(last));
-  const oldest = [...graphs].sort((a, b) => a.releasedAt.localeCompare(b.releasedAt))[0];
+  const sourceId = selected?.graph ?? selectedNode?.graph ?? state?.seed.graph;
+  const activeGraph = graphs.find(g => g.id === sourceId) ?? graphs.find(g => g.role === "records") ?? graphs[0];
   const stale = catalog.last?.stale || graphs.some(g => Date.parse(g.staleAt) < Date.now());
 
   return <div className="pc-app" data-panel={panel}>
     <a className="pc-skip" href="#pc-workspace">Skip to workspace</a>
     <header className="pc-head">
-      <Logo />
-      {oldest && <button className="pc-status" onClick={() => setModal("catalog")}>
+      <Logo title={session.title}/>
+      {activeGraph && <button className="pc-status" title={activeGraph.origin} onClick={() => setModal("catalog")}>
         <i className={stale ? "pc-stale" : ""}/>
-        <b>{stale ? "Stale" : "Released"}</b> v{oldest.version} · {date(oldest.releasedAt)}
+        <b>{stale ? "Stale" : "Released"}</b> v{activeGraph.version} · {date(activeGraph.releasedAt)}
         <Icon name="chevron" size={13}/>
       </button>}
       <div className="pc-flex" />
-      {permitted && <Tools session={session} view={toView(state, table)} restore={restore} openItem={openItem} />}
+      {permitted && <Tools session={session} facts={state?.edges ?? []} view={toView(state, table)} restore={restore} openItem={openItem} />}
       <Control icon={dark ? "sun" : "moon"} text={dark ? "Use light theme" : "Use dark theme"} action={() => setDark(!dark)} />
       <span className="pc-person">{session.name}</span>
       <Control icon="exit" text="Sign out" action={session.logout}/>

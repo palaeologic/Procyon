@@ -1,5 +1,5 @@
 import type { Fact, Group, Item, Filters, Inputs, Reply } from "../contract";
-import type { View } from "../extras/client";
+import type { View } from "../views";
 
 export type Layout = "radial" | "layers" | "grid";
 export type Position = { x: number; y: number };

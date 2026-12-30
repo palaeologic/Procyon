@@ -19,15 +19,16 @@ export function usePages<K extends Op>(
   const [results, setResults] = useState<{ key: string; pages: Reply<K>[]; busy: boolean; failed: boolean }>();
   const load = useRef<(cursor?: string) => void>(() => {});
   useEffect(() => {
-    if (!input) return;
+    const [operation, params, version] = JSON.parse(key) as [K, Inputs[K] | null, string | undefined];
+    if (!params) return;
     let controller: AbortController | undefined;
     function fetchPage(cursor?: string) {
       controller?.abort();
       controller = new AbortController();
       const { signal } = controller;
       setResults(old => ({ key, pages: cursor && old?.key === key ? old.pages : [], busy: true, failed: false }));
-      const params = cursor ? { ...input, cursor } as Inputs[K] : input!;
-      rpc(op, params, snapshot, signal).then(page => {
+      const request = cursor ? { ...params, cursor } as Inputs[K] : params!;
+      rpc(operation, request, version ?? undefined, signal).then(page => {
         if (signal.aborted) return;
         setResults(old => ({ key, pages: [...(old?.key === key ? old.pages : []), page], busy: false, failed: false }));
       }).catch(() => {
