@@ -18,6 +18,7 @@ from django.db.models import Model
 from django.db.models.signals import post_init
 from django.test import TestCase, TransactionTestCase, override_settings
 
+from procyon_django.choice import is_private
 from tests.models import (
     ApiToken, Bottle, CheapReagent, Donor, Dye, Everything, Group, Login, Order, OrderLine,
     Reagent, Remark, Room, Scan, Shelf, TandemDye, Visit)
@@ -335,6 +336,13 @@ class Private(TestCase):
         self.assertEqual(found.of("Order_bottles"), {})
         found = Exported("tests", exclude=["tests.OrderLine.bottle"])
         self.assertEqual(found.of("Order_bottles"), {})
+
+    def test_private_names_are_whole_words(self):
+        for name in ("password_hash", "pwd", "client_secret", "api_key", "authtoken", "session_id",
+                     "contact_email", "e_mail"):
+            self.assertTrue(is_private(name), name)
+        for name in ("secretion", "secretes", "key", "keywords", "tokenizer", "obsession", "salt"):
+            self.assertFalse(is_private(name), name)
 
     def test_an_argument_that_fits_nothing_is_refused(self):
         for names, exclude, message in (

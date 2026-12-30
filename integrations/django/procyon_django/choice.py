@@ -11,10 +11,11 @@ from django.db import models
 
 Model = type[models.Model]
 
-# What a name says when its content isn't for everyone. "Secretion" is not a secret.
+# What a name says when its content isn't for everyone. It looks at whole words, because
+# "secretion" is no secret.
 PRIVATE = re.compile(
-    r"passw(or)?d|passphrase|credential|e_?mail|(^|_)session|(^|_)secrets?(_|$)|token(s|_|$)"
-    r"|(access|api|auth|encryption|private|secret|signing|ssh)_?keys?(_|$)")
+    r"passw(or)?d|passphrase|credential|e_?mail|(^|_)(pwd|session)|(^|_)secrets?(_|$)"
+    r"|token(s|_|$)|(access|api|auth|encryption|private|secret|signing|ssh)_?keys?(_|$)")
 BY_NAME = "their names say that they may be private. To export one, name it as well"
 
 
