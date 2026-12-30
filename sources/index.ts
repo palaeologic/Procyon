@@ -4,10 +4,11 @@
  *
  *   bun run import ADDRESS… --to FILE.nt [--mapping FILE] [--write-mapping FILE]
  *                                        [--headers FILE] [--only NAME,…] [--also NAME,…]
+ *   bun run import ADDRESS… --to FOLDER/     A file for each source, instead of one for all
  *   bun run import ADDRESS… --write-mapping FILE
  */
-import { mkdirSync, renameSync, rmSync } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { basename, dirname, extname, join } from "node:path";
 import { whereabouts } from "../server/log.ts";
 import { Unusable } from "../server/releases.ts";
 import { importCsv, UnreadableTable, type Tables } from "./csv.ts";
@@ -53,10 +54,11 @@ export async function gather(args: string[], into: string, { apart = false, say 
   const together = apart ? undefined : writer("");
   const source = (name: string, title: string, address = base) => {
     if (together) return new Export(address, together);
-    // Two sources can have the same name, so each file is in a folder of its own.
-    const folder = String(sinks.size);
-    mkdirSync(join(unfinished, folder), { recursive: true });
-    const to = new Export(address, writer(join(folder, name + ".nt")));
+    // Two sources can have the same name, and not every file system tells "Lab" from "lab".
+    const taken = [...sinks.keys()].some(other => other.toLowerCase() === `${name}.nt`.toLowerCase());
+    const file = join(taken ? String(sinks.size) : "", name + ".nt");
+    mkdirSync(dirname(join(unfinished, file)), { recursive: true });
+    const to = new Export(address, writer(file));
     to.about(title, version);
     return to;
   };
@@ -84,7 +86,7 @@ export async function gather(args: string[], into: string, { apart = false, say 
   } finally {
     await Promise.all(opened?.databases.map(one => one.close()) ?? []);
   }
-  return [...[...sinks.keys()].map(file => join(into, file)), ...rest];
+  return [...[...sinks.keys()].map(file => apart ? join(into, file) : into), ...rest];
 }
 
 /** What each argument is. `rest` has everything that isn't for an import. */
@@ -130,8 +132,10 @@ async function start(args: string[]) {
   if (!file || rest.length || ![...databases, ...apis, ...tables].length) {
     throw new Unusable("Say what to read, which is the address of a database or a GraphQL API or a .csv or .tsv file, and where to write it. For example: bun run import postgres://reader@localhost/lab --to lab.nt");
   }
-  await gather(args, file);
-  console.log(`Written to ${file}. To look at it: bun run open ${file}`);
+  const apart = file.endsWith("/");
+  if (apart && existsSync(file) && readdirSync(file).length) throw new Unusable(`${file}: this folder isn't empty`);
+  const files = await gather(args, apart ? file.slice(0, -1) : file, { apart });
+  console.log(`Written to ${files.join(", ")}. To look at it: bun run open ${files.join(" ")}`);
 }
 
 if (import.meta.main) {

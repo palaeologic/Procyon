@@ -164,6 +164,13 @@ bun run import postgres://reader@localhost/lab --to lab.nt [--mapping mapping.js
 
 The file holds the classes, attributes, links and records as RDF. [Release](release.md#start-from-any-rdf-file) says how a file becomes a checked version for others, also every night by itself. Everything from one database is from one moment, whatever is written meanwhile. Several databases are read at the same time, and each has a moment of its own.
 
+If you name several databases, end the name after `--to` with a slash. Each one then gets a file of its own in a new folder, and stays [a source of its own](release.md#conclusions-from-several-record-graphs) in a release:
+
+```sh
+bun run import postgres://reader@localhost/lab sqlite:genes.db --mapping mapping.json --to night-0231/
+python -m release draft night-0231/*.nt --into draft-0231 --to releases
+```
+
 ## Go live for an organisation
 
 `PROCYON_LIVE` names a file with the databases and takes the place of `PROCYON_RELEASES`. One server shows live databases or releases, never both. Every other setting stays as [Deploy](deploy.md#settings) describes it.

@@ -57,7 +57,7 @@ test("each database and table can have a file of its own, and a link is in the f
   const args = [own.address, genes.address, ...tables, "--mapping", mapping], into = file("apart");
   const files = await gather([...args, "ontology.ttl"], into, { apart: true });
   expect(files.pop()).toBe("ontology.ttl");
-  expect(files.map(path => relative(into, path))).toEqual(["0/our_lab.nt", "1/genes.nt", "2/dyes.nt", "3/vials.nt", "4/vials.nt"]);
+  expect(files.map(path => relative(into, path))).toEqual(["our_lab.nt", "genes.nt", "dyes.nt", "vials.nt", "4/vials.nt"]);
   expect(existsSync(into + ".part")).toBe(false);
   const lines = (path: string) => readFileSync(path, "utf8").trim().split("\n"), parts = files.map(lines);
   expect(parts.map(part => part.flatMap(line => / <http:\/\/purl\.org\/dc\/terms\/title> "(.*)" \.$/.exec(line)?.[1] ?? []))).toEqual([["Our lab"], ["Genes"], ["dyes"], ["vials"], ["vials"]]);
@@ -100,7 +100,7 @@ test("an API becomes part of the file, and only the API hears who asks", async (
   expect(heard.at(-1)).toBe("Bearer from a variable");
   expect(readFileSync(into, "utf8")).toContain('title> "API at 127.0.0.1"');
   const [first, second] = await gather([`lab=${api}`, table], file("api"), { apart: true });
-  expect([first, second].map(path => relative(file("api"), path))).toEqual(["0/markers.nt", "1/lab.nt"]);
+  expect([first, second].map(path => relative(file("api"), path))).toEqual(["markers.nt", "lab.nt"]);
   expect(readFileSync(second, "utf8")).toStartWith('<https://example.org/lab/> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Ontology> .\n<https://example.org/lab/> <http://purl.org/dc/terms/title> "Lab" .');
 
   expect(await refusal(api, api)).toContain("one API at a time");
@@ -120,6 +120,10 @@ test("a mapping can be written without a copy of the data, which is all that liv
   expect([exitCode, said]).toEqual([0, expect.stringMatching(/^Left out:\n[^]*Written to \S+alone\.json\.\n$/)]);
   expect((JSON.parse(readFileSync(file("alone.json"), "utf8")) as Mapping).classes).toHaveLength(9);
   expect(run(address, "--write-mapping", join(folder, "none", "alone.json"))).toEqual({ exitCode: 1, said: "alone.json: can't be written there\n" });
+  // A folder gets a file for each source, and is never written to twice.
+  const [nightly, table] = [file("nightly") + "/", file("vials.csv", "id,name\nV1,Vial one\n")];
+  expect(run("own=" + address, table, "--to", nightly)).toEqual({ exitCode: 0, said: expect.stringMatching(/Written to \S+nightly\/own\.nt, \S+nightly\/vials\.nt\. To look at it: bun run open \S+own\.nt \S+vials\.nt\n$/) });
+  expect(run(table, "--to", nightly)).toEqual({ exitCode: 1, said: `${nightly}: this folder isn't empty\n` });
   // Someone's own changes are never written over.
   file("alone.json", "changed");
   expect(run(address, "--write-mapping", file("alone.json"))).toEqual({ exitCode: 1, said: "alone.json: is there already. To use it, write --mapping in place of --write-mapping\n" });
