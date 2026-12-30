@@ -2,12 +2,19 @@
 
 One command turns the models and records of a Django project into a file, and Procyon opens that file as a graph. You don't have to know anything about graph formats, and nothing in your project changes.
 
+In your project, where `lab` is the name of one of its apps:
+
 ```sh
-python manage.py procyon_export lab --output lab.nt
-bun run open lab.nt
+python manage.py procyon_export lab --output ~/lab.nt
 ```
 
-`lab` is the name of an app of yours. The first command runs in your project, the second in this repository. To try it without a project, use the [example](../examples/django-lab), a small lab with PostgreSQL or SQLite and a GraphQL API.
+In the folder of Procyon, once that is [set up](../README.md#try-it):
+
+```sh
+bun run open ~/lab.nt
+```
+
+To try it without a project, use the [example](../examples/django-lab), a small lab with PostgreSQL or SQLite and a GraphQL API.
 
 ## Install it
 

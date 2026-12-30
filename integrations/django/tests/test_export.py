@@ -388,10 +388,11 @@ class Output(TransactionTestCase):
     def test_a_file_appears_only_when_it_is_complete(self):
         Reagent.objects.create(name="SECRET")
         with TemporaryDirectory() as folder:
-            file = Path(folder) / "lab.nt"
-            call_command("procyon_export", "tests", output=file, stderr=StringIO())
+            file, said = Path(folder).resolve() / "lab.nt", StringIO()
+            call_command("procyon_export", "tests", output=file, stderr=said)
             before = file.read_text(encoding="utf-8")
             self.assertIn("SECRET", before)
+            self.assertTrue(said.getvalue().endswith(f"  bun run open {file}\n"))
 
             def fail(**_: object) -> None:
                 raise ValueError("SECRET")

@@ -7,6 +7,7 @@ from datetime import datetime
 import os
 from pathlib import Path
 import re
+from shlex import quote
 from traceback import clear_frames
 from typing import Any
 
@@ -61,6 +62,9 @@ class Command(BaseCommand):
         except OSError as error:
             raise CommandError(f"Writing failed: {error.strerror}. {USELESS}") from None
         self._report(choice, export)
+        if output:
+            self._say("Written. To look at it, type this in the folder of Procyon:\n"
+                      f"  bun run open {quote(str(output.resolve()))}")
 
     def _write(self, export: Export, kind: Any, write: Callable[[str], object]) -> None:
         name = kind.model._meta.label
