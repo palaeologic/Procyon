@@ -1,106 +1,122 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { Op, Page, Reply, RequestV1, Status } from "../contract.ts";
-import { canonical, identifier, type Scope } from "./scope.ts";
+import { LIMITS, type Op, type Page, type Request } from "../contract/explorer.ts";
+import { identifier } from "./load.ts";
+import { Stopped } from "./run.ts";
 
-type Field = (value: unknown) => boolean;
-const optional = (valid: Field): Field => value => value === undefined || valid(value);
-const number = (min: number, max: number): Field => value =>
-  typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
-const direction: Field = value => value === "in" || value === "out";
-const page = {
-  limit: optional(number(1, 500)),
+type Check = (value: unknown) => boolean;
+type Shape = Record<string, Check>;
+
+const optional = (check: Check): Check => value => value === undefined || check(value);
+const oneOf = (...allowed: string[]): Check => value => typeof value === "string" && allowed.includes(value);
+const integer = (min: number, max: number): Check => value =>
+  Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+/** Any text will do: it is only ever compared, never interpreted. */
+const words: Check = value => typeof value === "string" && value.length <= LIMITS.text && !/\p{Cc}/u.test(value);
+const factId: Check = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,64}(\/[A-Za-z0-9_-]{1,64}){3}$/.test(value);
+
+const direction = oneOf("in", "out");
+const page: Shape = {
+  limit: optional(integer(1, LIMITS.maxPage)),
   cursor: optional(value => typeof value === "string" && /^[A-Za-z0-9._-]{1,128}$/.test(value)),
 };
-const filters = {
+const place: Shape = {
   type: optional(identifier),
-  origin: optional(value => typeof value === "string" && value.length > 0 && value.length <= 2048),
+  origin: optional(value => typeof value === "string" && value.length > 0 && value.length <= 256),
 };
-const templates: Record<Op, Record<string, Field>> = {
+const filters: Shape = { ...place, kind: optional(oneOf("Original", "Calculated")) };
+
+const SHAPES: Record<Op, Shape> = {
   catalog: page,
-  search: {
-    ...page, ...filters,
-    text: value => typeof value === "string" && /^[\p{L}\p{M}\p{N} ()'._–-]{0,96}$/u.test(value),
-    category: optional(value => value === "class" || value === "relationship" ||
-      value === "entity" || value === "rule"),
-  },
+  schema: {},
+  search: { ...page, ...place, text: words, category: optional(oneOf("entity", "class", "relationship", "rule")) },
   describe: { ...page, id: identifier },
-  definitions: { ...page, id: identifier },
   relationshipCounts: { ...page, ...filters, id: identifier },
   expand: { ...page, ...filters, id: identifier, predicate: identifier, direction },
-  explain: { id: identifier },
-  path: { from: identifier, to: identifier, depth: number(1, 4) },
-  pattern: {
-    ...page, type: identifier, predicate: identifier, direction, min: number(1, 1_000_000),
-    targetType: optional(identifier),
+  explain: { id: factId },
+  definitions: { ...page, id: identifier },
+  path: {
+    from: identifier, to: identifier, hops: integer(1, LIMITS.hops),
+    kind: optional(oneOf("Original", "Calculated")),
   },
+  pattern: { ...page, type: identifier, where: value => conditions(value, LIMITS.nesting) <= LIMITS.conditions },
+  changes: { ...page, id: optional(identifier) },
 };
+
+const LINK: Shape = {
+  predicate: identifier, direction, type: optional(identifier), item: optional(identifier),
+  count: optional(value => value === "none" || integer(1, 1_000_000)(value)), where: optional(Array.isArray),
+};
+const VALUE: Shape = {
+  predicate: identifier, test: oneOf("present", "absent", "is", "contains", "from", "to"), value: optional(words),
+};
+
+/** How many conditions there are, nested ones included. Infinity when any is malformed. */
+function conditions(value: unknown, depth: number): number {
+  if (!Array.isArray(value) || depth === 0) return Infinity;
+  let count = 0;
+  for (const condition of value) {
+    if (!record(condition)) return Infinity;
+    if ("test" in condition) {
+      const compares = condition.test !== "present" && condition.test !== "absent";
+      if (!matches(condition, VALUE) || compares !== (condition.value !== undefined)) return Infinity;
+    } else {
+      if (!matches(condition, LINK)) return Infinity;
+      if (condition.where !== undefined) count += conditions(condition.where, depth - 1);
+    }
+    count++;
+  }
+  return count;
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
 }
-export function valid(request: unknown): request is RequestV1 {
-  if (!record(request) || request.v !== 1 || typeof request.op !== "string" ||
-      !Object.hasOwn(templates, request.op) ||
-      !Object.keys(request).every(key => ["v", "op", "input", "snapshot"].includes(key)) ||
-      !(request.snapshot === undefined || identifier(request.snapshot))) return false;
-  const { input } = request;
-  const fields = templates[request.op as Op];
-  return record(input) && Object.keys(input).every(key => Object.hasOwn(fields, key)) &&
-    Object.entries(fields).every(([key, check]) => check(input[key]));
+
+/** Every field is known and valid. An unexpected one is refused, never ignored. */
+function matches(value: unknown, shape: Shape): boolean {
+  return record(value) && Object.keys(value).every(key => Object.hasOwn(shape, key)) &&
+    Object.entries(shape).every(([key, check]) => check(value[key]));
 }
 
-const MAX_BYTES = 2 * 1024 * 1024;
-const fits = (value: unknown) => Buffer.byteLength(JSON.stringify(value)) <= MAX_BYTES;
-const minute = () => Math.floor(Date.now() / 60_000);
-
-export function status(scope: Scope): Status {
-  const { graphs, snapshot } = scope;
-  return { v: 1, graphs, snapshot, stale: graphs.some(g => Date.parse(g.staleAt) <= Date.now()),
-    returned: 0, complete: false, truncated: false };
+export function valid(request: unknown): request is Request {
+  return record(request) && request.v === 1 &&
+    typeof request.op === "string" && Object.hasOwn(SHAPES, request.op) &&
+    Object.keys(request).every(key => ["v", "op", "input", "snapshot"].includes(key)) &&
+    (request.snapshot === undefined || identifier(request.snapshot)) &&
+    matches(request.input, SHAPES[request.op as Op]);
 }
 
-export class Incomplete extends Error {
-  constructor(readonly reason: NonNullable<Status["reason"]>) { super(reason); }
+/** One text per question, whatever order its fields came in. */
+export function canonical(value: unknown): string {
+  return JSON.stringify(value, (_, member) => record(member)
+    ? Object.fromEntries(Object.keys(member).sort().map(key => [key, member[key]])) : member);
 }
 
-/** The cursor contains no IDs or queries. The MAC binds it to this exact operation and scope. */
-export function pager(scope: Scope, request: RequestV1) {
-  const { cursor, ...input } = request.input as Page;
-  const limit = input.limit ?? 25;
-  const sign = (offset: number, expires: number) => createHmac("sha256", scope.cursorSecret)
-    .update(canonical([scope.snapshot, request.v, request.op, input, offset, expires])).digest("base64url");
-  let offset = 0;
-  if (cursor) {
-    const parts = /^([1-9]\d{0,9})\.([1-9]\d{0,9})\.([A-Za-z0-9_-]{43})$/.exec(cursor);
-    if (!parts || Number(parts[2]) <= minute() ||
-        !timingSafeEqual(Buffer.from(parts[3]), Buffer.from(sign(Number(parts[1]), Number(parts[2]))))) {
-      throw new Incomplete("expired");
-    }
-    offset = Number(parts[1]);
+const MINUTES = 10;
+const now = () => Math.floor(Date.now() / 60_000);
+
+/**
+ * A cursor says how far to skip and when it expires, and nothing about the question. Its
+ * signature ties it to one question on one data version in one scope.
+ */
+export class Cursors {
+  constructor(private readonly secret: string, private readonly snapshot: string) {}
+
+  private sign(question: string, offset: number, expires: number) {
+    return createHmac("sha256", this.secret).update([this.snapshot, question, offset, expires].join("\n")).digest("base64url");
   }
-  return function slice<T>(rows: T[], output: (rows: T[]) => Reply<Op>["data"],
-                           weight: (row: T) => number = () => 1): Reply<Op> {
-    let count = 0;
-    let cost = 0;
-    while (count < limit && offset + count < rows.length) {
-      cost += weight(rows[offset + count]);
-      if (cost > 500) break;
-      count++;
-    }
-    if (count === 0 && offset < rows.length) throw new Incomplete("budget");
-    const expires = minute() + 10;
-    let reduced = false;
-    while (true) {
-      const end = offset + count;
-      const more = end < rows.length;
-      const reply: Reply<Op> = {
-        ...status(scope), returned: count, total: rows.length, complete: !more, truncated: more,
-        ...(more ? { reason: reduced ? "bytes" : "page", next: end + "." + expires + "." + sign(end, expires) } : {}),
-        data: output(rows.slice(offset, end)),
-      };
-      if (fits(reply)) return reply;
-      if (count <= 1) throw new Incomplete("bytes");
-      reduced = true;
-      count = Math.floor(count / 2);
-    }
-  };
+
+  issue(question: string, offset: number): string {
+    const expires = now() + MINUTES;
+    return [offset, expires, this.sign(question, offset, expires)].join(".");
+  }
+
+  offset(question: string, { cursor }: Page): number {
+    if (cursor === undefined) return 0;
+    const [, offset, expires, signature] = /^([1-9]\d{0,9})\.([1-9]\d{0,9})\.([A-Za-z0-9_-]{43})$/.exec(cursor) ?? [];
+    if (!signature || Number(expires) <= now()) throw new Stopped("expired");
+    const expected = this.sign(question, Number(offset), Number(expires));
+    if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) throw new Stopped("expired");
+    return Number(offset);
+  }
 }

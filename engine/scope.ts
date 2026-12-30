@@ -1,199 +1,198 @@
-import { createHash, randomBytes } from "node:crypto";
-import type { Direction, Fact, Graph, Item, Proof } from "../contract.ts";
-import type { Bundle, Partition, RecordFact } from "../snapshot.ts";
+import type { Category, Direction, Fact, Graph, Item, Kind, Literal, Note } from "../contract/explorer.ts";
+import type { GraphEntry } from "../contract/release.ts";
+import { digest } from "./digest.ts";
 
-export function identifier(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
-}
-function text(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0 && value.length <= 2048;
-}
-function requireValid(value: unknown): asserts value {
-  if (!value) throw new Error("Unusable release");
+export const CATEGORIES: readonly Category[] = ["entity", "class", "relationship", "rule"];
+export const ENTITY = 0, CLASS = 1, RELATIONSHIP = 2, RULE = 3;
+
+/**
+ * Everything one exact set of graphs contains, in flat columns. A row is addressed by its
+ * position. An edge is a fact seen from one end: the fact's position times two, plus one
+ * when it arrives instead of leaves.
+ */
+export interface Columns {
+  ids: string[];
+  labels: string[];
+  category: Uint8Array;
+  /** The graph that names an item, and any others that declare it too. */
+  home: Uint16Array;
+  alsoIn: Map<number, number[]>;
+  /** Class of a record, or -1. */
+  type: Int32Array;
+  typeCalculated: Set<number>;
+  codes: Map<number, string>;
+  descriptions: Map<number, string>;
+  /** Folded text for search, and each item's place in label order. */
+  text: string[];
+  rank: Uint32Array;
+  byRank: Uint32Array;
+
+  subject: Int32Array;
+  predicate: Int32Array;
+  object: Int32Array;
+  source: Uint16Array;
+  /** An item's edges, by direction, relationship label, neighbour label, then evidence. */
+  firstEdge: Uint32Array;
+  edges: Uint32Array;
+
+  /** Literal statements, grouped by subject. */
+  firstValue: Uint32Array;
+  valuePredicate: Int32Array;
+  valueSource: Uint16Array;
+  values: string[];
+  datatypes: string[];
+  languages: string[];
+
+  notes: Map<number, { graph: number; reason: Note["reason"]; text: string }[]>;
+
+  /** Proofs of the facts from `firstProof` on: a rule, and a run of positions in `premises`. */
+  firstProof: number;
+  rules: Int32Array;
+  premises: Int32Array;
+  firstPremise: Uint32Array;
 }
 
-/** Publisher's canonical form uses sorted ASCII field names, compact UTF-8 JSON. */
-export function canonical(value: unknown): string {
-  return JSON.stringify(value, (_, member) =>
-    member && typeof member === "object" && !Array.isArray(member)
-      ? Object.fromEntries(Object.keys(member).sort().map(key => [key, member[key]]))
-      : member,
-  );
-}
-export function digest(value: unknown): string {
-  return createHash("sha256").update(canonical(value)).digest("hex");
-}
+/** One reader's whole world. Nothing outside these graphs is in memory here. */
+export class Scope {
+  readonly snapshot: string;
+  private readonly index: Map<string, number>;
+  private readonly numbers: Map<string, number>;
+  private readonly narrower = new Map<number, Uint8Array>();
 
-type Link = { predicate: Item; direction: Direction; neighbours: Map<string, Fact[]> };
-type Entry = { item: Item; label: string; key: string };
-export interface Scope {
-  snapshot: string;
-  graphs: Graph[];
-  origins: Map<string, string>;
-  requires: Map<string, readonly string[]>;
-  items: Map<string, Item>;
-  search: Entry[];
-  links: Map<string, Map<string, Link>>;
-  definitions: Map<string, Fact[]>;
-  attributes: Map<string, Fact[]>;
-  review: Set<string>;
-  proofs: Map<string, { conclusion: Fact; proof: Proof }>;
-  cursorSecret: string;
-}
+  constructor(readonly graphs: GraphEntry[], readonly at: Columns, index: Map<string, number>) {
+    this.index = index;
+    this.numbers = new Map(graphs.map((graph, i) => [graph.id, i]));
+    this.snapshot = digest(graphs.map(g =>
+      [g.id, g.origin, g.version, g.sourceAt, g.releasedAt, g.staleAt, g.sha256].join("\n")).join("\n\n"));
+  }
 
-const processSecret = randomBytes(32).toString("base64url");
-const order = (a: string, b: string) => a === b ? 0 : a < b ? -1 : 1;
-export const groupKey = (direction: Direction, predicate: string) => direction + ":" + predicate;
+  find(id: string): number | undefined {
+    return this.index.get(id);
+  }
 
-function eligible(bundle: Bundle, grants: readonly string[]): Partition[] {
-  requireValid(bundle.v === 1 && bundle.validation === "passed" &&
-    [bundle.release, bundle.ontology, bundle.mapping, bundle.reasoner].every(text));
-  const allowed = new Set(grants);
-  const selected = bundle.graphs.filter(g => allowed.has(g.id));
-  requireValid(new Set(selected.map(g => g.id)).size === selected.length);
-  const partitions = selected.filter(g => g.state === "released" && text(g.audience) &&
-    Array.isArray(g.requires) && g.requires.every(identifier));
-  // Only dependencies that were themselves granted count. Cycles never enter the closure.
-  const readable = new Map<string, Partition>();
-  for (;;) {
-    const size = readable.size;
-    for (const g of partitions) {
-      if (readable.has(g.id) || !g.requires.every(id => readable.has(id))) continue;
-      const deps = g.requires.map(id => readable.get(id)!);
-      const hasOntology = deps.some(d => d.role === "ontology");
-      const records = deps.filter(d => d.role === "records");
-      if (g.role === "ontology" && deps.length === 0 ||
-          g.role === "records" && hasOntology && deps.every(d => d.role === "ontology") ||
-          g.role === "conclusions" && hasOntology && records.length > 0 &&
-          records.every(d => d.audience === g.audience) && deps.every(d => d.role !== "conclusions")) {
-        readable.set(g.id, g);
+  kind(graph: number): Kind {
+    return this.graphs[graph].kind;
+  }
+
+  graph(i: number, late: readonly string[] = []): Graph {
+    const { id, origin, role, kind, version, sourceAt, releasedAt, staleAt, counts } = this.graphs[i];
+    return {
+      id, origin, role, kind, version, sourceAt, releasedAt, staleAt,
+      stale: late.includes(id) || Date.parse(staleAt) <= Date.now(),
+      facts: counts.facts + counts.values,
+    };
+  }
+
+  item(i: number): Item {
+    const { at } = this;
+    const category = CATEGORIES[at.category[i]];
+    const type = at.type[i];
+    const code = at.codes.get(i);
+    const description = at.descriptions.get(i);
+    return {
+      id: at.ids[i], label: at.labels[i], category,
+      ...(type >= 0 ? { type: at.ids[type] } : {}),
+      typeLabel: type >= 0 ? at.labels[type] : category === "entity" ? "No recorded class" : NAMES[category],
+      ...(at.typeCalculated.has(i) ? { typeCalculated: true as const } : {}),
+      ...(code === undefined ? {} : { code }),
+      ...(description === undefined ? {} : { description }),
+      graph: this.graphs[at.home[i]].id,
+    };
+  }
+
+  /** Graphs that declare an item, for filters. */
+  declaredIn(i: number): number[] {
+    return [this.at.home[i], ...this.at.alsoIn.get(i) ?? []];
+  }
+
+  neighbour(edge: number): number {
+    return edge & 1 ? this.at.subject[edge >>> 1] : this.at.object[edge >>> 1];
+  }
+
+  /**
+   * The run of edges that leave or enter an item along one relationship, as positions in
+   * `edges`. They sit together, so finding them takes two binary searches however large the hub.
+   */
+  along(item: number, direction: Direction, predicate: number): [start: number, end: number] {
+    const { at } = this;
+    const wanted = (direction === "in" ? 1 : 0) * at.ids.length + at.rank[predicate];
+    const place = (position: number) => {
+      const edge = at.edges[position];
+      return (edge & 1) * at.ids.length + at.rank[at.predicate[edge >>> 1]];
+    };
+    const search = (before: (key: number) => boolean) => {
+      let low = at.firstEdge[item], high = at.firstEdge[item + 1];
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (before(place(middle))) low = middle + 1;
+        else high = middle;
+      }
+      return low;
+    };
+    return [search(key => key < wanted), search(key => key <= wanted)];
+  }
+
+  fact(position: number): Fact {
+    const { at } = this;
+    const [s, p, o] = [at.subject[position], at.predicate[position], at.object[position]];
+    const { id: graph, kind } = this.graphs[at.source[position]];
+    return {
+      id: [graph, at.ids[s], at.ids[p], at.ids[o]].join("/"), graph, kind,
+      subject: this.item(s), predicate: this.item(p), object: this.item(o),
+    };
+  }
+
+  /** The statement a reference names, if this reader can see it. */
+  findFact(id: string): number | undefined {
+    const [graphId, ...terms] = id.split("/");
+    const graph = this.numbers.get(graphId);
+    const [s, p, o] = terms.map(term => this.find(term));
+    if (graph === undefined || s === undefined || p === undefined || o === undefined) return undefined;
+    const [start, end] = this.along(s, "out", p);
+    for (let i = start; i < end; i++) {
+      const position = this.at.edges[i] >>> 1;
+      if (this.at.object[position] === o && this.at.source[position] === graph) return position;
+    }
+    return undefined;
+  }
+
+  attribute(subject: number, position: number): Fact {
+    const { at } = this;
+    const { id: graph, kind } = this.graphs[at.valueSource[position]];
+    const [value, datatype, language] = [at.values[position], at.datatypes[position], at.languages[position]];
+    const object: Literal = { value, ...(datatype ? { datatype } : {}), ...(language ? { language } : {}) };
+    const predicate = at.valuePredicate[position];
+    const mark = "~" + digest([value, datatype, language].join("\n")).slice(0, 16);
+    return {
+      id: [graph, at.ids[subject], at.ids[predicate], mark].join("/"), graph, kind,
+      subject: this.item(subject), predicate: this.item(predicate), object,
+    };
+  }
+
+  /** Marks a class and every narrower one, so a filter for a class finds all its records. */
+  within(type: string): Uint8Array {
+    const start = this.find(type);
+    if (start === undefined || this.at.category[start] !== CLASS) return new Uint8Array(0);
+    const known = this.narrower.get(start);
+    if (known) return known;
+    const { at } = this;
+    const marks = new Uint8Array(at.ids.length);
+    marks[start] = 1;
+    const subclass = this.find("rdfs_subClassOf");
+    for (const queue = [start]; subclass !== undefined && queue.length > 0;) {
+      const [from, to] = this.along(queue.pop()!, "in", subclass);
+      for (let i = from; i < to; i++) {
+        const narrower = this.neighbour(at.edges[i]);
+        if (marks[narrower]) continue;
+        marks[narrower] = 1;
+        queue.push(narrower);
       }
     }
-    if (size === readable.size) break;
+    this.narrower.set(start, marks);
+    return marks;
   }
-  return [...readable.values()].sort((a, b) => order(a.id, b.id));
 }
 
-function metadata(g: Partition): Graph {
-  const { id, origin, role, kind, version, releasedAt, sourceAt, staleAt, count } = g;
-  requireValid(identifier(id) && text(origin) && text(version) &&
-    [releasedAt, sourceAt, staleAt].every(t => text(t) && Number.isFinite(Date.parse(t))) &&
-    kind === (role === "conclusions" ? "Calculated" : "Original") &&
-    count === g.facts.length && digest({ items: g.items, facts: g.facts }) === g.checksum);
-  // Never send a partition, even a spread copy, as catalog metadata.
-  return { id, origin, role, kind, version, releasedAt, sourceAt, staleAt, count };
-}
-
-function add<K, T>(map: Map<K, T[]>, key: K, value: T) {
-  const existing = map.get(key);
-  if (existing) existing.push(value);
-  else map.set(key, [value]);
-}
-
-function link(scope: Scope, id: string, direction: Direction, other: string, fact: Fact) {
-  const groups = scope.links.get(id) ?? new Map<string, Link>();
-  const key = groupKey(direction, fact.predicate.id);
-  const group = groups.get(key) ?? { predicate: fact.predicate, direction, neighbours: new Map<string, Fact[]>() };
-  add(group.neighbours, other, fact);
-  groups.set(key, group);
-  scope.links.set(id, groups);
-}
-
-function checkFact(g: Partition, f: RecordFact) {
-  requireValid([f.s, f.p].every(identifier) &&
-    (f.o === undefined ? text(f.value) : identifier(f.o) && f.value === undefined) &&
-    (f.review === undefined || typeof f.review === "boolean") &&
-    (!f.review || g.role === "records" && f.value !== undefined) &&
-    (g.kind === "Calculated" ? !!f.proof : f.proof === undefined) &&
-    f.id === digest([g.id, g.version, f.s, f.p, f.o ?? null, f.value ?? null, f.review ?? false]));
-}
-
-export function prepare(bundle: Bundle, grants: readonly string[], prohibited: readonly string[],
-                        cursorSecret = processSecret): Scope {
-  const partitions = eligible(bundle, grants);
-  const graphs = partitions.map(metadata);
-  const forbidden = new Set(prohibited);
-  const scope: Scope = {
-    graphs, cursorSecret,
-    snapshot: digest(partitions.map((g, i) => [graphs[i], g.checksum])),
-    origins: new Map(graphs.map(g => [g.id, g.origin])),
-    requires: new Map(partitions.map(g => [g.id, [...g.requires]])),
-    items: new Map(), search: [], links: new Map(), definitions: new Map(),
-    attributes: new Map(), review: new Set(), proofs: new Map(),
-  };
-  const declared = new Map<string, Map<string, Item>>();
-  for (const g of partitions) {
-    const local = new Map<string, Item>();
-    declared.set(g.id, local);
-    for (const { id, label, type, typeLabel, category, description } of g.items) {
-      requireValid(identifier(id) && identifier(type) && text(typeLabel) && text(label) &&
-        (description === undefined || text(description)) && !local.has(id) &&
-        (g.role === "ontology" ? ["class", "relationship", "rule"].includes(category)
-          : g.role === "records" && category === "entity") &&
-        !(category === "relationship" && forbidden.has(id)));
-      const item = { id, label, type, typeLabel, category, description, graph: g.id, kind: g.kind };
-      const prior = scope.items.get(id);
-      // A shared identifier means identical identity, never an approximate match.
-      requireValid(!prior || prior.category === category && prior.type === type && prior.label === label);
-      local.set(id, item);
-      if (!prior) scope.items.set(id, item);
-      scope.search.push({ item, label: label.toLowerCase(), key: id.toLowerCase() });
-    }
-  }
-  scope.search.sort((a, b) => order(a.label, b.label) || order(a.item.id, b.item.id));
-
-  const originals = new Map<string, Fact>();
-  for (const g of [...partitions].sort((a, b) => order(b.kind, a.kind))) {
-    // Resolve only within this graph and its declared dependencies. A grant to a
-    // different graph must never repair missing evidence.
-    const sources = [g.id, ...g.requires].map(id => declared.get(id)!);
-    function resolve(id: string): Item {
-      for (const source of sources) {
-        const item = source.get(id);
-        if (item) return item;
-      }
-      throw new Error("Unusable release");
-    }
-    for (const item of g.items) {
-      if (item.category === "entity") requireValid(resolve(item.type).category === "class");
-    }
-    for (const f of g.facts) {
-      checkFact(g, f);
-      const subject = resolve(f.s);
-      const predicate = resolve(f.p);
-      const object = f.o === undefined ? f.value! : resolve(f.o);
-      requireValid(!forbidden.has(f.p) && predicate.category === "relationship" &&
-        !originals.has(f.id) && !scope.proofs.has(f.id));
-      const fact = { id: f.id, graph: g.id, kind: g.kind, subject, predicate, object };
-      if (f.proof) {
-        const { rule, fingerprint, premises } = f.proof;
-        const ruleItem = resolve(rule);
-        requireValid(ruleItem.category === "rule" && premises.length >= 2 &&
-          fingerprint === digest(["v1", bundle.release, bundle.mapping, bundle.reasoner,
-            bundle.ontology, g.id, g.version, f.id, rule, premises]));
-        const evidence = premises.map(id => {
-          const source = originals.get(id);
-          requireValid(source && g.requires.includes(source.graph) && !scope.review.has(id));
-          return source;
-        });
-        requireValid(evidence.some(row => row.graph === ruleItem.graph) &&
-          evidence.some(row => row.subject.category === "entity"));
-        const { release, ontology, mapping, reasoner } = bundle;
-        scope.proofs.set(f.id, {
-          conclusion: fact,
-          proof: { rule: ruleItem, fingerprint, premises: evidence, release, ontology, mapping, reasoner },
-        });
-      } else originals.set(f.id, fact);
-      if (g.role === "ontology") {
-        for (const id of new Set([f.s, f.p, f.o])) if (id) add(scope.definitions, id, fact);
-      } else if (typeof object === "string") {
-        add(scope.attributes, subject.id, fact);
-        if (f.review) scope.review.add(f.id);
-      } else {
-        link(scope, subject.id, "out", object.id, fact);
-        link(scope, object.id, "in", subject.id, fact);
-      }
-    }
-  }
-  return scope;
-}
+const NAMES: Record<Category, string> = {
+  entity: "Record", class: "Class", relationship: "Relationship", rule: "Rule",
+};

@@ -1,0 +1,296 @@
+import { describe, expect, test } from "bun:test";
+import { LIMITS, type Condition, type Inputs, type Op, type Reply } from "../contract/explorer.ts";
+import { Engine } from "./index.ts";
+import { build, EXTENDED, open, STANDARD, twoAudiences, type Draft } from "./fixture.ts";
+import { Run } from "./run.ts";
+import { digest } from "./digest.ts";
+
+const engine = new Engine(open(twoAudiences(), EXTENDED), "secret");
+const narrow = new Engine(open(twoAudiences(), STANDARD), "secret");
+
+function ask<K extends Op>(op: K, input: Inputs[K], on = engine): Reply<K> {
+  return on.answer({ v: 1, op, input }) as Reply<K>;
+}
+const data = <K extends Op>(reply: Reply<K>) => {
+  if (!reply.data) throw new Error("No data: " + reply.reason);
+  return reply.data;
+};
+const names = (items: { label: string }[]) => items.map(item => item.label);
+const recorded = { id: "t1", predicate: "recorded", direction: "out" } as const;
+
+describe("search", () => {
+  test("ranks whole names, then starts, then words, and sorts numbers by size", () => {
+    expect(names(data(ask("search", { text: "receptor", category: "entity" })).items))
+      .toEqual(["Receptor 1", "Receptor 2", "Receptor 10", "Receptor 99"]);
+    expect(names(data(ask("search", { text: "receptor 1" })).items)).toEqual(["Receptor 1", "Receptor 10"]);
+    expect(names(data(ask("search", { text: "unclass" })).items)).toEqual(["Émile–Unclassified"]);
+  });
+
+  test("ignores case, accents and dash styles, and finds codes and identifiers", () => {
+    for (const text of ["emile-unc", "ÉMILE—UNC", "  émile-unc "]) expect(ask("search", { text }).total).toBe(1);
+    expect(names(data(ask("search", { text: "t-001" })).items)).toEqual(["Target 1"]);
+    expect(names(data(ask("search", { text: "r10" })).items)).toEqual(["Receptor 10"]);
+  });
+
+  test("treats any punctuation as plain text, not as a query", () => {
+    for (const text of ["A*02:01", "* { ?s ?p ?o }", "\"', OR 1=1 --", "<script>"]) {
+      expect(ask("search", { text })).toMatchObject({ total: 0, complete: true });
+    }
+  });
+
+  test("a class finds its narrower classes, and counts every class before that filter", () => {
+    const reply = data(ask("search", { text: "", type: "Record" }));
+    expect(reply.items).toHaveLength(6);
+    expect(reply.types.map(({ item, count }) => [item.id, count])).toEqual([["Receptor", 4], ["Target", 2]]);
+    expect(data(ask("search", { text: "", type: "Target" })).types).toHaveLength(2);
+    expect(ask("search", { text: "", origin: "Origin of b" }).total).toBe(3);
+    expect(ask("search", { text: "", category: "relationship", type: "Target" }).total).toBe(0);
+  });
+});
+
+describe("exploring", () => {
+  test("counts and expansion agree, and count a neighbour once however much evidence there is", () => {
+    const groups = data(ask("relationshipCounts", { id: "t1" })).groups;
+    expect(groups.map(g => [g.predicate.id, g.direction, g.count, g.kinds])).toEqual([
+      ["associated", "out", 3, ["Calculated"]], ["recorded", "out", 4, ["Original"]],
+    ]);
+    for (const { predicate, direction, count } of groups) {
+      expect(ask("expand", { id: "t1", predicate: predicate.id, direction }).total).toBe(count);
+    }
+    const edges = data(ask("expand", recorded)).edges;
+    // Receptor 2 is recorded in both sets: two facts, one neighbour.
+    expect(edges.map(edge => edge.id)).toEqual([
+      "a/t1/recorded/r1", "a/t1/recorded/r2", "b/t1/recorded/r2", "a/t1/recorded/r10", "b/t1/recorded/secret",
+    ]);
+  });
+
+  test("the same filters give the same answer for counts and expansion", () => {
+    for (const filters of [{ origin: "Origin of b" }, { type: "Receptor" }, { type: "Record" }, { type: "Target" },
+      { kind: "Calculated" as const }, { origin: "Nowhere" }, { type: "Nothing" }]) {
+      const group = data(ask("relationshipCounts", { id: "t1", ...filters })).groups.find(g => g.predicate.id === "recorded");
+      expect(ask("expand", { ...recorded, ...filters }).total).toBe(group?.count ?? 0);
+    }
+  });
+
+  test("a record's class is shown as its class, not as a connection", () => {
+    expect(JSON.stringify(data(ask("relationshipCounts", { id: "r1" })))).not.toContain("rdf_type");
+    expect(data(ask("describe", { id: "t1" })).types.map(fact => fact.id)).toEqual(["a/t1/rdf_type/Target"]);
+  });
+
+  test("describe pages over classes, notes and attributes without losing any", () => {
+    const whole = data(ask("describe", { id: "t1" }));
+    expect(whole.attributes.map(({ object }) => object)).toEqual([
+      { value: "2026-12-30", datatype: "date" }, { value: "12", datatype: "integer" }, { value: "Recorded" }, { value: "Hidden status" },
+    ]);
+    const parts = [];
+    for (let cursor: string | undefined, more = true; more;) {
+      const reply = ask("describe", { id: "t1", limit: 2, cursor });
+      parts.push(data(reply));
+      more = !reply.complete;
+      cursor = reply.next;
+    }
+    expect(parts.flatMap(part => part.types)).toEqual(whole.types);
+    expect(parts.flatMap(part => part.attributes)).toEqual(whole.attributes);
+    expect(data(ask("describe", { id: "t2" })).notes).toEqual([
+      { graph: "a", reason: "missing", text: "No allele is recorded for this target." },
+    ]);
+  });
+});
+
+describe("explanations", () => {
+  test("list original facts in order, with a fingerprint anyone can recompute", () => {
+    const { conclusion, proof } = data(ask("explain", { id: "a-calculated/t1/associated/r1" }));
+    expect(conclusion.kind).toBe("Calculated");
+    expect(proof.premises.map(({ id, kind }) => [id, kind])).toEqual([
+      ["a/t1/recorded/r1", "Original"], ["terms/recorded/rdfs_subPropertyOf/associated", "Original"],
+    ]);
+    expect(proof.fingerprint).toBe(digest([
+      "procyon-proof 1", "reasoner 1.0", "mapping 1.0", "rule rule_subproperty", "conclusion t1 associated r1",
+      "premise a@1 t1 recorded r1", "premise terms@1 recorded rdfs_subPropertyOf associated",
+    ].join("\n")));
+  });
+
+  test("an original fact, a hidden one and an invented one all have nothing to explain", () => {
+    for (const id of ["a/t1/recorded/r1", "b-calculated/t1/associated/secret", "a/x/y/z"]) {
+      expect(ask("explain", { id }, narrow)).toEqual(ask("explain", { id: "none/none/none/none" }, narrow));
+    }
+  });
+});
+
+describe("definitions", () => {
+  test("describe terms, and refuse records", () => {
+    const reply = data(ask("definitions", { id: "recorded" }));
+    expect(reply.facts.map(fact => fact.predicate.id).sort()).toEqual(["rdfs_domain", "rdfs_range", "rdfs_subPropertyOf"]);
+    expect(ask("definitions", { id: "t1" }).reason).toBe("not-found");
+  });
+
+  test("the schema counts only visible records and links", () => {
+    const { classes, relationships, rules } = data(ask("schema", {}));
+    expect(classes.map(({ item, broader, records }) => [item.id, broader, records])).toEqual([
+      ["Receptor", ["Record"], 4], ["Record", [], 6], ["Target", ["Record"], 2],
+    ]);
+    expect(relationships.find(term => term.item.id === "recorded"))
+      .toMatchObject({ from: ["Target"], to: ["Receptor"], broader: ["associated"], links: 6, literal: false });
+    expect(relationships.find(term => term.item.id === "status")?.literal).toBe(true);
+    expect(relationships.some(term => term.item.id.startsWith("rdf"))).toBe(false);
+    expect(names(rules)).toEqual(["Broader relationship"]);
+    expect(data(ask("schema", {}, narrow)).classes[0].records).toBe(3);
+  });
+});
+
+describe("paths", () => {
+  const path = (from: string, to: string, hops = 4, on = engine) => ask("path", { from, to, hops }, on);
+
+  test("are shortest, follow links both ways and prefer original evidence", () => {
+    expect(data(path("r1", "plain")).paths.map(steps => steps.map(fact => fact.id))).toEqual([
+      ["a/t1/recorded/r1", "a/t1/recorded/r10", "a/r10/near/plain"],
+    ]);
+    expect(data(path("r1", "plain", 2)).paths).toEqual([]);
+    expect(data(path("r1", "r1")).paths).toEqual([]);
+  });
+
+  test("don't treat a shared class as a connection", () => {
+    const reply = build([
+      { id: "terms", role: "ontology", items: { C: { label: "C", category: "class" }, rdf_type: { label: "Type", category: "relationship" } } },
+      { id: "a", role: "records", requires: ["terms"], items: { x: { label: "X", type: "C" }, y: { label: "Y", type: "C" } },
+        facts: [["x", "rdf_type", "C"], ["y", "rdf_type", "C"]] },
+    ]);
+    expect(data(path("x", "y", 4, new Engine(open(reply, ["terms", "a"]), "s"))).paths).toEqual([]);
+  });
+
+  test("say when there are more equally short ones than are shown", () => {
+    const middles = Array.from({ length: LIMITS.paths + 1 }, (_, i) => "m" + i);
+    const items = Object.fromEntries(["x", "y", ...middles].map(id => [id, { label: id }]));
+    const ladder = build([
+      { id: "terms", role: "ontology", items: { link: { label: "Link", category: "relationship" } } },
+      { id: "a", role: "records", requires: ["terms"], items,
+        facts: middles.flatMap((m): Draft["facts"] & {} => [["x", "link", m], [m, "link", "y"]]) },
+    ]);
+    const reply = path("x", "y", 4, new Engine(open(ladder, ["terms", "a"]), "s"));
+    expect(data(reply).paths).toHaveLength(LIMITS.paths);
+    expect(reply).toMatchObject({ truncated: true, complete: false });
+    expect(reply.total).toBeUndefined();
+  });
+});
+
+describe("questions", () => {
+  const find = (where: Condition[], type = "Target", on = engine) =>
+    data(ask("pattern", { type, where }, on)).matches.map(({ item, counts }) => [item.id, ...counts]);
+  const link = { predicate: "recorded", direction: "out" } as const;
+
+  test("count, exclude, and combine conditions", () => {
+    expect(find([])).toEqual([["t1"], ["t2"]]);
+    expect(find([{ ...link, count: 2 }])).toEqual([["t1", 4]]);
+    expect(find([{ ...link, count: "none" }])).toEqual([]);
+    expect(find([{ predicate: "associated", direction: "out", count: "none" }])).toEqual([["t2", 0]]);
+    expect(find([{ ...link, item: "r2" }, { predicate: "status", test: "is", value: "archived" }])).toEqual([["t2", 1]]);
+  });
+
+  test("put conditions on the neighbours too", () => {
+    const nested: Condition = { ...link, where: [{ predicate: "near", direction: "out" }] };
+    expect(find([nested])).toEqual([["t1", 1]]);
+    expect(find([{ predicate: "recorded", direction: "in", where: [{ predicate: "status", test: "absent" }] }], "Receptor")).toEqual([]);
+  });
+
+  test("compare numbers and dates, and never guess when they can't be compared", () => {
+    const value = (predicate: string, test: "from" | "to", text: string) => find([{ predicate, test, value: text }]);
+    expect(value("size", "from", "9")).toEqual([["t1"]]);
+    expect(value("size", "to", "9")).toEqual([]);
+    expect(value("recordedOn", "to", "2026-12")).toEqual([]);
+    expect(value("recordedOn", "from", "2026-12-30")).toEqual([["t1"]]);
+    expect(value("status", "from", "9")).toEqual([]);
+  });
+
+  test("give the same miss for a hidden term, record or class as for an invented one", () => {
+    for (const where of [[{ ...link, item: "secret" }], [{ ...link, item: "invented" }], [{ ...link, predicate: "invented" }]]) {
+      expect(ask("pattern", { type: "Target", where }, narrow)).toMatchObject({ reason: "not-found", graphs: expect.any(Array) });
+    }
+    expect(ask("pattern", { type: "Target", where: [{ ...link, item: "secret" }] }, narrow))
+      .toEqual(ask("pattern", { type: "Target", where: [{ ...link, item: "invented" }] }, narrow));
+  });
+});
+
+describe("pages", () => {
+  test("cover everything once, and a cursor works only for its own question, scope and version", () => {
+    const first = ask("expand", { ...recorded, limit: 3 });
+    expect(first).toMatchObject({ returned: 3, total: 4, reason: "page", complete: false, truncated: true });
+    const next = { ...recorded, limit: 3, cursor: first.next };
+    expect(ask("expand", next)).toMatchObject({ returned: 1, total: 4, complete: true, truncated: false });
+    expect(ask("expand", next, narrow).reason).toBe("expired");
+    expect(ask("expand", { ...next, origin: "Origin of b" }).reason).toBe("expired");
+    expect(ask("expand", { ...next, cursor: first.next + "x" }).reason).toBe("expired");
+    expect(ask("search", { text: "", cursor: first.next }).reason).toBe("expired");
+    expect(engine.answer({ v: 1, op: "catalog", input: {}, snapshot: narrow.scope.snapshot }).reason).toBe("expired");
+  });
+
+  test("stop at 500 neighbours and at the size limit, and always say so", () => {
+    const big = (description: string) => {
+      const receptors = Array.from({ length: 501 }, (_, i) => "r" + i);
+      return new Engine(open(build([
+        { id: "terms", role: "ontology", items: { link: { label: "Link", category: "relationship" } } },
+        { id: "a", role: "records", requires: ["terms"],
+          items: Object.fromEntries(["hub", ...receptors].map(id => [id, { label: id, description }])),
+          facts: receptors.map((r): [string, string, string] => ["hub", "link", r]) },
+      ]), ["terms", "a"]), "s");
+    };
+    const input = { id: "hub", predicate: "link", direction: "out", limit: 500 } as const;
+    expect(ask("expand", input, big("short"))).toMatchObject({ returned: 500, total: 501, reason: "page", truncated: true });
+    const reply = ask("expand", input, big("long ".repeat(600)));
+    expect(reply).toMatchObject({ total: 501, reason: "bytes", complete: false, truncated: true });
+    expect(reply.next).toBeDefined();
+    expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThanOrEqual(LIMITS.bytes);
+  });
+});
+
+test("malformed, oversized and unknown requests are refused, never repaired", () => {
+  const good = { v: 1, op: "expand", input: recorded };
+  const nest = (depth: number): Condition[] => [{ predicate: "recorded", direction: "out", ...(depth ? { where: nest(depth - 1) } : {}) }];
+  const bad: unknown[] = [
+    null, [], "x", {}, { ...good, v: 2 }, { ...good, op: "constructor" }, { ...good, op: "update" }, { ...good, op: "sparql" },
+    { ...good, input: null }, { ...good, query: "SERVICE" }, { ...good, snapshot: [] },
+    ...[{ limit: 501 }, { limit: 0 }, { limit: 1.5 }, { limit: "25" }, { graphs: ["b"] }, { id: "https://example.org/" },
+      { direction: "both" }, { kind: "Guessed" }].map(extra => ({ ...good, input: { ...recorded, ...extra } })),
+    { v: 1, op: "search", input: { text: "x".repeat(97) } }, { v: 1, op: "search", input: { text: "line\nbreak" } },
+    { v: 1, op: "path", input: { from: "t1", to: "r1", hops: 5 } },
+    { v: 1, op: "pattern", input: { type: "Target", where: nest(3) } },
+    { v: 1, op: "pattern", input: { type: "Target", where: Array(9).fill(nest(0)[0]) } },
+    { v: 1, op: "pattern", input: { type: "Target", where: [{ predicate: "status", test: "is" }] } },
+    { v: 1, op: "pattern", input: { type: "Target", where: [{ predicate: "status", test: "present", value: "x" }] } },
+  ];
+  for (const request of bad) expect(engine.answer(request).reason).toBe("invalid");
+  expect(engine.answer({ v: 1, op: "pattern", input: { type: "Target", where: nest(2) } }).reason).toBeUndefined();
+});
+
+test("a deadline or a reader who left ends the work, and only a deadline counts as an incomplete answer", () => {
+  const search = { v: 1, op: "search", input: { text: "" } };
+  expect(engine.answer(search, new Run(performance.now() - 1))).toMatchObject({ reason: "timeout", truncated: true, complete: false });
+  expect(engine.answer(search, new Run(Infinity, () => true))).toMatchObject({ reason: "cancelled", complete: false });
+});
+
+describe("comparing versions", () => {
+  const before = twoAudiences(drafts => {
+    drafts[1].facts = drafts[1].facts!.filter(([, , o]) => o !== "r10");
+    drafts[1].facts.push(["t2", "recorded", "r1"]);
+    drafts[1].values![0][2] = "Draft";
+    drafts[1].entry = { ...drafts[1].entry, version: "0" };
+  });
+  const compared = (granted: string[], id?: string) => {
+    const reply = data(ask("changes", { id }, new Engine(open(twoAudiences(), granted), "s", () => open(before, granted))));
+    return reply.changes.map(({ change, fact }) => [change, fact.id.replace(/~.*/, "~")]);
+  };
+
+  test("lists added and removed statements, for one record or for all of them", () => {
+    expect(compared(STANDARD, "t1")).toEqual([
+      ["Added", "a/t1/recorded/r10"], ["Added", "a/t1/status/~"], ["Removed", "a/t1/status/~"],
+    ]);
+    expect(compared(STANDARD, "r1")).toEqual([["Removed", "a/t2/recorded/r1"]]);
+    expect(compared(STANDARD)).toHaveLength(4);
+    expect(compared(EXTENDED)).toEqual(compared(STANDARD));
+  });
+
+  test("gaining or losing access is not a change, and nothing to compare says so", () => {
+    const gained = new Engine(open(twoAudiences(), EXTENDED), "s", () => open(twoAudiences(), STANDARD));
+    expect(data(ask("changes", {}, gained))).toMatchObject({ changes: [], before: [{ id: "terms" }, { id: "a" }, { id: "a-calculated" }] });
+    expect(data(ask("changes", {}))).toEqual({ before: [], changes: [] });
+  });
+});

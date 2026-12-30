@@ -15,7 +15,7 @@ import type { Category, Kind, Note, Role } from "./explorer.ts";
 export interface Active {
   v: 1;
   current: string;
-  /** Up to two earlier manifests, newest first. */
+  /** Up to two earlier manifests, newest first, for rollback. Explorer doesn't read them. */
   previous: string[];
   /** Graphs whose latest update failed or is overdue, and the graphs that depend on them. */
   late: string[];
@@ -49,7 +49,11 @@ export interface GraphEntry {
   mapping: string;
   /** Conclusions only. */
   reasoner?: string;
-  /** Exact versions this graph was built from. Conclusions need one record graph and one ontology graph. */
+  /**
+   * Exact versions this graph was checked against. An ontology needs nothing, records need
+   * their ontology, and conclusions need their record graph and then its ontology. Nobody can
+   * read a graph without also being allowed to read everything it needs.
+   */
   requires: { id: string; sha256: string }[];
   sourceAt: string;
   releasedAt: string;
@@ -57,12 +61,21 @@ export interface GraphEntry {
   counts: { items: number; facts: number; values: number; notes: number };
   sha256: string;
   rdf: string;
+  /**
+   * The version this one replaced, for "what changed". It belongs to the graph and not to the
+   * release: if it depended on when some other graph was released, a reader could tell that a
+   * hidden one had been.
+   */
+  before?: Omit<GraphEntry, "before">;
 }
 
-/** Numbers below are positions in `terms`, or in another graph's `facts` where stated. */
+/** Numbers below are positions in `terms`, or the number of a fact in another graph where stated. */
 export interface GraphFile {
   v: 1;
-  /** Every identifier this graph mentions. The first `labels.length` are declared here. */
+  /**
+   * Every identifier this graph mentions. The first `labels.length` are declared here, in
+   * identifier order. The rest follow in identifier order, and are declared by a graph it needs.
+   */
   terms: string[];
   labels: string[];
   /** Class of each declared record, or -1. Empty for an ontology. */
@@ -73,12 +86,12 @@ export interface GraphFile {
   /** Keyed by position. */
   descriptions: Record<string, string>;
   codes: Record<string, string>;
-  /** Subject, predicate and object of each statement between terms, three numbers per fact. */
+  /** Subject, predicate and object of each statement between terms: three numbers per fact, in ascending order. */
   facts: number[];
   /** Subject, predicate, value, then datatype and language, either of which may be "". */
   values: [number, number, string, string, string][];
   notes: [number, Note["reason"], string][];
-  /** Conclusions only, one per fact: rule, then positions of the record facts and ontology facts behind it. */
+  /** Conclusions only, one per fact: rule, then the numbers of the record facts and ontology facts behind it. */
   proofs?: [rule: number, records: number[], ontology: number[]][];
 }
 
