@@ -16,7 +16,7 @@ export function matchPattern(scope: Scope, type: string, where: Condition[], bud
   const matches: { item: number; counts: number[] }[] = [];
   for (const item of at.byRank) {
     budget.spend();
-    if (at.category[item] !== ENTITY || !accepted[at.type[item]]) continue;
+    if (at.category[item] !== ENTITY || !scope.isIn(accepted, item)) continue;
     const counts: number[] = [];
     const pass = tests.every((test, i) => {
       const result = test(item);
@@ -56,7 +56,7 @@ function linkTest(scope: Scope, { predicate, direction, type, item, count = 1, w
   // A neighbour shared by many records only needs its own conditions checked once.
   const answers = new Map<number, boolean>();
   const qualifies = (neighbour: number) => {
-    if (only !== undefined && neighbour !== only || accepted && !accepted[at.type[neighbour]]) return false;
+    if (only !== undefined && neighbour !== only || accepted && !scope.isIn(accepted, neighbour)) return false;
     if (!nested.length) return true;
     let answer = answers.get(neighbour);
     if (answer === undefined) answers.set(neighbour, answer = nested.every(test => test(neighbour).pass));

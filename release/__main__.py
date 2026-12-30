@@ -93,6 +93,7 @@ def write_draft(options: Namespace) -> None:
               f"{records['values']:,} attributes and {calculated['facts']:,} calculated facts.")
         if count := report.left_out["definitions"]:
             print(f"Procyon doesn't use {count:,} further statements about classes and links.")
+            print_unused(report, "definitions")
 
 
 def summarise(report: Report) -> None:
@@ -105,6 +106,14 @@ def summarise(report: Report) -> None:
               + ", ".join(f"{counts[name]} {name}" for name in COUNTED))
         if report.left_out.get(key):
             print(f"    left out {report.left_out[key]} statements that Explorer can't show")
+        print_unused(report, key)
+
+
+def print_unused(report: Report, key: str) -> None:
+    """What the ontology says that no rule can use, the most frequent first."""
+    found = report.unused.get(key, {})
+    for kind in sorted(found, key=lambda kind: (-found[kind], kind)):
+        print(f"    no rule can use: {kind} ({found[kind]:,})")
 
 
 def status(store: Store) -> None:

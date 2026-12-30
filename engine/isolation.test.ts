@@ -124,7 +124,18 @@ describe("an unusable release is refused as a whole", () => {
     refuse(file => { file.proofs!.pop(); }, "a-calculated");
     refuse(file => { file.proofs![0][1] = []; }, "a-calculated");
     refuse(file => { file.proofs![0][2] = [999]; }, "a-calculated");
+    refuse(file => { file.proofs![0][1] = [999]; }, "a-calculated");
     refuse(file => { file.proofs = []; });
+  });
+
+  test("when a proof runs in a circle or miscounts its steps", () => {
+    const { a } = Object.fromEntries(twoAudiences().manifest.graphs.map(graph => [graph.id, graph.counts]));
+    const [first, second] = [a.facts + a.values, a.facts + a.values + 1];
+    // Each could rest on the other, but only if both had more steps than the other.
+    refuse(file => { file.proofs![0] = [file.proofs![0][0], [second], [], 2]; file.proofs![1] = [file.proofs![1][0], [first], [], 2]; }, "a-calculated");
+    refuse(file => { file.proofs![0] = [file.proofs![0][0], [first], [], 2]; }, "a-calculated");
+    refuse(file => { file.proofs![0] = [file.proofs![0][0], [second], [], 3]; }, "a-calculated");
+    refuse(file => { file.proofs![0][3] = 2; }, "a-calculated");
   });
 
   test("when it names something that only another audience's graph declares", () => {

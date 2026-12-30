@@ -13,8 +13,8 @@ export interface Draft {
   facts?: Triple[];
   values?: [subject: string, predicate: string, value: string, datatype?: string, language?: string][];
   notes?: [about: string, reason: Note["reason"], text: string][];
-  /** Lines up with `facts`: a rule, record facts, ontology facts. */
-  proofs?: [rule: string, records: Triple[], ontology: Triple[]][];
+  /** Lines up with `facts`: a rule, statements about records, ontology facts, steps. */
+  proofs?: [rule: string, records: Triple[], ontology: Triple[], steps?: number][];
   requires?: string[];
   entry?: Partial<GraphEntry>;
 }
@@ -52,7 +52,7 @@ function rdf({ id, role, items = {}, facts = [], values = [], notes = [], proofs
     say(note, DCTERMS + "subject", `<${name(about)}>`);
     say(note, RDFS + "comment", text(words));
   }
-  proofs.forEach(([rule, ...evidence], i) => {
+  proofs.forEach(([rule, records, ontology], i) => {
     const [s, p, o] = facts[i], statement = `urn:procyon:statement:${at(id)}:${facts[i].join(":")}`, proof = "urn:procyon:proof:" + digest(statement);
     say(statement, RDF + "subject", `<${name(s)}>`);
     say(statement, RDF + "predicate", `<${termIri(p)}>`);
@@ -60,7 +60,8 @@ function rdf({ id, role, items = {}, facts = [], values = [], notes = [], proofs
     say(statement, PROV + "wasGeneratedBy", `<${proof}>`);
     say(proof, PROV + "qualifiedAssociation", `<urn:procyon:association:${rule}>`);
     say("urn:procyon:association:" + rule, PROV + "hadPlan", `<${termIri(rule)}>`);
-    evidence.forEach((triples, side) => triples.forEach(triple => say(proof, PROV + "used", `<urn:procyon:statement:${at(sides[side])}:${triple.join(":")}>`)));
+    for (const triple of records) say(proof, PROV + "used", `<urn:procyon:statement:${at(facts.includes(triple) ? id : sides[0])}:${triple.join(":")}>`);
+    for (const triple of ontology) say(proof, PROV + "used", `<urn:procyon:statement:${at(sides[1])}:${triple.join(":")}>`);
   });
   return [...lines].sort().join("");
 }
@@ -94,9 +95,14 @@ export function build(drafts: Draft[]): Fixture {
       notes: notes.map(([about, reason, text]) => [at.get(about)!, reason, text]),
       ...(role === "conclusions" ? {
         proofs: rows.map(({ proof }) => {
-          const [rule, records, ontology] = proof!;
-          const find = (graph: string, triples: Triple[]) => triples.map(triple => positions.get(graph)!.get(triple.join(" "))!);
-          return [at.get(rule)!, find(side("records"), records), find(side("ontology"), ontology)];
+          const [rule, records, ontology, ...steps] = proof!;
+          const place = (graph: string, triple: Triple) => positions.get(graph)!.get(triple.join(" "));
+          const from = drafts.find(other => other.id === side("records"))!, facts = from.facts?.length ?? 0;
+          const number = (triple: Triple) => {
+            const value = from.values?.findIndex(value => value.slice(0, 3).join(" ") === triple.join(" ")) ?? -1;
+            return place(from.id, triple) ?? (value >= 0 ? facts + value : facts + (from.values?.length ?? 0) + place(id, triple)!);
+          };
+          return [at.get(rule)!, records.map(number), ontology.map(triple => place(side("ontology"), triple)!), ...steps];
         }),
       } : {}),
     };

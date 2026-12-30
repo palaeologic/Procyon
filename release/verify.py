@@ -5,7 +5,7 @@ from typing import Any
 from .build import conclude
 from .content import Content, project
 from .errors import Problems, ReleaseError
-from .ontology import Ontology, enabled_rules, read_ontology
+from .ontology import Ontology, enabled_rules, read_ontology, released_rules
 from .rdf import Evidence, References, export, read_released
 from .reasoner import VERSION
 from .records import RecordReader
@@ -38,7 +38,7 @@ class _Rebuild:
         self._entries = {entry["id"]: entry for entry in manifest["graphs"]}
         self._names = Names(manifest["namespaces"])
         self._done = done
-        self._ontologies: dict[str, tuple[Ontology, frozenset[str]]] = {}
+        self._ontologies: dict[str, Ontology] = {}
 
     def run(self) -> None:
         by_role: dict[str, list[Entry]] = {"ontology": [], "records": [], "conclusions": []}
@@ -58,18 +58,18 @@ class _Rebuild:
         name = f"rdf/{entry['rdf']}.nq"
         quads, notes = read_released(name, self._store.read("rdf", entry["rdf"]), entry["iri"])
         statements = [quad.triple for quad in quads]
-        rules = frozenset(enabled_rules(statements))
-        ontology = read_ontology(name, statements, self._names, rules)
+        ontology = read_ontology(name, statements, self._names, enabled_rules(statements),
+                                 lambda _: released_rules(name, statements))
         ontology.content.notes = [
             (self._names.id(iri), reason, text) for iri, reason, text in notes]
         ontology.content.arrange()
-        self._ontologies[entry["id"]] = ontology, rules
+        self._ontologies[entry["id"]] = ontology
         self._compare(entry, ontology.content, [])
 
     def _rebuild_records(self, entry: Entry) -> Content:
         name = f"rdf/{entry['rdf']}.nq"
         source = self._source(entry, "ontology")
-        ontology, _ = self._ontologies[source["id"]]
+        ontology = self._ontologies[source["id"]]
         quads, notes = read_released(name, self._store.read("rdf", entry["rdf"]), entry["iri"])
         reader = RecordReader(entry["id"], self._names, ontology,
                               ontology.content.labels.keys(), Problems())
@@ -84,9 +84,8 @@ class _Rebuild:
         if entry.get("reasoner") != VERSION:
             raise ReleaseError(f"{entry['id']}: made by another version of the reasoner")
         source = self._source(records, "ontology")
-        ontology, rules = self._ontologies[source["id"]]
         conclusions, evidence = conclude(
-            content.facts, ontology.content.facts, rules,
+            content, self._ontologies[source["id"]],
             References(*(f"{each['id']}@{each['version']}"
                          for each in (entry, records, source))), entry["mapping"])
         self._compare(entry, conclusions, [records, source], evidence)

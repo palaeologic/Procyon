@@ -116,6 +116,45 @@ describe("exploring", () => {
   });
 });
 
+describe("a record with several classes", () => {
+  const kind = (label: string) => ({ label, category: "class" as const }), link = (label: string) => ({ label, category: "relationship" as const });
+  // x is recorded as a T cell, and two rules find that it is a helper cell and a memory cell. "Aide" means helper cell.
+  const cells = new Engine(open(build([
+    { id: "terms", role: "ontology", items: {
+      Cell: kind("Cell"), TCell: kind("T cell"), Helper: kind("Helper T cell"), Aide: kind("Aide"), Memory: kind("Memory cell"), BCell: kind("B cell"),
+      rdf_type: link("Type"), rdfs_subClassOf: link("Kind of"), owl_equivalentClass: link("Means the same as"), expresses: link("Expresses"),
+      owl_TransitiveProperty: kind("Transitive relationship"), rule_own: { label: "Own", category: "rule" } },
+      facts: [["TCell", "rdfs_subClassOf", "Cell"], ["BCell", "rdfs_subClassOf", "Cell"], ["Memory", "rdfs_subClassOf", "Cell"], ["Helper", "rdfs_subClassOf", "TCell"],
+        ["Helper", "owl_equivalentClass", "Aide"], ["expresses", "rdf_type", "owl_TransitiveProperty"]] },
+    { id: "a", role: "records", requires: ["terms"], entry: { audience: "x" },
+      items: { x: { label: "X", type: "TCell" }, y: { label: "Y", type: "TCell" }, z: { label: "Z", type: "BCell" } },
+      facts: [["x", "rdf_type", "TCell"], ["y", "rdf_type", "TCell"], ["z", "rdf_type", "BCell"], ["z", "expresses", "x"]] },
+    { id: "ac", role: "conclusions", requires: ["a", "terms"], entry: { audience: "x" },
+      facts: [["x", "rdf_type", "Cell"], ["x", "rdf_type", "Helper"], ["x", "rdf_type", "Memory"]],
+      proofs: [["rule_own", [["x", "rdf_type", "TCell"]], []], ["rule_own", [["x", "rdf_type", "TCell"]], []], ["rule_own", [["x", "rdf_type", "TCell"]], []]] },
+  ]), ["terms", "a", "ac"]), "secret");
+
+  test("shows the narrowest one, also when a rule found it", () => {
+    expect(data(ask("describe", { id: "x" }, cells)).item).toMatchObject({ type: "Helper", typeCalculated: true });
+    expect(data(ask("describe", { id: "y" }, cells)).item).toEqual({ id: "y", label: "Y", category: "entity", type: "TCell", typeLabel: "T cell", graph: "a" });
+  });
+
+  test("is found, counted and asked about under each of them", () => {
+    for (const [type, records] of [["Cell", ["x", "y", "z"]], ["TCell", ["x", "y"]], ["Helper", ["x"]], ["Aide", ["x"]], ["Memory", ["x"]], ["BCell", ["z"]]] as const) {
+      expect(data(ask("search", { text: "", type }, cells)).items.map(({ id }) => id)).toEqual([...records]);
+      expect(data(ask("schema", {}, cells)).classes.find(({ item }) => item.id === type)?.records).toBe(records.length);
+      expect(ask("pattern", { type, where: [] }, cells).total).toBe(records.length);
+      expect(ask("expand", { id: "z", predicate: "expresses", direction: "out", type }, cells).total).toBe(records.includes("x" as never) ? 1 : 0);
+    }
+    expect(data(ask("search", { text: "x" }, cells)).types.map(({ item, count }) => [item.id, count])).toEqual([["Helper", 1], ["Memory", 1]]);
+  });
+
+  test("never makes a class of what an ontology says about a relationship", () => {
+    expect(data(ask("schema", {}, cells)).classes.map(({ item }) => item.id)).not.toContain("owl_TransitiveProperty");
+    expect(data(ask("catalog", {}, cells)).types.map(({ item }) => item.id)).not.toContain("owl_TransitiveProperty");
+  });
+});
+
 describe("explanations", () => {
   test("list original facts in order, with a fingerprint anyone can recompute", () => {
     const { conclusion, proof } = data(ask("explain", { id: "a-calculated/t1/associated/r1" }));
@@ -127,6 +166,28 @@ describe("explanations", () => {
       "procyon-proof 1", "reasoner 1.0", "mapping 1.0", "rule rule_subproperty", "conclusion t1 associated r1",
       "premise a@1 t1 recorded r1", "premise terms@1 recorded rdfs_subPropertyOf associated",
     ].join("\n")));
+  });
+
+  test("lead from a conclusion to the ones it rests on, and to attributes", () => {
+    const stepwise = new Engine(open(twoAudiences(drafts => {
+      drafts[0].items!.rule_own = { label: "Own rule", category: "rule" };
+      drafts[2].facts!.push(["r1", "near", "r2"], ["r2", "near", "r1"]);
+      drafts[2].proofs!.push(["rule_own", [["t1", "associated", "r1"], ["t1", "size", "12"], ["t1", "associated", "r2"]], [], 3], ["rule_own", [], []]);
+    }), STANDARD), "secret");
+    const { proof } = data(ask("explain", { id: "a-calculated/r1/near/r2" }, stepwise));
+    expect(proof.premises.map(({ id, kind }) => [id.replace(/~.*/, "~"), kind])).toEqual([
+      ["a-calculated/t1/associated/r1", "Calculated"], ["a/t1/size/~", "Original"], ["a-calculated/t1/associated/r2", "Calculated"],
+    ]);
+    expect(proof.premises[1]).toMatchObject({ subject: { id: "t1" }, object: { value: "12", datatype: "integer" } });
+    const below = (id: string) => data(ask("explain", { id }, stepwise)).proof.fingerprint;
+    expect(proof.fingerprint).toBe(digest([
+      "procyon-proof 1", "reasoner 1.0", "mapping 1.0", "rule rule_own", "conclusion r1 near r2",
+      `premise a-calculated@1 t1 associated r1 ${below("a-calculated/t1/associated/r1")}`,
+      'premise a@1 t1 size ["12","integer",""]',
+      `premise a-calculated@1 t1 associated r2 ${below("a-calculated/t1/associated/r2")}`,
+    ].join("\n")));
+    // A rule can say something directly. Then there is nothing else to show.
+    expect(data(ask("explain", { id: "a-calculated/r2/near/r1" }, stepwise)).proof).toMatchObject({ premises: [], rule: { id: "rule_own" } });
   });
 
   test("an original fact, a hidden one and an invented one all have nothing to explain", () => {

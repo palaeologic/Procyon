@@ -104,7 +104,8 @@ A release is described by one JSON file. Unknown fields are refused, so a typing
 - A file may name its expected `sha256`. For TriG and N-Quads it may also name the `graph` to read, so a host can point at one dataset holding many named graphs.
 - Turtle, TriG, N-Triples and N-Quads are accepted. `draft` converts other formats.
 - `origin` is the name readers see. `id` and `version` hold up to 64 letters, digits, hyphens and underscores, and a `version` may also hold dots.
-- `rules` lists the rules to switch on. The ontology graph declares them, so changing the list changes the ontology and needs a new version of it.
+- `rules` lists the rules to switch on. [Reasoning](reasoning.md#switch-rules-on) has all of them. The ontology graph declares them, so changing the list changes the ontology and needs a new version of it.
+- `ownRules`, in the entry of an ontology, names a text file with [rules of your own](reasoning.md#your-own-rules). They are part of that ontology graph.
 - `mapping` is your own version number for the way records were turned into RDF. It is part of every fingerprint, so changing it changes every graph.
 - `staleAt` is the release time plus `freshDays`.
 
@@ -135,16 +136,18 @@ Anything else is refused. So is a blank node, and a link to a record that this s
 - Every record needs a label. It may have one label, one code and one description, each plain text. Language tags on them are not kept.
 - An attribute is plain text, with or without a language, or has an XSD datatype.
 - No text may be longer than 4,096 characters.
-- A record may have several classes. Explorer shows the narrowest one, or the first by identifier if several are equally narrow.
+- A record may have several classes. Explorer shows the narrowest one, or the first by identifier if several are equally narrow. A calculated class is shown if it is narrower than the recorded ones. Search, counts and questions find the record under each of its classes.
+- `owl:differentFrom` says that two records are different things. It is a link too, and is accepted when the rule `contradictions` is switched on.
 - No source may use IRIs that start with `urn:procyon:`. Release names its own nodes that way.
 
-An ontology graph may contain classes, relationships, labels, descriptions, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `rdfs:domain`, `rdfs:range` and `procyon:chainOf`. The same limits on labels and descriptions apply. An `rdfs:range` may also be an XSD datatype, which says that the relationship is an attribute. Everything else, such as other OWL constructs and statements about terms the ontology doesn't declare, is left out, and the summary says how many statements that was.
+An ontology graph may contain classes, relationships, labels, descriptions, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `rdfs:domain`, `rdfs:range` and `procyon:chainOf`. The same limits on labels and descriptions apply. An `rdfs:range` may also be an XSD datatype, which says that the relationship is an attribute. Most of what OWL can say beyond that is used when its rule is switched on, and [Reasoning](reasoning.md#what-procyon-does-with-owl-2) lists all of it. Everything else, such as statements about terms the ontology doesn't declare, is left out, and the summary says how many statements that was.
 
 Release adds the standard terms to every ontology graph, with fixed labels and descriptions:
 
 - `rdf:type`, `skos:altLabel` and the three kinds of match, always. Declaring them on first use would show readers that some graph they can't see had begun to use them.
 - The other standard predicates in the paragraph above, when the ontology uses them.
-- The rules that are switched on.
+- The rules that are switched on. A rule that needs a certain statement in the ontology, such as `transitive`, is declared if there is one.
+- Each axiom with an expression, and each rule of your own, as a rule with a name and a sentence.
 
 ### Content that must never appear
 
@@ -158,7 +161,10 @@ Notes give a reader context. They are never treated as errors, and a note only e
 - **Missing**: a SHACL shape with `sh:severity sh:Warning` and `sh:minCount` was not met. The note is the shape's own `sh:message`.
 - **Uncertain**: the publisher added `procyon:uncertain`. State no link for an uncertain match.
 - **Other**: the publisher added `procyon:note`.
-- **Limit**: a chain of links goes on beyond the longest one that is calculated. This note belongs to the graph of conclusions. All others belong to the graph that was read.
+- **Limit**: a chain of links goes on beyond the longest one that is calculated, or more would follow but only with an explanation that is too long.
+- **Contradiction**: what is said about the record can't all be true according to the definitions. The note names the statements and the reason. [Reasoning](reasoning.md#contradictions) has an example.
+
+The last two belong to the graph of conclusions. All others belong to the graph that was read.
 
 ### Shapes
 
@@ -172,6 +178,10 @@ For large graphs, give each property a shape and a target of its own, as [demo/s
 
 Each record graph is reasoned over alone, with its ontology. No conclusion ever combines two audiences, even for someone who may read both, so seeing a conclusion never says anything about data outside its own audience.
 
+Release understands most of OWL 2 and rules of your own. [Reasoning](reasoning.md) says what follows from what, how to write a rule, and where the limits are. This section has what concerns the release itself.
+
+These five rules need nothing but RDFS and `procyon:chainOf`:
+
 | Rule | Concludes | From |
 |---|---|---|
 | `rule_subproperty` | a broader link | a link, and one or more "kind of" steps between relationships (rdfs5, rdfs7) |
@@ -181,14 +191,15 @@ Each record graph is reasoned over alone, with its ontology. No conclusion ever 
 | `rule_chain` | one summary link | two to four recorded links in a row, and `procyon:chainOf` |
 
 - A statement the source already makes is not concluded again.
-- Rules apply to links and classes. Attributes are never concluded, and are never part of a proof.
+- Attributes are never concluded. Other rules than these five can use them as a reason.
 - "Kind of" steps between relationships and classes are part of the domain and range rules, even when `subproperty` and `subclass` are switched off.
-- Every proof rests on original facts only: the recorded links in order, then the definitions in order. There are no conclusions built on hidden intermediate conclusions.
-- One explanation is kept per conclusion: the first rule in the table that applies, then the fewest facts, then the first in identifier order. The same input always gives the same explanation.
+- With these five alone, every proof rests on original facts: the recorded links in order, then the definitions in order.
+- With any other rule, a proof may also rest on conclusions of the same graph. Each of those has a proof of its own, so nothing is hidden, and every explanation ends at original facts. A proof never runs in a circle.
+- One explanation is kept per conclusion: the one with the fewest steps in all, then the first rule that applies, then the fewest facts, then the first in identifier order. The same input always gives the same explanation. Switching on more rules never changes an explanation that these five give in one step.
 
 ### Why chains stop at four links
 
-RDFS has no transitive relationships, so `procyon:chainOf` is Procyon's one addition. Without a limit, a chain of *n* links produces about *n*²/2 conclusions, and explanations too long to check by eye. Four links keep both small. When a chain goes on, a note says so. A chain never visits the same record twice, so a circle of links ends. To connect two records without storing anything, use path search in Explorer, which looks up to four links away and reports an ordinary path, never a calculated fact.
+`procyon:chainOf` sums up a few links without saying that the relationship is transitive as a whole. For that there is `owl:TransitiveProperty`. Without a limit, a chain of *n* links produces about *n*²/2 conclusions, and explanations too long to check by eye. Four links keep both small. When a chain goes on, a note says so. A chain never visits the same record twice, so a circle of links ends. To connect two records without storing anything, use path search in Explorer, which looks up to four links away and reports an ordinary path, never a calculated fact.
 
 ### Fingerprints
 
@@ -206,6 +217,15 @@ premise definitions@1 recordedReceptor rdfs_subPropertyOf recordedAssociation
 
 The fingerprint of this text is `167f27872578213d622a8d35ff28b262388266e45993c14ae91daf3f7a191c4a`.
 
+Two kinds of premise have more to say. An attribute ends with its value, datatype and language as JSON. A conclusion ends with its own fingerprint, so a fingerprint covers every step below it:
+
+```
+premise set-a@2 target014 batch ["7","integer",""]
+premise set-a-calculated@2+1 target014 recordedAssociation receptor008 167f2787…
+```
+
+The version of the reasoner changes when the same facts and rules would give other conclusions or explanations. New kinds of rules alone don't change it.
+
 ## Identifiers
 
 An IRI inside one of the configured `namespaces` becomes the namespace's prefix plus the rest of the IRI, if that gives 1 to 64 letters, digits, hyphens or underscores. Any other IRI becomes `x` and the first 22 characters of its SHA-256 in base64url. If one namespace lies inside another, the longer one counts. Standard terms have fixed identifiers, such as `rdf_type`. Two IRIs that would share an identifier stop the release. Readers with the capability `query` see the IRIs of the records they may read, so an IRI must never contain restricted information.
@@ -215,8 +235,9 @@ An IRI inside one of the configured `namespaces` becomes the namespace's prefix 
 Each graph is also written as sorted N-Quads under a name of its own, `urn:procyon:graph:<id>:<version>` unless the configuration gives an `iri`. It holds every statement that Explorer can show, so `verify` can rebuild the projection from the RDF alone. Labels are written as `rdfs:label`, codes as `dcterms:identifier` and descriptions as `dcterms:description`, whichever predicate the source used.
 
 - **Notes.** A note from the publisher stays as it was stated. Each generated note becomes a `procyon:Note`, with the record as its `dcterms:subject`, a `procyon:reason` and the text as its `rdfs:comment`.
-- **Statements.** A statement is named after its graph, version and identifiers, such as `urn:procyon:statement:set-a@2:target014:recordedReceptor:receptor008`. In a graph of conclusions each conclusion is described under that name with `rdf:subject`, `rdf:predicate` and `rdf:object`.
-- **Proofs.** [PROV-O](https://www.w3.org/TR/prov-o/) records each one. The conclusion `prov:wasGeneratedBy` an activity named by its fingerprint, `urn:procyon:proof:<fingerprint>`. That activity `prov:used` its premises, and `rdf:_1`, `rdf:_2` and so on give their order. Its `prov:qualifiedAssociation` names the reasoner as the agent and the rule as the plan.
+- **Statements.** A statement is named after its graph, version and identifiers, such as `urn:procyon:statement:set-a@2:target014:recordedReceptor:receptor008`. In a graph of conclusions each conclusion is described under that name with `rdf:subject`, `rdf:predicate` and `rdf:object`. The name of an attribute ends with `~` and the first 16 digits of the SHA-256 of its value, datatype and language, each on a line.
+- **Proofs.** [PROV-O](https://www.w3.org/TR/prov-o/) records each one. The conclusion `prov:wasGeneratedBy` an activity named by its fingerprint, `urn:procyon:proof:<fingerprint>`. That activity `prov:used` its premises, and `rdf:_1`, `rdf:_2` and so on give their order. Its `prov:qualifiedAssociation` names the reasoner as the agent and the rule as the plan. A premise that is a conclusion itself is a statement that another proof generated.
+- **Rules.** Each rule that isn't a standard one is a `prov:Plan` with its name, its sentence and a `procyon:ruleText`, such as `IF { ?x1 a <…TCell> . ?x1 <…expresses> <…CD4> } THEN { ?x1 a <…HelperTCell> }`. It is named after the SHA-256 of that text. `verify` reads these, so it needs neither the original OWL nor the file of rules.
 
 The few terms of Procyon's own are described in [vocab/procyon.ttl](../vocab/procyon.ttl). Their namespace, `https://w3id.org/procyon/vocab#`, is proposed and not registered yet.
 

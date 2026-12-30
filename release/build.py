@@ -1,6 +1,6 @@
 """Turn a configuration into files and a manifest. Activating them is up to the caller."""
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import chain
@@ -8,17 +8,20 @@ from typing import Any
 
 from pyoxigraph import Quad, Store as Dataset
 
-from .config import Config, GraphConfig
+from .config import Config, GraphConfig, read_text
 from .content import Content, project
+from .derive import MOST_STEPS
 from .errors import Problems, ReleaseError
 from .ontology import Ontology, read_ontology
 from .policy import Policy
 from .rdf import Evidence, References, export
 from .read import read
-from .reasoner import VERSION, Fact, fingerprint, infer
+from .reasoner import VERSION, Proof, TooMany, fingerprint, infer
 from .records import RecordReader
+from .rules import Reader, WrittenRule, text_of
+from .sentences import contradiction, shorten, why_not
 from .shapes import Shapes
-from .terms import Names
+from .terms import SWITCHES, Names
 
 # Takes a folder and the bytes for one file, and returns the file's name.
 Put = Callable[[str, Iterable[bytes]], str]
@@ -26,6 +29,8 @@ Entry = dict[str, Any]
 
 UNFINISHED = ("A chain of links goes on beyond the four that are calculated. "
               "Follow the recorded links to see the rest.")
+CUT_SHORT = (f"More would follow here. Procyon stops where an explanation would need more than "
+             f"{MOST_STEPS} steps.")
 
 
 @dataclass
@@ -46,6 +51,7 @@ class Build:
         self._shapes = Shapes(config.shapes)
         self._names = Names(config.namespaces)
         self.left_out: dict[str, int] = {}
+        self.unused: dict[str, dict[str, int]] = {}
 
     def run(self) -> dict[str, Any]:
         """Build and write every graph, and return the manifest."""
@@ -66,18 +72,25 @@ class Build:
         statements = list(chain.from_iterable(
             quads for _, quads in self._screened(graph, problems)))
         problems.stop_if_any()
+
+        def own_rules(kinds: Mapping[str, str]) -> list[WrittenRule]:
+            path = graph.own_rules
+            return Reader(path.name, read_text(path), kinds).own_rules() if path else []
+
         ontology = read_ontology(
             graph.files[0].name if len(graph.files) == 1 else graph.id,
             list(dict.fromkeys(quad.triple for quad in statements)), self._names,
-            self._config.rules)
+            self._config.rules, own_rules)
         content, declared = ontology.content, ontology.content.labels
         for iri, message in self._shapes.missing(graph.id, _dataset(statements)):
             if (key := self._names.id(iri)) in declared:
                 content.notes.append((key, "missing", message))
         content.arrange()
         self._policy.check_texts(graph.id, chain(
-            content.labels.values(), content.descriptions.values(), _texts(content)))
+            content.labels.values(), content.descriptions.values(), _texts(content),
+            (text_of(written.rule) for written in content.rules.values())))
         self.left_out[graph.id] = ontology.left_out
+        self.unused[graph.id] = ontology.unused
         return Definitions(graph, ontology, statements, self._release(graph, content, []))
 
     def _records(self, graph: GraphConfig, definitions: Definitions,
@@ -106,8 +119,8 @@ class Build:
         names = References(*(f"{each.id}@{each.version}"
                              for each in (graph.conclusions, graph, words)))
         conclusions, evidence = conclude(
-            content.facts, definitions.ontology.content.facts, self._config.rules, names,
-            self._config.mapping)
+            content, definitions.ontology, names, self._config.mapping)
+        self._policy.check_texts(graph.conclusions.id, _texts(conclusions))
         return [records, self._release(graph.conclusions, conclusions,
                                        [records, definitions.entry], evidence)]
 
@@ -146,20 +159,54 @@ class Build:
         return entry
 
 
-def conclude(records: list[Fact], ontology: list[Fact], rules: Iterable[str],
-             names: References, mapping: str) -> tuple[Content, Evidence]:
+def conclude(records: Content, ontology: Ontology, names: References,
+             mapping: str) -> tuple[Content, Evidence]:
     """Conclusions as content, with the evidence for their RDF."""
-    found = infer(records, ontology, frozenset(rules))
+    try:
+        found = infer(records.facts, ontology.content.facts, ontology.rules, records.values,
+                      ontology.own_rules, records.labels)
+    except TooMany as error:
+        graph = names.graph.partition("@")[0]
+        raise ReleaseError(f"{graph}: {error}. Look at {_origin(ontology, error.rule)}") from None
     proofs = list(found.conclusions.values())
     content = Content(
         facts=list(found.conclusions), proofs=proofs,
-        notes=[(key, "limit", UNFINISHED) for key in found.unfinished])
+        notes=[*((key, "limit", UNFINISHED) for key in found.unfinished),
+               *((key, "limit", CUT_SHORT) for key in found.cut_short)])
+    contradictions = found.contradictions
     del found, proofs
     content.arrange()
-    fingerprints = [
-        fingerprint(fact, proof, records, ontology, names.records, names.ontology, mapping)
-        for fact, proof in zip(content.facts, content.proofs or ())]
-    return content, Evidence(names, records, ontology, fingerprints)
+    proofs = content.proofs or []
+    evidence = Evidence(names, records.facts, records.values, content.facts,
+                        ontology.content.facts)
+    # A fingerprint covers those of the conclusions it rests on, which all have fewer steps.
+    for i in sorted(range(len(proofs)), key=[proof.steps for proof in proofs].__getitem__):
+        evidence.fingerprints[i] = fingerprint(
+            content.facts[i], proofs[i].rule, evidence.told(proofs[i]), mapping)
+    if contradictions:
+        notes = _contradictions(contradictions, records, ontology.content, evidence)
+        content.notes += sorted(set(notes))
+        content.arrange()
+    return content, evidence
+
+
+def _contradictions(found: list[tuple[str, Proof]], records: Content, ontology: Content,
+                    evidence: Evidence) -> Iterator[tuple[str, str, str]]:
+    def name(key: str) -> str:
+        return shorten(records.labels.get(key) or ontology.labels[key])
+
+    for record, proof in found:
+        premises = [statement for _, statement in evidence.about_records(proof)]
+        reason = ontology.rules[proof.rule].sentence if proof.rule in ontology.rules else why_not(
+            ontology.facts[proof.ontology[0]] if proof.ontology else None, name)
+        yield record, "contradiction", contradiction(premises, reason, name)
+
+
+def _origin(ontology: Ontology, rule: str) -> str:
+    """Where an operator can change what a rule does."""
+    if rule in ontology.content.rules:
+        return ontology.content.rules[rule].origin
+    return next(f"the rule {name}" for name, rules in SWITCHES.items() if rule in rules)
 
 
 def _texts(content: Content) -> Iterator[str]:
