@@ -24,9 +24,9 @@ const TABLE = /\.(csv|tsv)$/i;
 /**
  * Writes what the databases, tables and the API among some arguments hold into the file `into`.
  * Returns the arguments with that file in place of them. RDF files and options of others stay as
- * they are.
+ * they are. `say` gets the numbers of what was read and left out.
  */
-export async function gather(args: string[], into: string): Promise<string[]> {
+export async function gather(args: string[], into: string, say: Say = console.log): Promise<string[]> {
   const { databases, apis, tables, mapping, writeMapping, headers, only, also, rest } = sort(args);
   if (apis.length > 1) throw new Unusable("Read one API at a time, so that what one needs to know about you never reaches the other");
   if (!apis.length && (headers ?? only ?? also)) throw new Unusable("--headers, --only and --also need the address of an API");
@@ -49,11 +49,11 @@ export async function gather(args: string[], into: string): Promise<string[]> {
     to.about(title, new Date().toLocaleString("sv-SE").slice(0, 16).replace(" ", ".").replace(":", ""));
     if (opened) {
       const { leftOut, ...counts } = await importSql(opened.databases, bind(opened.mapping, opened.structures), to);
-      report({ ...counts, leftOut: new Map([...opened.leftOut, ...leftOut]) });
+      report({ ...counts, leftOut: new Map([...opened.leftOut, ...leftOut]) }, say);
     }
-    if (tables.length) report(await importCsv(tables, to));
+    if (tables.length) report(await importCsv(tables, to), say);
     // Its classes may have the same names as the others, so it has addresses of its own.
-    if (api) report(await importGraphql(api.address, new Export(api.base, write), asked));
+    if (api) report(await importGraphql(api.address, new Export(api.base, write), asked), say);
     await sink.end();
     renameSync(unfinished, into);
   } catch (error) {
@@ -82,13 +82,14 @@ export function sort(args: string[]) {
   return { mapping, writeMapping, headers, only, also, databases, apis, tables, rest: left.filter(arg => ![DATABASE, API, TABLE].some(kind => kind.test(arg))) };
 }
 
-function report({ classes, records, links, leftOut }: Tables) {
+type Say = (text: string) => void;
+function report({ classes, records, links, leftOut }: Tables, say: Say) {
   const many = (count: number, one: string, more = one + "s") => `${count.toLocaleString("en-GB")} ${count === 1 ? one : more}`;
-  console.log(`Read ${many(classes, "class", "classes")}, ${many(records, "record")} and ${many(links, "link")}.`);
-  tell(leftOut);
+  say(`Read ${many(classes, "class", "classes")}, ${many(records, "record")} and ${many(links, "link")}.`);
+  tell(leftOut, say);
 }
-export function tell(leftOut: ReadonlyMap<string, number>) {
-  if (leftOut.size) console.log(["Left out:", ...[...leftOut].map(([reason, count]) => `${count.toLocaleString("en-GB").padStart(9)} ${reason}`)].join("\n"));
+export function tell(leftOut: ReadonlyMap<string, number>, say: Say = console.log) {
+  if (leftOut.size) say(["Left out:", ...[...leftOut].map(([reason, count]) => `${count.toLocaleString("en-GB").padStart(9)} ${reason}`)].join("\n"));
 }
 
 /** Safe to print. Anything else could quote data, so only the place where it happened is. */

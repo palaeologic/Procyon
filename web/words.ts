@@ -29,7 +29,7 @@ export function explain({ reason }: Pick<Status, "reason">, what: string): strin
     case "cancelled": return "Stopped.";
     case "busy": return "Too many requests at once. Try again in a moment.";
     case "starting": return "Your data is still being prepared. Try again in a moment.";
-    case "expired": return "Your data has been updated since you opened it.";
+    case "expired": return "There is newer data. Update to see this.";
     case "invalid": return "That request isn't possible.";
     case "not-found": return "Nothing found.";
     case "unsupported": return "That can't be asked of a live source. A released snapshot of the same data can answer it.";
