@@ -4,13 +4,14 @@ import type { Budget } from "./run.ts";
 import { ENTITY, type Scope } from "./scope.ts";
 
 /**
- * Shortest paths between two records, following links either way. It searches from both
- * ends and meets in the middle, which visits far fewer records than searching from one.
- * Classes are not stepping stones: two records of one class are not connected by it.
+ * Shortest paths between two records, following links either way, in the order of the names
+ * on them from the first record on. It searches from both ends and meets in the middle, which
+ * visits far fewer records than searching from one. Classes are not stepping stones: two
+ * records of one class are not connected by it.
  */
 export function shortestPaths(scope: Scope, from: number, to: number, hops: number, kind: Kind | undefined, budget: Budget) {
   if (from === to) return [];
-  const { firstEdge, edges, predicate, source, category, ids, rank, byRank } = scope.at;
+  const { firstEdge, edges, predicate, source, category, ids, rank } = scope.at;
   const isType = scope.find(TYPE);
   const links = (item: number, visit: (neighbour: number, fact: number) => void) => {
     for (let i = firstEdge[item]; i < firstEdge[item + 1]; i++) {
@@ -47,33 +48,44 @@ export function shortestPaths(scope: Scope, from: number, to: number, hops: numb
     near.edge = reached;
     meeting = reached.filter(item => far.step[item]);
   }
+  if (!meeting.length) return [];
+
+  // The second side knows how many links are left from each of its records to the end. Add those
+  // records of the first side that are on a path, from the middle back to the start.
+  const [{ step: gone, radius }, { step: left }] = sides;
+  for (let step = radius, edge = meeting; step > 0; step--) {
+    const before: number[] = [];
+    for (const item of edge) {
+      links(item, neighbour => {
+        if (gone[neighbour] !== step || left[neighbour]) return;
+        left[neighbour] = left[item] + 1;
+        before.push(neighbour);
+      });
+    }
+    edge = before;
+  }
 
   /**
-   * Ways back from an item to one end, always stepping closer, best evidence first. It works
-   * out the next one only when asked, because there can be billions of them.
+   * Ways from an item to the end, always stepping closer, best evidence first. It works out
+   * the next one only when asked, because there can be billions of them.
    */
-  function* back(item: number, step: Uint8Array): Generator<number[]> {
-    if (step[item] === 1) return yield [];
-    const closer = new Map<number, number>();
+  function* onward(item: number): Generator<number[]> {
+    if (item === to) return yield [];
+    const next = new Map<number, number>();
     links(item, (neighbour, fact) => {
-      if (step[neighbour] !== step[item] - 1) return;
-      const known = closer.get(neighbour);
-      if (known === undefined || fact < known) closer.set(neighbour, fact);
+      if (left[neighbour] !== left[item] - 1) return;
+      const known = next.get(neighbour);
+      if (known === undefined || fact < known) next.set(neighbour, fact);
     });
-    for (const [neighbour, fact] of [...closer].sort(([a], [b]) => rank[a] - rank[b])) {
-      for (const rest of back(neighbour, step)) yield [fact, ...rest];
+    for (const [neighbour, fact] of [...next].sort(([a], [b]) => rank[a] - rank[b])) {
+      for (const rest of onward(neighbour)) yield [fact, ...rest];
     }
   }
 
   const paths: number[][] = [];
-  for (const place of Uint32Array.from(meeting, item => rank[item]).sort()) {
-    for (const first of back(byRank[place], sides[0].step)) {
-      const start = first.toReversed();
-      for (const end of back(byRank[place], sides[1].step)) {
-        // One more than anyone sees, so the caller knows that some were left out.
-        if (paths.push([...start, ...end]) > LIMITS.paths) return paths;
-      }
-    }
+  for (const path of onward(from)) {
+    // One more than anyone sees, so the caller knows that some were left out.
+    if (paths.push(path) > LIMITS.paths) break;
   }
   return paths;
 }

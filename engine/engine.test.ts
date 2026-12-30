@@ -197,6 +197,8 @@ describe("paths", () => {
     { id: "a", role: "records", requires: ["terms"], items: Object.fromEntries(pairs.flat().map(id => [id, { label: id }])), facts: pairs.map(([a, b]) => [a, "link", b]) },
   ]), ["terms", "a"]);
   const several = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => prefix + i);
+  /** Every record of one layer linked to every record of the next. */
+  const joined = (layers: string[][]) => layers.slice(1).flatMap((layer, i) => layers[i].flatMap(a => layer.map((b): Pair => [a, b])));
 
   test("say when there are more equally short ones than are shown", () => {
     const middles = several("m", LIMITS.paths + 1);
@@ -204,6 +206,23 @@ describe("paths", () => {
     expect(data(reply).paths).toHaveLength(LIMITS.paths);
     expect(reply).toMatchObject({ truncated: true, complete: false });
     expect(reply.total).toBeUndefined();
+  });
+
+  test("come in the order of their names from the first record on, wherever the search met", () => {
+    const pairs = joined([["x"], ["a1", "a2"], ["b1", "b2"], ["c1", "c2"], ["y"]]);
+    // Links that lead nowhere make the search grow from the other end.
+    for (const busy of ["x", "y", "a1", "c2"]) {
+      const crowd = new Engine(linked([...pairs, ...several("n", 50).map((n): Pair => [busy, n])]), "s");
+      const between = (from: string, to: string) => data(path(from, to, 4, crowd)).paths.map(steps => {
+        let at = from;
+        return steps.map(({ id }) => {
+          const [, subject, , object] = id.split("/");
+          return at = subject === at ? object : subject;
+        }).join(" ");
+      });
+      expect(between("x", "y")).toEqual(["a1 b1 c1 y", "a1 b1 c2 y", "a1 b2 c1 y", "a1 b2 c2 y", "a2 b1 c1 y"]);
+      expect(between("y", "x")).toEqual(["c1 b1 a1 x", "c1 b1 a2 x", "c1 b2 a1 x", "c1 b2 a2 x", "c2 b1 a1 x"]);
+    }
   });
 
   test("reach 20 links and no further, whichever way each link was recorded", () => {
@@ -218,7 +237,7 @@ describe("paths", () => {
 
   test("give the first few of more than a billion billion, without walking through the rest", () => {
     const layers = [["x"], ...several("l", 19).map(layer => several(layer + "n", 10)), ["y"]];
-    const dense = new Engine(linked(layers.slice(1).flatMap((layer, i) => layers[i].flatMap(a => layer.map((b): Pair => [a, b])))), "s");
+    const dense = new Engine(linked(joined(layers)), "s");
     const reply = path("x", "y", 20, dense);
     expect(reply).toMatchObject({ returned: LIMITS.paths, truncated: true });
     for (const steps of data(reply).paths) {
