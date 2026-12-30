@@ -1,0 +1,32 @@
+{
+  "name": "procyon-explorer",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "engines": {
+    "bun": "1.5.0"
+  },
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "demo": "bun server/demo.ts",
+    "start": "bun server/host.ts",
+    "check": "tsc --noEmit",
+    "lint": "bun lint contract.ts snapshot.ts engine extras server web scripts tests",
+    "notices": "bun scripts/notices.ts",
+    "test": "bun test engine tests"
+  },
+  "dependencies": {
+    "cytoscape": "3.33.4",
+    "openid-client": "6.9.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}
