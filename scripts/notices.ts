@@ -8,13 +8,13 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const OUTPUT = "THIRD_PARTY_NOTICES.md";
 const ARCHITECTURES = ["arm64", "amd64"];
 
 /** Where a component is used, which is also the order of the sections. */
-export type Group = "app" | "release" | "container" | "development";
+export type Group = "app" | "release" | "container" | "development" | "example";
 
 export interface Component {
   /** Name used in approvals.toml, such as `npm:react`, `pypi:rdflib` or `bun`. */
@@ -30,7 +30,8 @@ export interface Component {
   /** For code inside another component: that component's id. */
   inside?: string;
 }
-interface Approval { component: string; parts?: string[]; licences: string[]; condition: string }
+/** With a `group`, the approval counts there and nowhere else. */
+interface Approval { component: string; parts?: string[]; group?: Group; licences: string[]; condition: string }
 interface Stated { package: string; licence: string; sha256: string; why: string }
 interface Supplied { package: string; licence: string; source: string; texts: string[]; why: string }
 export interface Policy { allowed: string[]; approved?: Approval[]; stated?: Stated[]; supplied?: Supplied[] }
@@ -51,7 +52,7 @@ export const digest = (text: string) => createHash("sha256").update(tidy(text)).
 
 // Licence expressions
 
-const COPYLEFT = /^(A?GPL|LGPL|MPL|EPL|CDDL|EUPL|OSL|CPL|QPL|SSPL|CECILL|MS-RL|Sleepycat|CC-BY-(NC-)?SA)\b/i;
+const COPYLEFT = /^(A?GPL|LGPL|MPL|EPL|CDDL|EUPL|OSL|CPL|QPL|SSPL|CECILL|MS-RL|Sleepycat|Artistic|ODbL|CC-BY-(NC-)?SA)\b/i;
 export type Verdict = { kind: "allowed" | "approved" } | { kind: "copyleft" | "unknown"; licences: string[] };
 
 /**
@@ -195,16 +196,17 @@ function wheelProblems(folder: string, component: Component, policy: Policy): st
   return copied && !listed.length ? [...problems, `${component.id}: the wheel carries libraries of others and doesn't list them`] : problems;
 }
 
+/** Reads the packages of a requirements file from the environment beside it. */
 function python(root: string, file: string, group: Group, policy: Policy, problems: string[]): Component[] {
   if (!existsSync(join(root, file))) {
     if (group === "release") problems.push(`${file}: missing`);
     return [];
   }
   const canonical = (name: string) => name.toLowerCase().replace(/[-_.]+/g, "-");
-  const lib = join(root, ".venv/lib");
+  const environment = join(dirname(file), ".venv"), lib = join(root, environment, "lib");
   const versions = existsSync(lib) ? readdirSync(lib).filter(name => name.startsWith("python")) : [];
   const site = versions.length === 1 ? join(lib, versions[0]!, "site-packages") : undefined;
-  if (!site) problems.push(".venv: expected one Python environment there. CONTRIBUTING.md says how to make it");
+  if (!site) problems.push(`${environment}: expected one Python environment there. ${group === "example" ? join(dirname(file), "README.md") : "CONTRIBUTING.md"} says how to make it`);
   const installed = new Map(site ? readdirSync(site).filter(name => name.endsWith(".dist-info"))
     .map(name => [canonical(name.replace(/-[^-]+\.dist-info$/, "")), join(site, name)]) : []);
 
@@ -223,7 +225,7 @@ function python(root: string, file: string, group: Group, policy: Policy, proble
     const component: Component = { id, group, name, version: version ?? "", source: `https://pypi.org/project/${name}/`, texts: [] };
     const folder = installed.get(name);
     if (!folder) {
-      if (site) problems.push(`${id}: not installed in .venv. Use Python 3.10, the only version that needs every package`);
+      if (site) problems.push(`${id}: not installed in ${environment}. Use Python 3.10, the only version that needs every package`);
       return [component];
     }
     problems.push(...wheelProblems(folder, component, policy));
@@ -233,7 +235,7 @@ function python(root: string, file: string, group: Group, policy: Policy, proble
     const actual = all("Version")[0];
     if (version && actual !== version) problems.push(`${id}: ${actual} is installed, but ${file} has ${version}`);
     const links = all("Project-URL").map(value => value.split(/,\s*/) as [string, string]);
-    component.source = links.find(([label]) => /^(source|repository|source code|github)$/i.test(label))?.[1]
+    component.source = links.find(([label]) => /^(source|repository|source code|code|github)$/i.test(label))?.[1]
       ?? links.find(([label]) => /^homepage$/i.test(label))?.[1] ?? all("Home-page")[0] ?? component.source;
     component.source = component.source.replace(/\.git$/, "");
     const declared = all("License-Expression")[0] ?? all("License")[0];
@@ -272,6 +274,15 @@ function container(root: string, problems: string[]): Component[] {
   });
 }
 
+/** Files in this repository that were made from someone else's work. */
+function files(root: string, problems: string[]): Component[] {
+  if (!existsSync(join(root, "notices/files.json"))) return [];
+  return Object.entries<Part>(json(join(root, "notices/files.json"))).map(([path, { name, version, licence, source, note, texts }]) => {
+    if (!existsSync(join(root, path))) problems.push(`${path}: listed in notices/files.json but missing`);
+    return { id: `file:${path}`, group: "app", name, version, licence, source, note, texts: texts.map(one => text(root, one, path, problems)) };
+  });
+}
+
 /** Code that a component carries inside it and its own metadata doesn't mention. */
 function parts(root: string, components: Component[], problems: string[]): Component[] {
   const lists: Record<string, { version: string; parts: Part[] }> = json(join(root, "notices/parts.json"));
@@ -300,6 +311,8 @@ export function inventory(root: string): { components: Component[]; policy: Poli
     ...python(root, "requirements.txt", "release", policy, problems),
     ...python(root, "requirements-dev.txt", "development", policy, problems),
     ...container(root, problems),
+    ...["requirements.txt", "requirements-source.txt"].flatMap(file => python(root, `examples/django-lab/${file}`, "example", policy, problems)),
+    ...files(root, problems),
   ];
   for (const component of components) {
     const supplied = policy.supplied?.find(entry => entry.package === component.id);
@@ -325,23 +338,24 @@ export function inventory(root: string): { components: Component[]; policy: Poli
     if (verdict.kind === "copyleft") problems.push(`${component.id}: ${verdict.licences.join(", ")} is copyleft and has no recorded approval`);
     if (verdict.kind === "unknown") problems.push(`${component.id}: licence ${verdict.licences.join(", ")} is not on the allow list. Its text has the SHA-256 ${digests(component)}`);
   }
-  return { components, policy, problems };
+  return { components, policy, problems: [...new Set(problems)] };
 }
 
 export function assess(component: Component, policy: Policy): Verdict {
-  const approved = (policy.approved ?? []).filter(entry => component.inside
+  const approved = (policy.approved ?? []).filter(entry => (!entry.group || entry.group === component.group) && (component.inside
     ? entry.component === component.inside && entry.parts?.includes(component.name)
-    : entry.component === component.id && !entry.parts);
+    : entry.component === component.id && !entry.parts));
   return judge(component.licence, policy.allowed, approved.flatMap(entry => entry.licences));
 }
 
 // Output
 
 const SECTIONS: [Group, string, string][] = [
-  ["app", "App and server", "These npm packages are built into `dist/`."],
+  ["app", "App and server", "These npm packages, and files made from the work of others, are built into `dist/`."],
   ["release", "Release step", "`python -m release` uses these Python packages. `requirements.txt` installs them. They are not in the container."],
   ["container", "Bun and the container", "Bun runs the server and all development commands. The container recipe adds the three libraries that Bun needs. [packaging/README.md](packaging/README.md) says where to get the sources and how to relink them."],
   ["development", "Development only", "These packages check and test Procyon. Procyon doesn't distribute them, so their texts are not repeated here. Each package carries its own."],
+  ["example", "Example project only", "`examples/django-lab` and its tests need these Python packages. Procyon doesn't: it neither contains nor installs them. Each package carries its own text."],
 ];
 
 export function render(components: Component[], policy: Policy): string {
@@ -381,7 +395,7 @@ export function render(components: Component[], policy: Policy): string {
   for (const [group, title, about] of SECTIONS) {
     const own = components.filter(component => component.group === group && !component.inside);
     if (!own.length) continue;
-    const full = group !== "development";
+    const full = group !== "development" && group !== "example";
     out.push("", `## ${title}`, "", about, "", ...table(own, full), ...notes(own));
     for (const parent of own) {
       const inner = components.filter(component => component.inside === parent.id);

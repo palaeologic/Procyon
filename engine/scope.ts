@@ -47,6 +47,9 @@ export interface Columns {
 
   notes: Map<number, { graph: number; reason: Note["reason"]; text: string }[]>;
 
+  /** Relationships that say where a record is, by the vocabulary they come from or by their name. */
+  coordinates: Map<number, Coordinate>;
+
   /**
    * Proofs of the facts from `firstProof` on: a rule, and a run in `premises`. A premise is the
    * position of a fact, or that of a value as a negative number, from -1 down.
@@ -56,6 +59,9 @@ export interface Columns {
   premises: Int32Array;
   firstPremise: Uint32Array;
 }
+
+/** A `point` holds both coordinates in one text, and a `geometry` link leads to a record that has them. */
+export type Coordinate = "latitude" | "longitude" | "point" | "geometry";
 
 /** Names the exact versions of these graphs, in whatever order they come. */
 export const snapshotOf = (graphs: GraphEntry[]) => digest(graphs.map(g =>

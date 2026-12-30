@@ -20,6 +20,13 @@ describe("a question in words", () => {
       "Show me all targets that have more than 1 recorded link", "TARGETS WITH AT LEAST 2 RECORDED LINKS"]) expect(read(text)).toEqual(wanted);
   });
 
+  test("finds a class by the plural of its name", () => {
+    for (const [name, several] of [["Antibody", "antibodies"], ["Assay", "assays"], ["Analysis", "analyses"], ["Virus", "viruses"], ["Class", "classes"]]) {
+      const named: Schema = { ...schema, classes: schema.classes.map(term => term.item.id === "Target" ? { ...term, item: { ...term.item, label: name } } : term) };
+      for (const one of [name, several]) expect(interpret(`Which ${one} have no recorded link?`, named)).toEqual({ question: { type: "Target", where: [{ ...recorded, count: "none" }] } });
+    }
+  });
+
   test("means the attribute or link of the class it is about when others have one of the same name", () => {
     const [target, receptor] = ["Target", "Receptor"].map(id => ({ from: [id] }));
     const like = (id: string, copy: string, more: object) => {
@@ -46,7 +53,7 @@ describe("a question in words", () => {
       expect(read(text)).toEqual({ type: "Target", where: [{ predicate: "status", test: "absent" }] });
     }
     expect(read("targets with a status")).toEqual({ type: "Target", where: [{ predicate: "status", test: "present" }] });
-    expect(read("list targets")).toEqual({ type: "Target", where: [] });
+    for (const text of ["list targets", "Which targets are there?", "What targets do we have?"]) expect(read(text)).toEqual({ type: "Target", where: [] });
   });
 
   test("uses the direction the definitions allow", () => {
@@ -86,6 +93,7 @@ describe("a question in words", () => {
       .toBe("Target records with at least 3 Recorded links to Receptor records, and no Association link, and Status is “Recorded”");
     expect(inWords({ type: "Target", where: [{ ...recorded, where: [{ predicate: "near", direction: "out", item: "x" }] }] }, schema, new Map([["x", "Receptor 7"]])))
       .toBe("Target records with a Recorded link with a Next to link to Receptor 7");
+    expect(inWords({ type: "Target", where: [{ predicate: "associated", direction: "out", type: "Receptor" }] }, schema)).toBe("Target records with an Association link to a Receptor");
   });
 });
 

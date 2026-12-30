@@ -1,4 +1,4 @@
-/** Shortest paths between two records. They are looked for from both ends, which reads far fewer records than from one. */
+/** Shortest paths between two records, in the order of the names on them. They are looked for from both ends, which reads far fewer records than from one. */
 import { LIMITS } from "../../contract/explorer.ts";
 import { Stopped } from "../../engine/run.ts";
 import { ends, lookup, tablesOf } from "./links.ts";
@@ -39,33 +39,33 @@ export async function shortestPaths(ask: Asking, records: Records, links: readon
     meeting = [...reached.keys()].filter(id => far.distance.has(id));
   }
 
-  // Only names decide between paths of one length, so everything on any of them has to be read.
-  const between = new Set<string>();
-  for (const { back } of sides) {
+  // From each record on any of the paths to the next ones, with the best evidence for each pair.
+  const next = new Map<string, Map<string, Step>>();
+  const text = ({ subject, link, object }: Step) => [subject, link.id, object].join(" ");
+  for (const side of sides) {
     // A set can grow while it is gone through.
     const ways = new Set(meeting);
-    for (const id of ways) for (const { near } of back.get(id) ?? []) ways.add(near);
-    for (const id of ways) between.add(id);
-  }
-  const found = await records.read(ask, [...between].map(id => records.parse(id)!));
-  const inOrder = (ids: Iterable<string>) => [...new Set(ids)].flatMap(id => found.get(id) ?? []).sort(byName).map(({ id }) => id);
-  const text = ({ subject, link, object }: Step) => [subject, link.id, object].join(" ");
-  function* back(id: string, side: typeof sides[number]): Generator<Step[]> {
-    const edges = side.back.get(id);
-    if (!edges) return yield [];
-    for (const near of inOrder(edges.map(edge => edge.near))) {
-      const [best] = edges.filter(edge => edge.near === near).sort((a, b) => text(a) < text(b) ? -1 : 1);
-      for (const rest of back(near, side)) yield [best, ...rest];
-    }
-  }
-  const paths: Step[][] = [];
-  for (const middle of inOrder(meeting)) {
-    for (const first of back(middle, sides[0])) {
-      for (const last of back(middle, sides[1])) {
-        // One more than anyone sees, so that the answer can say that there are others.
-        if (paths.push([...first.toReversed(), ...last]) > LIMITS.paths) return { paths, found };
+    for (const id of ways) {
+      for (const edge of side.back.get(id) ?? []) {
+        const [start, end] = side === sides[0] ? [edge.near, id] : [id, edge.near];
+        const onward = next.get(start) ?? new Map<string, Step>(), known = onward.get(end);
+        if (!known || text(edge) < text(known)) next.set(start, onward.set(end, edge));
+        ways.add(edge.near);
       }
     }
+  }
+  // Only names decide between paths of one length, so everything on any of them has to be read.
+  const found = await records.read(ask, [...next.keys(), to.id].map(id => records.parse(id)!));
+  const inOrder = (ids: Iterable<string>) => [...ids].flatMap(id => found.get(id) ?? []).sort(byName).map(({ id }) => id);
+  function* onward(id: string): Generator<Step[]> {
+    if (id === to.id) return yield [];
+    for (const end of inOrder(next.get(id)!.keys())) for (const rest of onward(end)) yield [next.get(id)!.get(end)!, ...rest];
+  }
+  const paths: Step[][] = [];
+  // Any of these records may have been deleted meanwhile, also the first.
+  for (const path of found.has(from.id) ? onward(from.id) : []) {
+    // One more than anyone sees, so that the answer can say that there are others.
+    if (paths.push(path) > LIMITS.paths) break;
   }
   return { paths, found };
 }

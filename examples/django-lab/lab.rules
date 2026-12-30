@@ -1,0 +1,11 @@
+# What follows from the records of the lab. README.md shows how to use this file, and
+# docs/reasoning.md explains how to write rules.
+#
+# :Sample is the model, and :Sample_cell_type is its field cell_type. The export writes their
+# addresses like this. If you give it another one with --base, change it here too.
+PREFIX : <https://example.org/project/terms#>
+
+RULE "Samples of broader types"
+"A sample of one type of cell is also a sample of the broader type."
+IF   { ?sample :Sample_cell_type ?type . ?type :CellType_parent ?broader }
+THEN { ?sample :Sample_cell_type ?broader }

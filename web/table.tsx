@@ -3,9 +3,9 @@ import { LIMITS, type Fact, type Item } from "../contract/explorer";
 import { useData } from "./data";
 import { ShowMany } from "./details";
 import { useExplorer } from "./explorer";
-import { Button, KindTag, Mark } from "./parts";
+import { Button, Icon, KindTag, Mark } from "./parts";
 import { from, number, plural } from "./words";
-import { contents, keyOf, nameOf, type Expansion } from "./workspace";
+import { contents, keyOf, nameOf, stopsOf, type Expansion, type Path } from "./workspace";
 
 type Column = "from" | "relationship" | "to" | "kind" | "source";
 const COLUMNS: [Column, string][] = [["from", "From"], ["relationship", "Relationship"], ["to", "To"], ["kind", "Kind"], ["source", "Source"]];
@@ -21,7 +21,7 @@ export function Table() {
     from: fact.subject.label, relationship: fact.predicate.label, to: nameOf(fact.object), kind: fact.kind, source: from(graphs, fact.graph),
   })[which];
   const rows = column ? [...facts].sort((a, b) => order.compare(text(a, column), text(b, column)) * (down ? -1 : 1)) : facts;
-  const chosen = !selection || selection.kind === "item" ? [] : selection.kind === "path" ? selection.facts.map(({ id }) => id) : [selection.fact.id];
+  const chosen = !selection || selection.kind === "item" ? [] : selection.kind === "path" ? [] : [selection.fact.id];
   const link = (item: Item) => <button type="button" className="cell" onClick={() => show({ kind: "item", item })}>{item.label}</button>;
   const name = ({ plan, facts }: Expansion) => facts[0]?.predicate.label ?? plan.predicate;
   return <div className="table-view" role="region" aria-label="Records and links on the graph" tabIndex={0}>
@@ -30,6 +30,7 @@ export function Table() {
       <Button label={`Show ${plural(Math.min(left, LIMITS.page), "more", "more")}`} disabled={!!busy} onClick={() => void expand(expansion.plan)}/>
       {left > LIMITS.page && <ShowMany plan={expansion.plan} left={left} kind="plain"/>}
     </p>)}
+    {work!.path && <PathTable path={work!.path}/>}
     <table>
       <caption>{plural(facts.length, "link")}</caption>
       <thead><tr>{COLUMNS.map(([key, title]) => <th key={key} scope="col" aria-sort={column !== key ? undefined : down ? "descending" : "ascending"}>
@@ -51,4 +52,20 @@ export function Table() {
       </tr>)}</tbody>
     </table>
   </div>;
+}
+
+/** The path that was found last, in the order someone walks it. */
+function PathTable({ path }: { path: Path }) {
+  const { graphs, lookOf } = useData();
+  const { show } = useExplorer();
+  const stops = stopsOf(path);
+  return <table>
+    <caption>Path of {plural(path.facts.length, "link")}, from {stops[0].item.label} to {stops.at(-1)!.item.label}</caption>
+    <thead><tr><th scope="col">Record</th><th scope="col">Link to the next</th><th scope="col">Kind</th><th scope="col">Source</th></tr></thead>
+    <tbody>{stops.map(({ item, fact, onward }) => <tr key={item.id}>
+      <td><span className="named"><Mark look={lookOf(item)} size={24}/><button type="button" className="cell" onClick={() => show({ kind: "item", item })}>{item.label}</button></span></td>
+      <td>{fact && <span className="named"><Icon name={onward ? "down" : "up"} size={15}/><button type="button" className="cell" onClick={() => show({ kind: "fact", fact })}>{fact.predicate.label}{!onward && <span className="unseen"> (the other way round)</span>}</button></span>}</td>
+      <td>{fact && <KindTag kind={fact.kind}/>}</td><td>{fact && from(graphs, fact.graph)}</td>
+    </tr>)}</tbody>
+  </table>;
 }

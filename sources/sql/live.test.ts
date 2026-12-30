@@ -359,6 +359,7 @@ describe("a live source", () => {
   test("gives a reason of its own for what it can't answer, and no wrong or empty answer", async () => {
     const { engine } = await engineOf([(await make("sqlite", "unsupported", lab("sqlite"))).connection]);
     expect((await ask(engine, "pattern", { type: "Antibody", where: [{ predicate: "Antibody_clone", test: "from", value: "5" }] })).reason).toBe("unsupported");
+    for (const part of [{ within: { by: [], key: [] } }, { at: { latitude: 0, longitude: 0 } }]) expect((await ask(engine, "pattern", { type: "Antibody", where: [], ...part })).reason).toBe("unsupported");
     expect((await ask(engine, "explain", { id: "unsupported/Antibody-1/Antibody_target/Marker-1" })).reason).toBe("not-found");
     expect(await ask(engine, "changes", {})).toMatchObject({ data: { before: [], changes: [] }, complete: true });
     for (const request of [null, {}, { v: 1, op: "sql", input: {} }, { v: 1, op: "search", input: { text: "x", sql: "SELECT 1" } }]) expect((await engine.answer(request, AbortSignal.timeout(1000))).reason).toBe("invalid");

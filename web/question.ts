@@ -29,7 +29,8 @@ export function attributes(schema: Schema, type?: string): RelationshipTerm[] {
   return schema.relationships.filter(term => term.literal && fits(term.from));
 }
 
-function broader(schema: Schema, type: string): string[] {
+/** A class and every broader one. */
+export function broader(schema: Schema, type: string): string[] {
   const found = [type];
   for (const id of found) for (const next of schema.classes.find(({ item }) => item.id === id)?.broader ?? []) if (!found.includes(next)) found.push(next);
   return found;
@@ -45,29 +46,31 @@ export const farClass = (term: RelationshipTerm, direction: "in" | "out") => {
 export const withNoun = (label: string, noun: string, many: boolean) =>
   (new RegExp(`${noun}$`, "i").test(label) ? label : `${label} ${noun}`) + (many ? "s" : "");
 
+/** "An Antibody", but "a Unit": by the first letter, except where it sounds different. */
+const a = (name: string) => `${/^(?!uni|use|eu|one)[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
+
 /** One sentence that means exactly what the question asks. */
 export function inWords({ type, where }: Question, schema: Schema, names: ReadonlyMap<string, string> = new Map()): string {
   const label = (id: string) => [...schema.classes, ...schema.relationships].find(({ item }) => item.id === id)?.item.label ?? names.get(id) ?? id;
   const condition = (one: Condition): string => {
     if (!isLink(one)) return `${label(one.predicate)} ${TESTS[one.test]}${one.value === undefined ? "" : ` “${one.value}”`}`;
     const { predicate, direction, type, item, count = 1, where = [] } = one;
-    const many = typeof count === "number" && count > 1;
-    const amount = count === "none" ? "no" : many ? `at least ${count}` : "a";
-    const end = item ? label(item) : type ? many ? withNoun(label(type), "record", true) : `a ${label(type)}` : "";
-    const link = `${amount} ${withNoun(label(predicate), "link", many)}`;
+    const many = typeof count === "number" && count > 1, name = withNoun(label(predicate), "link", many);
+    const end = item ? label(item) : type ? many ? withNoun(label(type), "record", true) : a(label(type)) : "";
+    const link = count === "none" ? `no ${name}` : many ? `at least ${count} ${name}` : a(name);
     return `${link}${end ? ` ${direction === "out" ? "to" : "from"} ${end}` : direction === "in" ? " from another record" : ""}${where.length ? ` with ${where.map(condition).join(" and ")}` : ""}`;
   };
   return `${withNoun(label(type), "record", true)}${where.length ? ` with ${where.map(condition).join(", and ")}` : ""}`;
 }
 
-const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+export const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** What a mark stands for. Several classes can have an attribute or a link of the same name. */
-interface Named { item: Item; ids: string[] }
+export interface Named { item: Item; ids: string[] }
 
 /** Replaces every known name with a mark, longest first, so names can hold any words. */
-function markNames(text: string, schema: Schema) {
+export function markNames(text: string, schema: Schema) {
   const marks: Named[] = [];
   const names = new Map<string, Named & { sign: string }>();
   const add = (sign: string, item: Item) => {
@@ -78,7 +81,9 @@ function markNames(text: string, schema: Schema) {
   schema.classes.forEach(({ item }) => add("c", item));
   schema.relationships.forEach(({ item, literal }) => add(literal ? "a" : "r", item));
   for (const { sign, item, ids } of [...names.values()].sort((a, b) => b.item.label.length - a.item.label.length)) {
-    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(fold(item.label))}(?:e?s)?(?![\\p{L}\\p{N}])`, "gu"), () => `<${sign}${marks.push({ item, ids }) - 1}>`);
+    // Also for several of them: samples, antibodies, analyses.
+    const name = escape(fold(item.label)).replace(/y$/, "(?:y|ie)").replace(/is$/, "(?:is|es)");
+    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${name}(?:e?s)?(?![\\p{L}\\p{N}])`, "gu"), () => `<${sign}${marks.push({ item, ids }) - 1}>`);
   }
   // "Target records" means targets, also when there is a class that is itself called Record.
   return { text: text.replace(/(<c\d+>) (<c\d+>)/g, (both, first: string, second: string) =>
@@ -90,7 +95,7 @@ const LINK = new RegExp(`^(?:${COUNT} )?(?:links? |connections? )?(?:(to|from) (
 const VALUE = /^(?:(no|without(?: any| an?)?) )?(<a\d+>)(?: (?:(has no value|is missing)|(has (?:a|any) value|exists)|(contains?|containing|includes)|(from|since|after|at least|above|is at least|starting)|(until|before|up to|at most|below|is at most)|(?:is|=|equals|of|being))(?: (.+))?)?$/;
 
 export function interpret(input: string, schema: Schema): Reading {
-  const folded = fold(input).replace(/[?.!]+$/, "").replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
+  const folded = fold(input).replace(/[?.!]+$/, "").replace(/[“”"]/g, "").replace(/\s+/g, " ").trim().replace(/ (?:are there|do we have|exist)$/, "");
   const { text, marks } = markNames(folded, schema);
   const [, start, rest] = /^(?:which|what|find|show(?: me)?|list|all|every)?(?: all| every| the)? ?(<c\d+>)(?: records?)?(?: (?:that |which |who )?(?:(?:have|has|with|having|where|whose)\b)?(.*))?$/.exec(text) ?? [];
   if (!start) return { problem: "Start with the class you are looking for.", starts: schema.classes.filter(term => term.records > 0).slice(0, 4).map(({ item }) => `Which ${withNoun(item.label, "record", true)} have `) };
@@ -110,7 +115,7 @@ export function interpret(input: string, schema: Schema): Reading {
   return { problem, choices: (readings[unclear] as Condition[]).map(choice => ({ type, where: readings.map(one => Array.isArray(one) ? choice : one) })) };
 }
 type At = (mark?: string) => Named | undefined;
-const unmark = (text: string, at: At) => text.replace(/<[car]\d+>/g, mark => at(mark)!.item.label);
+export const unmark = (text: string, at: At) => text.replace(/<[car]\d+>/g, mark => at(mark)!.item.label);
 
 function value(clause: string, at: At, type: string, schema: Schema): ValueCondition | { problem: string } | undefined {
   const parts = VALUE.exec(clause.replace(/^an? /, ""));

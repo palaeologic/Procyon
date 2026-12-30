@@ -6,10 +6,11 @@ import { time } from "../engine/fixture.ts";
 
 const CLASSES = ["Allele", "Peptide", "Receptor", "Target"];
 const LINKS = ["includes", "near", "recorded"];
+type Value = GraphFile["values"][number];
 export const HUB = "e0000003";
 
 /** The same numbers every time, so two runs measure the same work. */
-function random(seed: number) {
+export function random(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -31,9 +32,11 @@ function released(entry: Pick<GraphEntry, "id" | "role"> & Partial<GraphEntry>, 
   };
 }
 
-export function synthetic(records: number, links: number, hub = 5000): Released[] {
+/** `measured` gives every record a number and a date too, and every fourth one a place. */
+export function synthetic(records: number, links: number, hub = 5000, measured = false): Released[] {
   const next = random(42);
-  const vocabulary = [...CLASSES, "associated", ...LINKS, "rdf_type", "rdfs_subPropertyOf", "rule_subproperty", "status"].sort();
+  const attributes = ["status", ...measured ? ["latitude", "longitude", "recordedOn", "size"] : []];
+  const vocabulary = [...CLASSES, "associated", ...LINKS, "rdf_type", "rdfs_subPropertyOf", "rule_subproperty", ...attributes].sort();
   const term = (name: string) => vocabulary.indexOf(name);
   const terms = released({ id: "terms", role: "ontology" }, {
     v: 1, terms: vocabulary, labels: vocabulary, types: [],
@@ -43,7 +46,8 @@ export function synthetic(records: number, links: number, hub = 5000): Released[
   });
 
   const ids = Array.from({ length: records }, (_, i) => "e" + String(i).padStart(7, "0"));
-  const shift = (name: string) => records + [...CLASSES, ...LINKS, "rdf_type", "status"].sort().indexOf(name);
+  const used = [...CLASSES, ...LINKS, "rdf_type", ...attributes].sort();
+  const shift = (name: string) => records + used.indexOf(name);
   const found = new Set<number>();
   const size = records + 20;
   const add = (s: number, p: number, o: number) => found.add((s * 20 + (p - records)) * size + o);
@@ -60,10 +64,16 @@ export function synthetic(records: number, links: number, hub = 5000): Released[
     facts.push(Math.floor(left / 20), records + left % 20, code % size);
   }
   const a = released({ id: "a", role: "records", requires: [{ id: "terms", sha256: terms.entry.sha256 }] }, {
-    v: 1, terms: [...ids, ...[...CLASSES, ...LINKS, "rdf_type", "status"].sort()],
+    v: 1, terms: [...ids, ...used],
     labels: ids.map((_, i) => `${CLASSES[i % 4]} ${String(i).padStart(7, "0")}`), types: ids.map((_, i) => shift(CLASSES[i % 4])),
     descriptions: {}, codes: {}, facts,
-    values: ids.map((_, i) => [i, shift("status"), ["Recorded", "Archived", "Draft"][i % 3], "", ""]), notes: [],
+    values: ids.flatMap((_, i): GraphFile["values"] => [
+      [i, shift("status"), ["Recorded", "Archived", "Draft"][i % 3], "", ""],
+      ...measured ? [
+        [i, shift("size"), (next() * 100).toFixed(2), "decimal", ""] as Value, [i, shift("recordedOn"), new Date(Date.UTC(2016, 0, 1 + i % 3650)).toISOString().slice(0, 10), "date", ""] as Value,
+        ...i % 4 ? [] : [[i, shift("latitude"), (next() * 180 - 90).toFixed(4), "decimal", ""] as Value, [i, shift("longitude"), (next() * 360 - 180).toFixed(4), "decimal", ""] as Value],
+      ] : [],
+    ]), notes: [],
   });
 
   const calculated: number[] = [], proofs: GraphFile["proofs"] = [];
@@ -86,4 +96,19 @@ export function synthetic(records: number, links: number, hub = 5000): Released[
     descriptions: {}, codes: {}, facts: calculated, values: [], notes: [], proofs,
   });
   return [terms, a, conclusions];
+}
+
+/** Records that have nothing but links, given as pairs of numbers. */
+export function linked(records: number, pairs: Iterable<[number, number]>): Released[] {
+  const terms = released({ id: "terms", role: "ontology" }, {
+    v: 1, terms: ["link"], labels: ["Link"], types: [], categories: ["relationship"], iris: ["https://example.org/terms#link"], descriptions: {}, codes: {}, facts: [], values: [], notes: [],
+  });
+  const ids = Array.from({ length: records }, (_, i) => "e" + String(i).padStart(7, "0"));
+  const codes = new Set<number>();
+  for (const [from, to] of pairs) codes.add(from * records + to);
+  const a = released({ id: "a", role: "records", requires: [{ id: "terms", sha256: terms.entry.sha256 }] }, {
+    v: 1, terms: [...ids, "link"], labels: ids, types: ids.map(() => -1), descriptions: {}, codes: {}, values: [], notes: [],
+    facts: Array.from(Float64Array.from(codes).sort()).flatMap(code => [Math.floor(code / records), records, code % records]),
+  });
+  return [terms, a];
 }

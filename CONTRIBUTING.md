@@ -41,9 +41,10 @@ The `python` commands need the environment from above: `. .venv/bin/activate`.
 | `python -m unittest discover -s release/tests -t .` | Tests the release step |
 | `python packaging/test_prepare.py` | Tests the container recipe |
 | `bun run notices` | Writes `THIRD_PARTY_NOTICES.md` |
-| `bun run notices --check` | Checks licences, pinned versions and that file. Needs Python 3.10 in `.venv` |
+| `bun run notices --check` | Checks licences, pinned versions and that file. Needs Python 3.10 in `.venv`, and the environment of the [Django example](examples/django-lab#1-set-it-up) |
+| `sh examples/django-lab/test.sh` | Tests the Django export, the example lab, and reading its API. Set up the example first |
 | `sh scripts/secrets.sh` | Searches the whole history for secrets |
-| `sh packaging/ci/postgres.sh bun test tests/views.test.ts` | Tests saved views against a throwaway PostgreSQL. Needs PostgreSQL's programs and `openssl` |
+| `sh packaging/ci/postgres.sh bun test tests/views.test.ts` | Tests saved views against a throwaway PostgreSQL. Needs PostgreSQL's programs and `openssl`. The tests of the Django example run in the same way |
 | `docker compose config --quiet` | Checks the Compose file |
 
 Continuous integration runs all of them on every pull request, without secrets.

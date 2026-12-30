@@ -7,20 +7,27 @@ import { differences } from "./changes.ts";
 import { digest } from "./digest.ts";
 import { shortestPaths } from "./path.ts";
 import { matchPattern } from "./pattern.ts";
+import { membersAt, places, positionsOf, type Positions } from "./places.ts";
 import { canonical, Cursors, valid } from "./request.ts";
 import { Budget, Run, Stopped } from "./run.ts";
 import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, type Scope } from "./scope.ts";
 import { fold } from "./text.ts";
+import { contentsOf, membersOf, totals, valuesOf } from "./totals.ts";
 
-const PATH_STEPS = 1_000_000;
+/** More than the hardest searches in bench/paths.ts need. */
+const PATH_STEPS = 10_000_000;
 const PATTERN_STEPS = 50_000_000;
+/** Rows of large answers kept for the next page. Together they stay smaller than the index. */
+const RECENT_ROWS = 500_000;
 /** Terms that describe the ontology itself. They have definitions, but aren't something to ask about. */
 const META: readonly string[] = [TYPE, SUBCLASS, SUBPROPERTY, DOMAIN, RANGE, CHAIN, ...ABOUT_TERMS];
 
 /** Answers questions about one scope. It holds nothing about who is asking. */
 export class Engine {
   private readonly cursors: Cursors;
-  private readonly recent = new Map<string, { until: number; value: unknown }>();
+  private readonly recent = new Map<string, { until: number; value: unknown; rows: number }>();
+  private attributes?: ReturnType<typeof contentsOf>;
+  private positions?: Positions;
 
   /** `history` opens the earlier versions this reader can compare with. Few people ask, so it waits until one does. */
   constructor(readonly scope: Scope, secret: string,
@@ -50,7 +57,7 @@ export class Engine {
     const { scope } = this;
     switch (request.op) {
       case "catalog": return this.catalog(request, late);
-      case "schema": return this.whole(this.remember("schema", () => schema(scope)));
+      case "schema": return this.whole(this.remember("schema", () => ({ ...schema(scope, this.contents()), places: this.where().count })));
       case "search": return this.search(request, run);
       case "describe": return this.describe(request);
       case "relationshipCounts": return this.relationshipCounts(request, run);
@@ -59,19 +66,26 @@ export class Engine {
       case "definitions": return this.definitions(request);
       case "path": return this.path(request.input, run);
       case "pattern": return this.pattern(request, run);
+      case "totals": return this.totals(request, run);
+      case "places": return this.places(request, run);
       case "changes": return this.changes(request, run, late);
     }
   }
 
   /** Immutable data makes this safe. It is kept inside the scope, so no other access set can reach it. */
-  private remember<T>(key: string, compute: () => T): T {
+  private remember<T>(key: string, compute: () => T, count: (value: T) => number = () => 0): T {
     const now = Date.now();
     const known = this.recent.get(key);
     if (known && known.until > now) return known.value as T;
     const value = compute();
     this.recent.delete(key);
-    this.recent.set(key, { until: now + 60_000, value });
-    if (this.recent.size > 32) this.recent.delete(this.recent.keys().next().value!);
+    this.recent.set(key, { until: now + 60_000, value, rows: count(value) });
+    let rows = [...this.recent.values()].reduce((sum, one) => sum + one.rows, 0);
+    for (const [oldest, one] of this.recent) {
+      if (oldest === key || this.recent.size <= 32 && rows <= RECENT_ROWS) break;
+      this.recent.delete(oldest);
+      rows -= one.rows;
+    }
     return value;
   }
 
@@ -302,11 +316,41 @@ export class Engine {
   }
 
   private pattern(request: Request<"pattern">, run: Run) {
-    const { type, where } = request.input;
-    const matches = this.remember(canonical(["pattern", type, where]), () =>
-      matchPattern(this.scope, type, where, new Budget(PATTERN_STEPS, run)));
-    return this.page<"pattern">(request, matches.length, (from, to) =>
-      ({ matches: matches.slice(from, to).map(({ item, counts }) => ({ item: this.scope.item(item), counts })) }));
+    const { scope } = this;
+    const { type, where, within, at } = request.input;
+    const of = within?.of === undefined ? undefined : this.find(within.of, RELATIONSHIP);
+    const matches = this.remember(canonical(["pattern", type, where, within?.by, within?.key, at]), () => {
+      const budget = new Budget(PATTERN_STEPS, run), found = matchPattern(scope, type, where, budget);
+      const members = within ? membersOf(scope, within, found, budget) : found;
+      return at ? membersAt(scope, this.where(), at, members, budget) : [...members];
+    }, ({ length }) => length);
+    return this.page<"pattern">(request, matches.length, (from, to) => ({
+      matches: matches.slice(from, to).map(({ item, counts }) => ({ item: scope.item(item), counts, ...(of === undefined ? {} : { values: valuesOf(scope, item, of) }) })),
+    }));
+  }
+
+  private totals(request: Request<"totals">, run: Run) {
+    const { limit: _, cursor: __, ...question } = request.input;
+    const { count, page } = this.remember(canonical(["totals", question]), () => totals(this.scope, question, this.contents(), new Budget(PATTERN_STEPS, run)), ({ count }) => count);
+    return this.page<"totals">(request, count, page);
+  }
+
+  private places(request: Request<"places">, run: Run) {
+    const { limit: _, cursor: __, ...question } = request.input;
+    const { count, page } = this.remember(canonical(["places", question]), () => {
+      const budget = new Budget(PATTERN_STEPS, run), named = "ids" in question;
+      const records = named ? new Set(question.ids.map(id => this.find(id, ENTITY))) : Array.from(matchPattern(this.scope, question.type, question.where, budget), ({ item }) => item);
+      return places(this.scope, this.where(), records, named, budget);
+    }, ({ count }) => count);
+    return this.page<"places">(request, count, page);
+  }
+
+  private where() {
+    return this.positions ??= positionsOf(this.scope);
+  }
+
+  private contents() {
+    return this.attributes ??= contentsOf(this.scope);
   }
 
   private changes(request: Request<"changes">, run: Run, late: readonly string[]) {
@@ -411,7 +455,7 @@ function recordsOf(scope: Scope): (item: number) => number {
   };
 }
 
-function schema(scope: Scope): Outputs["schema"] {
+function schema(scope: Scope, contents: ReturnType<typeof contentsOf>): Omit<Outputs["schema"], "places"> {
   const { at } = scope;
   const links = new Map<number, number>();
   for (const predicate of at.predicate) links.set(predicate, (links.get(predicate) ?? 0) + 1);
@@ -434,6 +478,7 @@ function schema(scope: Scope): Outputs["schema"] {
     relationships: relationships.filter(item => !META.includes(at.ids[item])).map(item => ({
       item: scope.item(item), broader: related(item, SUBPROPERTY), from: related(item, DOMAIN), to: related(item, RANGE),
       links: links.get(item) ?? 0, literal: !links.has(item) && (valued.has(item) || leadsToValue(item)),
+      ...(contents.has(item) ? { holds: contents.get(item) } : {}),
     })),
     rules: rules.map(item => scope.item(item)),
   };

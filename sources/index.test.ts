@@ -43,6 +43,38 @@ test("databases and tables become one file, and everything else is passed on as 
   expect(existsSync(into + ".part")).toBe(false);
 });
 
+test("an API becomes part of the file, and only the API hears who asks", async () => {
+  const heard: (string | null)[] = [];
+  const type = { kind: "OBJECT", name: "Marker", description: null, possibleTypes: null, enumValues: null };
+  const field = (name: string, type: object) => ({ name, description: null, args: [], type });
+  const [text, marker] = [{ kind: "SCALAR", name: "String" }, { kind: "OBJECT", name: "Marker" }];
+  using server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async request => {
+    heard.push(request.headers.get("authorization"));
+    const { query } = await request.json() as { query: string };
+    if (query.includes("__schema")) return Response.json({ data: { __schema: { queryType: { name: "Query" }, types: [{ ...type, ...text, fields: null }, { ...type, name: "Query", fields: [field("markers", { kind: "LIST", name: null, ofType: marker })] }, { ...type, fields: [field("id", text), field("name", text)] }] } } });
+    return Response.json({ data: { list: [Object.fromEntries([...query.matchAll(/(\w+): (id|name)/g)].map(([, alias, name]) => [alias, name === "id" ? "7" : "CD7"]))] } });
+  } });
+  const api = `http://127.0.0.1:${server.port}/graphql`, table = file("markers.csv", "id,name\n7,CD4\n"), into = file("api.nt");
+  await gather([`lab=${api}`, table, "--headers", file("headers.txt", "\nAuthorization: Bearer canary\r\n")], into);
+  const lines = readFileSync(into, "utf8");
+  // Both have a record with the key 7. They stay two records.
+  for (const part of ['<https://example.org/lab/id/Marker-7> <http://www.w3.org/2000/01/rdf-schema#label> "CD7"', "<https://example.org/tables/id/markers-7>", 'title> "Lab and markers"']) expect(lines).toContain(part);
+  expect(lines + output()).not.toContain("canary");
+  expect(new Set(heard)).toEqual(new Set(["Bearer canary"]));
+
+  process.env.GRAPHQL_AUTHORIZATION = "Bearer from a variable";
+  await gather([api, "--only", "marker"], into);
+  delete process.env.GRAPHQL_AUTHORIZATION;
+  expect(heard.at(-1)).toBe("Bearer from a variable");
+  expect(readFileSync(into, "utf8")).toContain('title> "API at 127.0.0.1"');
+
+  expect(await refusal(api, api)).toContain("one API at a time");
+  expect(await refusal(api, "--headers", file("none.txt"))).toContain("can't be read");
+  expect(await refusal(api, "--headers", file("bad.txt", "Bearer canary"))).not.toContain("canary");
+  expect(await refusal("--only", "Marker", table)).toContain("need the address of an API");
+  expect(await refusal(api, "--also")).toContain("the name of a field");
+});
+
 test("a mapping can be written without a copy of the data, which is all that live sources need", async () => {
   const { address } = await make("sqlite", "alone", lab("sqlite"));
   const run = (...args: string[]) => {

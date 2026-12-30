@@ -243,7 +243,9 @@ export class LiveEngine {
   }
 
   private async pattern(request: Request<"pattern">, ask: Asking): Promise<Partial<Reply<"pattern">>> {
-    const { type, where } = request.input;
+    const { type, where, within, at } = request.input;
+    // These name a part of an answer that only comes with totals and places.
+    if (within || at) throw new Stopped("unsupported");
     const one = this.records.classes.get(type);
     if (!one) throw new Stopped("not-found");
     const family = this.records.of(one);

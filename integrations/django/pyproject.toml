@@ -1,0 +1,15 @@
+[build-system]
+requires = ["flit_core==4.2.0"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "procyon-django"
+version = "0.1.0"
+description = "Writes the models and records of a Django project as a file that Procyon opens as a graph"
+license = "MIT"
+license-files = ["procyon_django/LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["Django>=4.2"]
+
+[project.urls]
+Source = "https://github.com/palaeologic/Procyon/tree/main/integrations/django"
