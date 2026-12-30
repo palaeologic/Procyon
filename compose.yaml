@@ -1,0 +1,35 @@
+# The demo, with synthetic data only. First collect the files of the image:
+#   bun run build && python packaging/prepare.py
+# packaging/README.md has every step. The image has not been built or run yet.
+services:
+  demo:
+    image: procyon-demo:local
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: packaging/Dockerfile
+      target: demo
+    ports:
+      # Loopback only: the demo hands out its sign-in links on its own console.
+      - "127.0.0.1:8061:8061"
+    volumes:
+      - type: bind
+        source: ./.local/releases
+        target: /releases
+        read_only: true
+        bind:
+          create_host_path: false
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 128
+    restart: "no"
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: "2" }
