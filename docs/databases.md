@@ -266,4 +266,4 @@ A live view and a release of the same data get the same questions, and have to g
 
 Other tests try to write, to find prohibited text and hidden databases, and to smuggle in SQL. All of them run on PostgreSQL 16, MySQL 8 and SQLite 3.54 whenever something changes. On a Mac, Procyon uses the SQLite of the system, and there we tested 3.51.
 
-Not tested: MariaDB, and other versions of PostgreSQL and MySQL.
+Not tested: MariaDB, other versions of PostgreSQL and MySQL, and how fast MySQL answers.
