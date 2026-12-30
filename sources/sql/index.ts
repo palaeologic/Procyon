@@ -16,13 +16,19 @@ export interface Opened {
   leftOut: Map<string, number>;
 }
 
+/** Said already. With `--every`, the same addresses are read again and again. */
+const warned = new Set<string>();
+
 /** Reads every address, and says on the terminal when one of them weakens the protection of its connection. */
 export function parseAddresses(texts: string[]): Address[] {
   const addresses = texts.map(parseAddress);
   const ids = addresses.map(({ id }) => id);
   const twice = ids.find((id, i) => ids.indexOf(id) !== i);
   if (twice !== undefined) throw new Unusable(`Two databases are called ${twice}. Give each one a name, such as first=postgres://… and second=postgres://…`);
-  for (const { warning } of addresses) if (warning) console.error(warning);
+  for (const { warning } of addresses) if (warning && !warned.has(warning)) {
+    warned.add(warning);
+    console.error(warning);
+  }
   return addresses;
 }
 
@@ -32,8 +38,12 @@ export function readMapping(path: string): Mapping {
   return parseMapping(json, basename(path));
 }
 
+/** Never replaces a file, because someone may have changed the mapping in it. */
 function write(path: string, text: string) {
-  try { writeFileSync(path, text); } catch { throw new Unusable(`${basename(path)}: can't be written there`); }
+  try { writeFileSync(path, text, { flag: "wx" }); } catch (error) {
+    const exists = (error as { code?: string }).code === "EEXIST";
+    throw new Unusable(`${basename(path)}: ${exists ? "is there already. To use it, write --mapping in place of --write-mapping" : "can't be written there"}`);
+  }
 }
 
 /** `mapping` names a file to use in place of a guess, and `writeMapping` one that gets whatever is used. */

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { gather, isSafe } from "./index.ts";
 import { clean, lab, make } from "./sql/fixture.ts";
+import { parseAddresses } from "./sql/index.ts";
 import type { Mapping } from "./sql/mapping.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "procyon-import-"));
@@ -119,7 +120,17 @@ test("a mapping can be written without a copy of the data, which is all that liv
   expect([exitCode, said]).toEqual([0, expect.stringMatching(/^Left out:\n[^]*Written to \S+alone\.json\.\n$/)]);
   expect((JSON.parse(readFileSync(file("alone.json"), "utf8")) as Mapping).classes).toHaveLength(9);
   expect(run(address, "--write-mapping", join(folder, "none", "alone.json"))).toEqual({ exitCode: 1, said: "alone.json: can't be written there\n" });
+  // Someone's own changes are never written over.
+  file("alone.json", "changed");
+  expect(run(address, "--write-mapping", file("alone.json"))).toEqual({ exitCode: 1, said: "alone.json: is there already. To use it, write --mapping in place of --write-mapping\n" });
+  expect(readFileSync(file("alone.json"), "utf8")).toBe("changed");
   expect(run(address)).toEqual({ exitCode: 1, said: expect.stringContaining("Say what to read") });
+});
+
+test("a connection that is protected badly is pointed out once, however often it is used", () => {
+  said.forEach(spy => spy.mockClear());
+  for (let i = 0; i < 2; i++) parseAddresses(["postgres://db.example.org/lab?sslmode=require"]);
+  expect(said.flatMap(spy => spy.mock.calls)).toEqual([[expect.stringContaining("doesn't check who is at the other end")]]);
 });
 
 test("what can't be read is refused before anything is written, and never quoted", async () => {

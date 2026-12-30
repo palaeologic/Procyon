@@ -1,6 +1,6 @@
 /** `bun run open`, from a file that an ontology editor could have written to a graph in the browser. */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -249,6 +249,30 @@ test("what is read again shows up by itself, and a mistake in a file changes not
   await expect(news).toHaveCount(0);
   save("Th1 cell,Blood", "Mast cell,Gut", "Plasma cell,Bone marrow");
   await expect.poll(() => opened.output, { timeout: 20_000 }).toContain("Everything can be read again, and nothing is new.");
+});
+
+test("a database that is read again shows new rows, and what someone changes in the mapping", async ({ page }) => {
+  write("CREATE TABLE marker (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO marker VALUES (1, 'CD3')");
+  const address = "sqlite:" + join(folder, "lab.db"), mapping = join(folder, "mapping.json");
+  const call = (label: string) => { writeFileSync(mapping, readFileSync(mapping, "utf8").replace(/"label": "[^"]*"/, `"label": "${label}"`)); };
+  const hasNews = async (opened: Opened) => { await expect.poll(() => opened.output, { timeout: 20_000 }).toContain("There is something new."); };
+  const guessed = new Opened(address, "--write-mapping", mapping, "--every", "1s");
+  await guessed.first();
+  call("Surface marker");
+  write("INSERT INTO marker VALUES (2, 'CD4')");
+  await hasNews(guessed);
+  // The file is written once, so nobody loses what they changed in it.
+  expect(readFileSync(mapping, "utf8")).toContain("Surface marker");
+  await guessed.stop();
+
+  const opened = new Opened(address, "--mapping", mapping, "--every", "1s");
+  await page.goto(await opened.first());
+  await find(page, "cd4", /^CD4 Surface marker/);
+  call("Molecule");
+  await hasNews(opened);
+  await find(page, "cd3", /^CD3/);
+  await page.getByRole("button", { name: "Update" }).click();
+  await find(page, "cd4", /^CD4 Molecule/);
 });
 
 test("two ontologies can be open at once, and neither signs the other out", async ({ page }) => {

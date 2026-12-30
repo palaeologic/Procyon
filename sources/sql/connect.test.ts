@@ -141,6 +141,12 @@ test.each(["postgres", "mysql"])("a %s server that can't be reached holds nobody
   await gone.close();
 });
 
+test("a file is sorted in memory for a question, and in temporary files for a copy of everything", async () => {
+  const { connection } = await make("sqlite", "sorted", lab("sqlite")), [memory, files] = [[[2n]], [[1n]]];
+  expect(await connection.rows(sql`PRAGMA temp_store`)).toEqual(memory);
+  expect(await connection.moment(({ rows }) => rows(sql`PRAGMA temp_store`))).toEqual(files);
+});
+
 test("a file in WAL mode can be read while someone writes to it", async () => {
   const { connection, change } = await make("sqlite", "wal", "PRAGMA journal_mode = WAL; CREATE TABLE box (id integer PRIMARY KEY); INSERT INTO box VALUES (1)");
   const count = async () => Number((await connection.rows(sql`SELECT count(*) FROM box`))[0][0]);

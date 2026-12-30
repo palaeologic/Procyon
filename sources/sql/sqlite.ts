@@ -22,6 +22,8 @@ let parts: Iterator<object>;
 function open(path: string) {
   database = new Database(path, { readonly: true, safeIntegers: true });
   database.run("PRAGMA busy_timeout = 2000");
+  // Where Procyon runs, there may be no room for a temporary file, and nothing should be copied into one.
+  database.run("PRAGMA temp_store = MEMORY");
   // These treat text and numbers exactly the way Explorer does. SQLite has no such functions itself.
   const patterns = new Map<string, RegExp>();
   database.function("fold", { deterministic: true }, (text: unknown) => text === null ? null : fold(String(text)));

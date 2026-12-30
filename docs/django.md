@@ -8,7 +8,7 @@ In your project, where `lab` is the name of one of its apps:
 python manage.py procyon_export lab --output ~/lab.nt
 ```
 
-In the folder of Procyon, once that is [set up](../README.md#try-it):
+In the folder of Procyon, once that is [set up](../README.md#set-it-up):
 
 ```sh
 bun run open ~/lab.nt

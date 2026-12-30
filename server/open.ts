@@ -34,7 +34,8 @@ async function snapshot(args: string[], every?: number): Promise<{ data: Data; f
   const read = async (again = false) => {
     rmSync(sources, { recursive: true, force: true });
     try {
-      const files = await gather(args, imported, { apart: true, say: again ? () => {} : undefined });
+      // Someone may have changed the mapping that the first time wrote.
+      const files = await gather(again ? option(args, "--write-mapping")[0] : args, imported, { apart: true, say: again ? () => {} : undefined });
       // The rows of a table are what someone wants to see, however few there are.
       if (existsSync(imported) && !args.includes("--show")) files.push("--show", "instances");
       const command = ["draft", ...files, "--into", sources, "--to", directory];

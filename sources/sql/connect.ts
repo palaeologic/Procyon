@@ -226,6 +226,8 @@ class FileDatabase implements Database {
   moment<T>(work: (reading: Reading) => Promise<T>): Promise<T> {
     return this.with(async reader => {
       const rows: Rows = statement => reader.ask(render(statement, "sqlite"));
+      // An import sorts whole tables, which may not fit into memory.
+      await rows(sql`PRAGMA temp_store = FILE`);
       await rows(sql`BEGIN`);
       try {
         return await work({

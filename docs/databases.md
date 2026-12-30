@@ -103,6 +103,14 @@ bun run import postgres://reader@localhost/lab --write-mapping mapping.json
 bun run open --live postgres://reader@localhost/lab --mapping mapping.json
 ```
 
+Procyon never writes the mapping over a file that is already there, so your changes are safe. To see what they do while you make them, open a snapshot that renews itself. Save the file, and the page soon offers the new version:
+
+```sh
+bun run open postgres://reader@localhost/lab --mapping mapping.json --every 10s
+```
+
+This is what such a file looks like:
+
 ```json
 {
   "v": 1, "title": "Example lab", "base": "https://example.org/lab/",
@@ -213,7 +221,7 @@ An answer that isn't there after three seconds is given up, in the database too.
 | Show all records on the map | 140 ms | 130 ms | 510 ms | 520 ms |
 | Find a path of up to 4 links | 70 ms | 1 ms | 160 ms | 1 ms |
 
-A snapshot of the same database, with four million links, took 10 seconds from PostgreSQL and 12 from SQLite. It needed about 50 MB of memory and wrote a file of 1.3 GB.
+A snapshot of the same database, with four million links, took 10 seconds from PostgreSQL and 12 from SQLite, and wrote a file of 1.3 GB. It needed about 100 MB of memory, and for SQLite another 100 MB in a second process. A tenth of the rows needed nearly as much, so memory hardly grows with the data.
 
 **Many people at once.** Fifty people asked without a pause, with the indexes below. They opened records, followed links, searched for names and listed records.
 
@@ -221,6 +229,8 @@ A snapshot of the same database, with four million links, took 10 seconds from P
 |---|---|---|
 | 100,000 | 0.3 s | 0.5 s |
 | 1,000,000 | 1.2 s | Nearly every search ran out of time |
+
+**Memory.** Up to four processes read an SQLite file in a live view, and they sort in memory. With a million rows, each of them needed up to 200 MB.
 
 `bun bench/databases.ts` measures SQLite on your own computer, and `sh packaging/ci/postgres.sh bun bench/databases.ts` PostgreSQL as well.
 
@@ -254,6 +264,6 @@ Run `ANALYZE` afterwards. SQLite has no index that helps to search inside a name
 
 A live view and a release of the same data get the same questions, and have to give the same answers: every record, link, search, path and definition, thousands of questions with conditions, and numbers and places with the records behind each. The databases are a lab as Django would make it, one with composite keys, reserved words and circular links, one with classes within classes, one with coordinates and words among numbers, and two that are linked.
 
-Other tests try to write, to find prohibited text and hidden databases, and to smuggle in SQL. All of them run on PostgreSQL 16, MySQL 8 and SQLite 3.51 whenever something changes.
+Other tests try to write, to find prohibited text and hidden databases, and to smuggle in SQL. All of them run on PostgreSQL 16, MySQL 8 and SQLite 3.54 whenever something changes. On a Mac, Procyon uses the SQLite of the system, and there we tested 3.51.
 
-Not tested: MariaDB, and other versions of PostgreSQL and MySQL.
+Not tested: MariaDB, other versions of PostgreSQL and MySQL, and how fast MySQL answers.
