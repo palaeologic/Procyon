@@ -4,7 +4,7 @@ import type { Budget } from "./run.ts";
 import { ENTITY, type Scope } from "./scope.ts";
 
 /** Positions are whole numbers of 0.00001 degrees, which is about a metre. */
-const UNIT = 1e5;
+export const UNIT = 1e5;
 /** In place of a latitude: nothing is said about where the record is, or nothing that can be used. */
 const NOWHERE = 2 ** 31 - 1, UNUSABLE = 2 ** 31 - 2;
 const NUMBER = "([-+]?[\\d.]+(?:e[-+]?\\d+)?)";

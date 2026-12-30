@@ -4,16 +4,16 @@ import { Stopped, type Budget } from "./run.ts";
 import { RELATIONSHIP, type Scope } from "./scope.ts";
 import { sortKey } from "./text.ts";
 
-type Holds = "numbers" | "dates" | "text";
+export type Holds = "numbers" | "dates" | "text";
 type Question = Omit<Inputs["totals"], "limit" | "cursor">;
 
 const NUMBER = /^([+-]?\d*)\.?(\d*)(?:e([+-]?\d{1,3}))?$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}/;
 
 /** A value to add up or compare. A number is whole digits, `decimals` of them after the point, so that adding never rounds. */
-interface Reading { size: number | string; digits: bigint; decimals: number }
+export interface Reading { size: number | string; digits: bigint; decimals: number }
 
-function read(text: string, holds: Holds): Reading | undefined {
+export function read(text: string, holds: Holds): Reading | undefined {
   if (holds === "dates") return DATE.test(text) ? { size: text, digits: 0n, decimals: 0 } : undefined;
   const [, whole, part, power = "0"] = NUMBER.exec(text.trim()) ?? [];
   const size = Number(text);
@@ -21,7 +21,7 @@ function read(text: string, holds: Holds): Reading | undefined {
   return { size, digits: BigInt(whole + part), decimals: part.length - Number(power) };
 }
 
-function plain({ size, digits, decimals }: Reading): string {
+export function plain({ size, digits, decimals }: Reading): string {
   if (typeof size === "string") return size;
   if (decimals <= 0) return String(digits * 10n ** BigInt(-decimals));
   const all = String(digits < 0n ? -digits : digits).padStart(decimals + 1, "0");
@@ -29,16 +29,25 @@ function plain({ size, digits, decimals }: Reading): string {
   return (digits < 0n ? "-" : "") + all.slice(0, -decimals) + (part && "." + part);
 }
 
-/** What most values of each attribute are, judged by its first hundred. A stray text among numbers changes nothing. */
+/** Values that are enough to say what an attribute holds. */
+export const ENOUGH = 100;
+
+/** What most of some values are. A stray text among numbers changes nothing. */
+export function mostly(values: string[]): Holds {
+  const found = { numbers: 0, dates: 0, text: 0 };
+  for (const value of values) found[read(value, "numbers") ? "numbers" : read(value, "dates") ? "dates" : "text"]++;
+  return found.numbers + found.dates < found.text ? "text" : found.dates > found.numbers ? "dates" : "numbers";
+}
+
+/** What each attribute holds, judged by its first hundred values. */
 export function contentsOf({ at }: Scope): Map<number, Holds> {
-  const seen = new Map<number, { numbers: number; dates: number; text: number }>();
+  const seen = new Map<number, string[]>();
   at.valuePredicate.forEach((predicate, i) => {
     let found = seen.get(predicate);
-    if (!found) seen.set(predicate, found = { numbers: 0, dates: 0, text: 0 });
-    if (found.numbers + found.dates + found.text < 100) found[read(at.values[i], "numbers") ? "numbers" : read(at.values[i], "dates") ? "dates" : "text"]++;
+    if (!found) seen.set(predicate, found = []);
+    if (found.length < ENOUGH) found.push(at.values[i]);
   });
-  return new Map([...seen].map(([predicate, { numbers, dates, text }]) =>
-    [predicate, numbers + dates < text ? "text" : dates > numbers ? "dates" : "numbers"]));
+  return new Map([...seen].map(([predicate, values]) => [predicate, mostly(values)]));
 }
 
 /** The different values one record has for an attribute. Two sources that agree count once. */
@@ -52,12 +61,13 @@ export function valuesOf({ at }: Scope, item: number, attribute: number, budget?
 }
 
 /** Collects the numbers of one group. */
-class Tally {
+export class Tally {
   private readonly count = { records: 0, values: 0, missing: 0, unreadable: 0 };
   private sum: Reading = { size: 0, digits: 0n, decimals: 0 };
   private smallest?: Reading;
   private largest?: Reading;
 
+  /** What one record states. */
   add(readings: (Reading | undefined)[]) {
     this.count.records++;
     if (!readings.length) this.count.missing++;
@@ -76,11 +86,10 @@ class Tally {
     const { count, smallest, largest } = this;
     if (!holds) return { records: count.records };
     if (!smallest || !largest) return { ...count };
-    const sum = plain(this.sum);
-    const average = plain(read((Number(sum) / count.values).toPrecision(12), "numbers")!);
-    return { ...count, ...(holds === "dates" ? {} : { sum, average }), smallest: plain(smallest), largest: plain(largest) };
+    return { ...count, ...(holds === "dates" ? {} : withAverage(plain(this.sum), count.values)), smallest: plain(smallest), largest: plain(largest) };
   }
 }
+export const withAverage = (sum: string, values: number) => ({ sum, average: plain(read((Number(sum) / values).toPrecision(12), "numbers")!) });
 
 /** Groups are numbers while records are counted. The first two stand for what has no key. */
 const MISSING = 0, UNREADABLE = 1, FIRST = 2;
@@ -166,14 +175,18 @@ class Sorter {
   }
 }
 
+/** A value as it is put in order: numbers by size, and then every other text. What looks alike is told apart by how it is written. */
+export interface Sized { size?: number; text: string; written: string }
+export const sized = (written: string): Sized => ({ size: read(written, "numbers")?.size as number | undefined, text: sortKey(written), written });
+export function bySize(x: Sized, y: Sized): number {
+  if ((x.size === undefined) !== (y.size === undefined)) return x.size === undefined ? 1 : -1;
+  const [a, b] = x.size !== y.size ? [x.size!, y.size!] : x.size === undefined && x.text !== y.text ? [x.text, y.text] : [x.written, y.written];
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function inOrder(texts: string[]): Map<number, number> {
-  const keys = texts.map(text => ({ size: read(text, "numbers")?.size as number | undefined, text: sortKey(text) }));
-  const order = [...texts.keys()].sort((a, b) => {
-    const [x, y] = [keys[a], keys[b]];
-    if (x.size !== undefined && y.size !== undefined) return x.size - y.size;
-    if (x.size !== undefined || y.size !== undefined) return x.size === undefined ? 1 : -1;
-    return x.text < y.text ? -1 : x.text > y.text ? 1 : 0;
-  });
+  const keys = texts.map(sized);
+  const order = [...texts.keys()].sort((a, b) => bySize(keys[a], keys[b]));
   return new Map(order.map((text, place) => [text + FIRST, place]));
 }
 
@@ -238,6 +251,20 @@ export function membersOf(scope: Scope, { by, key }: Within, matches: Iterable<{
   return [...matches].filter(({ item }) => groups.of(item).includes(wanted));
 }
 
+/** Leaves out the groups that nobody asked for, and puts the others in order. `byKey` compares two groups by what they share. */
+export function arrange<T extends { totals: Totals }>(rows: T[], { keep, order, down = false }: Pick<Question, "keep" | "order" | "down">, holds: Holds | undefined, byKey: (a: T, b: T, down: boolean) => number): T[] {
+  const size = (totals: Totals, measure: Measure) => holds === "dates" && measure !== "records" ? totals[measure] : totals[measure] === undefined ? undefined : Number(totals[measure]);
+  return rows.filter(({ totals }) => {
+    if (!keep) return true;
+    const found = totals[keep.measure], beside = found === undefined ? undefined : compare(String(found), keep.value.trim());
+    return beside !== undefined && (keep.test === "from" ? beside >= 0 : beside <= 0);
+  }).sort((a, b) => {
+    const [x, y] = order ? [size(a.totals, order), size(b.totals, order)] : [];
+    if (x !== y) return x === undefined ? 1 : y === undefined ? -1 : (x < y ? -1 : 1) * (down ? -1 : 1);
+    return byKey(a, b, !order && down);
+  });
+}
+
 /** Numbers about the records that answer a question. Its rows are put into words only when a page needs them. */
 export function totals(scope: Scope, { type, where, of, by, keep, order, down = false }: Question, contents: Map<number, Holds>, budget: Budget) {
   const attribute = of === undefined ? undefined : known(scope, of, RELATIONSHIP);
@@ -264,17 +291,7 @@ export function totals(scope: Scope, { type, where, of, by, keep, order, down = 
       tally.add(readings);
     }
   }
-  const rows = [...tallies].map(([group, tally]) => ({ group, totals: tally.result(holds) })).filter(({ totals }) => {
-    if (!keep) return true;
-    const found = totals[keep.measure], beside = found === undefined ? undefined : compare(String(found), keep.value.trim());
-    return beside !== undefined && (keep.test === "from" ? beside >= 0 : beside <= 0);
-  });
-  const size = (totals: Totals, measure: Measure) => holds === "dates" && measure !== "records" ? totals[measure] : totals[measure] === undefined ? undefined : Number(totals[measure]);
-  rows.sort((a, b) => {
-    const [x, y] = order ? [size(a.totals, order), size(b.totals, order)] : [];
-    if (x !== y) return x === undefined ? 1 : y === undefined ? -1 : (x < y ? -1 : 1) * (down ? -1 : 1);
-    return groups.compare(a.group, b.group, !order && down);
-  });
+  const rows = arrange([...tallies].map(([group, tally]) => ({ group, totals: tally.result(holds) })), { keep, order, down }, holds, (a, b, down) => groups.compare(a.group, b.group, down));
   return {
     count: rows.length,
     page: (from: number, to: number): Outputs["totals"] => ({
