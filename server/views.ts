@@ -1,93 +1,87 @@
 import { SQL } from "bun";
-import type { View } from "../views.ts";
-import { token, validId } from "./access.ts";
-import { type Scope, groupKey } from "../engine/scope.ts";
+import type { View } from "../contract/session.ts";
+import { token } from "./sessions.ts";
 
-const keys = (value: object, accepted: string[]) =>
-  value && Object.keys(value).every(key => accepted.includes(key));
+export interface StoredView { id: string; view: View; shared: boolean; savedAt: string }
 
-// A link contains instructions only. Reconstruct from the reader's index, never
-// return the owner's raw payload even when a step has become unavailable.
-export function project(scope: Scope, view: View, saving = false): View | undefined {
-  const has = (id: string) => validId(id) && scope.items.get(id)?.category === "entity";
-  if (!keys(view, ["seed", "steps", "layout", "table", "path", "evidence"]) ||
-      !has(view.seed) || !["radial", "grid", "layers"].includes(view.layout) ||
-      typeof view.table !== "boolean" || !Array.isArray(view.steps) || view.steps.length > 40) return;
-  const result: View = { seed: view.seed, steps: [], layout: view.layout, table: view.table };
-  let pages = 0;
-  for (const step of view.steps) {
-    if (!keys(step, ["id", "predicate", "direction", "type", "origin", "pages"]) ||
-        !Number.isInteger(step.pages) || step.pages < 1 || (pages += step.pages) > 80 ||
-        !["out","in"].includes(step.direction) || !validId(step.id) || !validId(step.predicate)) return;
-    const link = scope.links.get(step.id)?.get(groupKey(step.direction, step.predicate));
-    let count = 0;
-    for (const [id, evidence] of link?.neighbours ?? []) {
-      if (step.type !== undefined && scope.items.get(id)?.type !== step.type) continue;
-      if (step.origin !== undefined && !evidence.some(f => scope.origins.get(f.graph) === step.origin)) continue;
-      count++;
-    }
-    if (count) result.steps.push({ ...step, pages: Math.min(step.pages, Math.ceil(count / 25)) });
-    else if (saving) return;
-  }
-  if (view.path !== undefined) {
-    const path = view.path;
-    if (!keys(path, ["from","to","depth"]) || !Number.isInteger(path.depth) ||
-        path.depth < 1 || path.depth > 4) return;
-    if (has(path.from) && has(path.to)) result.path = path;
-    else if (saving) return;
-  }
-  if (view.evidence !== undefined) {
-    if (validId(view.evidence) && scope.proofs.has(view.evidence)) result.evidence = view.evidence;
-    else if (saving) return;
-  }
-  return result;
+/** Where saved views live. `owner` and `reader` are digests of who someone is, never a name. */
+export interface ViewStore {
+  save(owner: string, view: View, shared: boolean): Promise<string | undefined>;
+  /** A view its reader owns, or one its owner shared. */
+  open(reader: string, id: string): Promise<View | undefined>;
+  list(owner: string): Promise<StoredView[]>;
+  remove(owner: string, id: string): Promise<void>;
 }
 
-export interface Views {
-  save(owner: string, view: View, shared: boolean): Promise<string>;
-  load(owner: string, id: string): Promise<View | undefined>;
-  list(owner: string): Promise<string[]>;
-}
+/** Views one person may keep. */
+const MOST = 100;
 
-export class DemoViews implements Views {
-  private entries = new Map<string, { owner: string; shared: boolean; view: View }>();
+/** Keeps views until the process ends. For the demo and for tests. */
+export class MemoryViews implements ViewStore {
+  private readonly rows: (StoredView & { owner: string })[] = [];
+
   async save(owner: string, view: View, shared: boolean) {
-    if (this.entries.size >= 1000) throw Error("Full");
+    if ((await this.list(owner)).length >= MOST) return undefined;
     const id = token();
-    this.entries.set(id, { owner, shared, view });
+    this.rows.unshift({ id, owner, view, shared, savedAt: new Date().toISOString() });
     return id;
   }
-  async load(owner: string, id: string) {
-    const row = this.entries.get(id);
-    return row && (row.owner === owner || row.shared) ? row.view : undefined;
+
+  async open(reader: string, id: string) {
+    return this.rows.find(row => row.id === id && (row.owner === reader || row.shared))?.view;
   }
+
   async list(owner: string) {
-    return [...this.entries].filter(([,v]) => v.owner === owner).map(([id]) => id).reverse().slice(0,50);
+    return this.rows.filter(row => row.owner === owner);
+  }
+
+  async remove(owner: string, id: string) {
+    const place = this.rows.findIndex(row => row.id === id && row.owner === owner);
+    if (place >= 0) this.rows.splice(place, 1);
   }
 }
 
-export class PgViews implements Views {
-  private sql: SQL;
-  constructor(url: string) {
-    const u = new URL(url);
-    if (!["postgresql:", "postgres:"].includes(u.protocol) || u.search)
-      throw Error("Expected PostgreSQL without connection overrides");
-    this.sql = new SQL(url, { tls: { rejectUnauthorized: true }, connectionTimeout: 3 });
+/** Keeps views in PostgreSQL. The connection must be encrypted, to a server with a trusted certificate. */
+export class PostgresViews implements ViewStore {
+  private readonly sql: SQL;
+
+  /** `authority` is the certificate of a private authority, for a server that no public one vouches for. */
+  constructor(address: string, authority?: string) {
+    const url = new URL(address);
+    if (!["postgres:", "postgresql:"].includes(url.protocol)) throw new Error("Not a PostgreSQL address");
+    // Options in the address could switch encryption off, so there may be none.
+    if (url.search || url.hash) throw new Error("A PostgreSQL address can't have options");
+    this.sql = new SQL(address, { tls: { rejectUnauthorized: true, ...(authority ? { ca: authority } : {}) }, max: 8, connectionTimeout: 5, idleTimeout: 60 });
   }
+
   async save(owner: string, view: View, shared: boolean) {
     const id = token();
-    await this.sql`INSERT INTO procyon_views (id, owner_id, instructions, shared)
-      VALUES (${id},${owner},${JSON.stringify(view)}::jsonb,${shared})`;
-    return id;
+    const rows = await this.sql`
+      INSERT INTO procyon_views (id, owner, instructions, shared)
+      SELECT ${id}, ${owner}, ${JSON.stringify(view)}::jsonb, ${shared}
+      WHERE (SELECT count(*) FROM procyon_views WHERE owner = ${owner}) < ${MOST}
+      RETURNING id`;
+    return rows.length ? id : undefined;
   }
-  async load(owner: string, id: string): Promise<View | undefined> {
-    const rows = await this.sql`SELECT instructions FROM procyon_views
-      WHERE id=${id} AND (owner_id=${owner} OR shared)`;
-    return rows[0]?.instructions;
+
+  async open(reader: string, id: string): Promise<View | undefined> {
+    const rows = await this.sql`SELECT instructions FROM procyon_views WHERE id = ${id} AND (owner = ${reader} OR shared)`;
+    return rows[0] && asView(rows[0].instructions);
   }
-  async list(owner: string): Promise<string[]> {
-    const rows = await this.sql`SELECT id FROM procyon_views WHERE owner_id=${owner}
-      ORDER BY created_at DESC LIMIT 50`;
-    return rows.map((r:{id:string}) => r.id);
+
+  async list(owner: string): Promise<StoredView[]> {
+    const rows: { id: string; instructions: unknown; shared: boolean; saved_at: Date }[] = await this.sql`
+      SELECT id, instructions, shared, saved_at FROM procyon_views WHERE owner = ${owner} ORDER BY saved_at DESC LIMIT ${MOST}`;
+    return rows.map(row => ({ id: row.id, view: asView(row.instructions), shared: row.shared, savedAt: row.saved_at.toISOString() }));
+  }
+
+  async remove(owner: string, id: string) {
+    await this.sql`DELETE FROM procyon_views WHERE id = ${id} AND owner = ${owner}`;
+  }
+
+  close() {
+    return this.sql.close();
   }
 }
+
+const asView = (stored: unknown) => (typeof stored === "string" ? JSON.parse(stored) : stored) as View;

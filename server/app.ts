@@ -1,162 +1,209 @@
-import type { Authenticator } from "./auth.ts";
-import { keyOf, sha, token, validId, type Access, type Identity, type ReleaseSource } from "./access.ts";
-import type { Views } from "./views.ts";
-import type { View } from "../views.ts";
-import type { Reply, Op, Status } from "../contract.ts";
-import { Limited, Pool } from "./pool.ts";
+import { identifier } from "../contract/check.ts";
+import type { Reason, Status } from "../contract/explorer.ts";
+import type { Capability, Session, SignedOut } from "../contract/session.ts";
+import { readable } from "../engine/readable.ts";
+import { isView } from "../engine/view.ts";
+import { digest } from "../engine/digest.ts";
+import { keyOf, NOTHING, type AccessProvider, type Decision } from "./access.ts";
+import { body, cookies, empty, json, missing } from "./http.ts";
+import { whereabouts, type Report } from "./log.ts";
+import { Refused, type Plan, type Pool } from "./pool.ts";
+import type { Live, ReleaseSource } from "./releases.ts";
+import { token, type Sessions, type SignedIn } from "./sessions.ts";
+import type { SignIn } from "./signin.ts";
+import type { ViewStore } from "./views.ts";
+import type { Job } from "./worker.ts";
 
 export interface Options {
-  origin: string;
-  source: ReleaseSource;
-  access: Access;
-  auth: Authenticator;
-  views?: Views;
-  prohibited: string[];
+  /** Addresses browsers use to reach this server. Anything sent to another name is ignored. */
+  origins: string[];
+  signIn: SignIn;
+  access: AccessProvider;
+  releases: ReleaseSource;
+  pool: Pool;
+  sessions: Sessions;
+  views?: ViewStore;
+  assets: Map<string, Response>;
+  report: Report;
+  title: string;
+  notice?: string;
   start?: string;
-  title?: string;
+  /**
+   * `dedicated` serves one exact set of graphs and nobody else, so readers with different
+   * access never share a machine. `workers` serves every set, each from its own worker.
+   */
+  isolation: "dedicated" | "workers";
 }
 
-const headers = {
-  "cache-control": "no-store",
-  "x-content-type-options": "nosniff",
-  "referrer-policy": "no-referrer",
-  "cross-origin-resource-policy": "same-origin",
-  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-};
-const json = (data: unknown, status = 200) => Response.json(data, { status, headers });
-const miss = () => json({ error: "Not found" }, 404);
-const failed = (reason: Status["reason"]) => json({ v: 1, graphs: [], snapshot: "", complete: false,
-  stale: false, returned: 0, truncated: reason === "timeout" || reason === "bytes", reason });
-const assets = new Map([["/", "index.html"], ["/app.js","app.js"], ["/app.css","app.css"]]);
-const maxBody = 32 * 1024;
+export const MOST_BYTES = 64 * 1024;
+/** Answers one person may wait for at the same time. */
+const AT_ONCE = 4;
 
-export async function application(opts: Options) {
-  const { auth, access, source, views, origin } = opts;
-  const local = auth.mode === "local";
-  if (local && !/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(origin)) throw Error("Local demo only");
-  const prefix = local ? "pc-" : "__Host-pc-";
-  const set = (key:string, value:string, seconds:number) =>
-    prefix + key + "=" + value + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + seconds + (local ? "" : "; Secure");
-  const sessions = new Map<string, Identity & { until: number }>();
-  const inflight = new Map<string, number>();
-  const bundles = await source.read();
-  const exact = bundles.current.graphs.map(g => g.id).sort().join(",");
-  const pool = new Pool(bundles, opts.prohibited);
-  function session(identity?: Identity & { until: number }) {
-    if (!identity || identity.until <= Date.now()) return json({ error: "Sign-in failed" }, 401);
-    for (const [k,v] of sessions) if (v.until <= Date.now()) sessions.delete(k);
-    if (sessions.size >= 4096) return json({}, 503);
-    const id = token();
-    const until = Math.min(identity.until, Date.now() + 3_600_000);
-    sessions.set(id, { ...identity, until });
-    return new Response(null, { status: 303, headers: { ...headers, location: "/",
-      "set-cookie": set("session", id, Math.floor((until - Date.now()) / 1000)) } });
+/** An empty reply that says why, and nothing about what was asked for. */
+const failed = (reason: Reason) => json({
+  v: 1, snapshot: "", graphs: [], stale: false, complete: false, truncated: reason === "timeout", returned: 0, reason,
+} satisfies Status);
+
+export function application(options: Options) {
+  const { signIn, access, releases, pool, sessions, views, report, title } = options;
+  const secure = options.origins.every(origin => origin.startsWith("https:"));
+  const hosts = new Map(options.origins.map(origin => [new URL(origin).host, origin]));
+  const cookie = cookies(secure);
+  const strict: HeadersInit = secure ? { "strict-transport-security": "max-age=31536000" } : {};
+  const waiting = new Map<string, number>();
+  const signedOut = () => json({ mode: signIn.mode, title } satisfies SignedOut, 401);
+
+  /** What this person may do now, on what is live now. Nobody's grant is ever widened to fit. */
+  async function permission(who: SignedIn): Promise<{ decision: Decision; plan: Plan }> {
+    const [decision, live] = await Promise.all([access.decide(who), releases.live()]);
+    const graphs = readable(live, decision.graphs, live.quarantined);
+    const allowed = options.isolation === "workers" || same(graphs.map(graph => graph.id), everything(live));
+    if (!graphs.length || !allowed) return { decision: NOTHING, plan: { graphs: [], late: [] } };
+    return { decision, plan: { graphs, late: live.late } };
   }
-  async function handle(request: Request) {
-    const url = new URL(request.url);
-    const route = url.pathname;
-    const host = new URL(origin).host;
-    if (request.headers.get("host") !== host ||
-        (local && [...request.headers.keys()].some(k => k === "forwarded" || k.startsWith("x-forwarded-")))) return miss();
-    if (url.search && route !== "/callback") return miss();
-    const cookies = new Bun.CookieMap(request.headers.get("cookie") ?? "");
-    const sessionId = cookies.get(prefix + "session") ?? "";
-    if (request.method === "GET") {
-      const file = assets.get(route);
-      if (file) return new Response(Bun.file("dist/" + file), { headers });
-      if (route === "/health") return json({ ok: true });
-      if (route === "/authorize" && auth.begin) {
-        const { flow, location } = auth.begin();
-        return new Response(null, { status: 303, headers: { ...headers,
-          location, "set-cookie": set("flow", flow, 180) } });
-      }
-      if (route === "/callback" && !local) {
-        const flow = cookies.get(prefix + "flow") ?? "";
-        return session(await auth.finish(new URL("/callback" + url.search, origin), flow, undefined));
-      }
-      return miss();
+
+  function open(who: { issuer: string; subject: string } | undefined, answer: (headers: HeadersInit) => Response, refused: () => Response) {
+    const session = who && sessions.start(who);
+    if (!session) return refused();
+    return answer({ "set-cookie": cookie.set("session", session.token, session.seconds) });
+  }
+
+  async function page(request: Request, url: URL): Promise<Response> {
+    if (signIn.mode === "oidc" && url.pathname === "/sign-in") {
+      const { location, note } = await signIn.begin();
+      return empty(303, { location, "set-cookie": cookie.set("flow", note, 300) });
     }
-    if (request.method !== "POST" || request.headers.get("origin") !== origin ||
-        request.headers.get("content-type") !== "application/json") return miss();
-    let body;
-    try {
-      const bytes = await request.arrayBuffer();
-      if (bytes.byteLength > maxBody) return json({}, 413);
-      body = JSON.parse(new TextDecoder().decode(bytes));
-      if (!body || typeof body !== "object" || Array.isArray(body)) return failed("invalid");
-    } catch { return failed("invalid"); }
-    if (route === "/login" && local) return session(await auth.finish(url, "", body.code));
-    if (route === "/logout") {
-      sessions.delete(sessionId);
-      return new Response(null, { status: 204, headers: { ...headers, "set-cookie": set("session","",0) } });
+    if (signIn.mode === "oidc" && url.pathname === "/callback") {
+      const back = new URL(options.origins[0] + "/callback" + url.search);
+      const who = await signIn.finish(back, cookie.get(request, "flow") ?? "").catch(() => {
+        report("sign-in-refused");
+        return undefined;
+      });
+      const response = open(who, headers => empty(303, { location: "/", ...headers }), () => empty(303, { location: "/#sign-in=failed" }));
+      response.headers.append("set-cookie", cookie.set("flow", "", 0));
+      return response;
     }
-    const who = sessions.get(sessionId);
-    if (!who || who.until <= Date.now()) return json({ mode: auth.mode, title: opts.title }, 401);
+    // Nothing about a reader belongs in an address, so no page takes one.
+    return url.search ? missing() : options.assets.get(url.pathname)?.clone() ?? missing();
+  }
+
+  async function action(request: Request, path: string): Promise<Response> {
+    const input = await read(request);
+    if (input === undefined) return path === "/rpc" ? failed("invalid") : json({ error: "Not a valid request" }, 400);
+    const id = cookie.get(request, "session");
+    if (path === "/sign-in" && signIn.mode === "demo") {
+      return open(signIn.redeem(input.code), headers => empty(204, headers), signedOut);
+    }
+    if (path === "/sign-out") {
+      sessions.end(id);
+      return empty(204, { "set-cookie": cookie.set("session", "", 0) });
+    }
+    const who = sessions.find(id);
+    if (!who) return signedOut();
+    const before = await permission(who);
+    const answer = await perform(request, path, input, who, before);
+    // Access can be removed while an answer is being worked out. If so, nobody gets it.
+    const after = await permission(who);
+    if (!sessions.find(id) || after.decision.revision !== before.decision.revision ||
+        !same(after.plan.graphs.map(graph => graph.id), before.plan.graphs.map(graph => graph.id))) return signedOut();
+    return answer;
+  }
+
+  async function perform(request: Request, path: string, input: Record<string, unknown>, who: SignedIn,
+                         { decision, plan }: { decision: Decision; plan: Plan }): Promise<Response> {
+    const can = (capability: Capability) => decision.capabilities.includes(capability);
+    if (path === "/session") {
+      pool.prepare(plan);
+      return json({
+        name: signIn.mode === "demo" ? who.subject : "Signed in", title, notice: options.notice, start: options.start,
+        capabilities: decision.capabilities.filter(one => views || one !== "save" && one !== "share"),
+        revision: digest([keyOf(who), decision.revision, ...plan.graphs.map(graph => graph.id)].join("\n")).slice(0, 32), until: who.until,
+      } satisfies Session);
+    }
     const owner = keyOf(who);
-    const count = inflight.get(owner) ?? 0;
-    if (count >= 2) return failed("busy");
-    inflight.set(owner, count + 1);
-    try {
-      const permission = await access.decide(who);
-      // A host instance is dedicated to exactly one access set. Never widen a
-      // smaller grant or route an unexpected decision to a shared dataset.
-      if (!local && permission.graphs.join(",") !== exact) return json({ mode: "oidc" }, 401);
-      const stamp = JSON.stringify(permission);
-      const can = (name:string) => permission.capabilities.includes(name);
-      const signal = request.signal;
-      let output: unknown;
-      if (route === "/session") {
-        output = { name: local ? who.subject : "Reader", capabilities: permission.capabilities,
-          start: can("read") ? opts.start : undefined, title: opts.title, until: who.until,
-          revision: sha(sessionId + stamp) };
-      } else if (route === "/rpc") {
-        const answer = await pool.run<Reply<Op>>(permission, { kind: "rpc", body }, signal);
-        const late = await source.late();
-        answer.stale ||= answer.graphs.some(g => late.includes(g.id));
-        output = answer;
-      } else if (route === "/changes" && can("history") && validId(body.id)) {
-        output = await pool.run(permission, { kind: "changes", id: body.id }, signal);
-      } else if (route === "/views/save" && views && can("save") && typeof body.shared === "boolean"
-          && (!body.shared || can("share"))) {
-        const view = await pool.run<View>(permission, { kind:"view", view: body.view, saving:true }, signal);
-        if (!view) return miss();
-        output = { id: await views.save(owner, view, body.shared) };
-      } else if (route === "/views/list" && views && can("save")) {
-        output = { ids: await views.list(owner) };
-      } else if (route === "/views/open" && views && can("read") && validId(body.id)) {
-        const view = await views.load(owner, body.id);
-        output = await pool.run(permission, { kind: "view", view: view ?? {} as View, saving:false }, signal);
+    const run = (job: Job) => limited(owner, () => pool.run(plan, job, request.signal));
+    if (path === "/rpc") {
+      if (input.op === "changes" && !can("history")) return failed("not-found");
+      try {
+        return body(await run({ kind: "ask", request: input }));
+      } catch (error) {
+        if (error instanceof Refused) return failed(error.reason);
+        throw error;
       }
-      if (!sessions.has(sessionId) || who.until <= Date.now() ||
-          stamp !== JSON.stringify(await access.decide(who))) return json({ mode: auth.mode }, 401);
-      if (!output) return miss();
-      if (Buffer.byteLength(JSON.stringify(output)) > 2 * 1024 * 1024) return failed("bytes");
-      return json(output);
+    }
+    if (!views) return missing();
+    if (path === "/views/list" && can("save")) return body(await run({ kind: "views", views: await views.list(owner) }));
+    if (path === "/views/save" && can("save") && isView(input.view) && typeof input.shared === "boolean" && (!input.shared || can("share"))) {
+      // Keep only what this person can see now, so a view can't be used to test for anything else.
+      const view = JSON.parse(await run({ kind: "view", view: input.view }));
+      const saved = view && await views.save(owner, view, input.shared);
+      return saved ? json({ id: saved }) : missing();
+    }
+    if (path === "/views/open" && can("read") && identifier(input.id)) {
+      // A view that doesn't exist takes the same way through as one that starts somewhere hidden.
+      const view = await views.open(owner, input.id) ?? { v: 1, seed: token(), steps: [], layout: "radial", table: false };
+      const seen = await run({ kind: "view", view });
+      return seen === "null" ? missing() : body(seen);
+    }
+    if (path === "/views/remove" && can("save") && identifier(input.id)) {
+      await views.remove(owner, input.id);
+      return empty(204);
+    }
+    return missing();
+  }
+
+  async function limited<T>(owner: string, work: () => Promise<T>): Promise<T> {
+    const count = waiting.get(owner) ?? 0;
+    if (count >= AT_ONCE) throw new Refused("busy");
+    waiting.set(owner, count + 1);
+    try {
+      return await work();
     } finally {
-      const left = (inflight.get(owner) ?? 1) - 1;
-      if (left) inflight.set(owner, left); else inflight.delete(owner);
+      const left = waiting.get(owner)! - 1;
+      if (left) waiting.set(owner, left);
+      else waiting.delete(owner);
     }
   }
-  return {
-    close: () => pool.close(),
-    async fetch(req: Request) {
-      try { return await handle(req); }
-      catch (e) {
-        if (e instanceof Limited) return failed(e.reason);
-        return new URL(req.url).pathname === "/rpc" ? failed("unavailable") : json({ error:"Unavailable" }, 503);
-      }
-    },
+
+  return async function respond(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname === "/health") return json({ ok: true });
+      if (url.pathname === "/ready") return await releases.live().then(() => json({ ok: true }), () => json({ ok: false }, 503));
+      const origin = hosts.get(request.headers.get("host") ?? "");
+      if (!origin) return missing();
+      const response = request.method === "GET" ? await page(request, url)
+        : request.method === "POST" && request.headers.get("origin") === origin && !url.search ? await action(request, url.pathname)
+          : missing();
+      for (const [name, value] of Object.entries(strict)) response.headers.set(name, value);
+      return response;
+    } catch (error) {
+      if (!(error instanceof Refused)) report("request-failed", whereabouts(error));
+      return url.pathname === "/rpc" ? failed("unavailable") : json({ error: "Unavailable" }, 503);
+    }
   };
 }
 
-export function listen(app: Awaited<ReturnType<typeof application>>, port: number, socket?: string) {
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((value, i) => value === b[i]);
+const everything = (live: Live) => readable(live, live.graphs.map(graph => graph.id), live.quarantined).map(graph => graph.id);
+
+/** The JSON object in a request, or undefined when it is anything else. */
+async function read(request: Request): Promise<Record<string, unknown> | undefined> {
+  if (request.headers.get("content-type") !== "application/json") return undefined;
+  try {
+    const data = await request.arrayBuffer();
+    if (data.byteLength > MOST_BYTES) return undefined;
+    const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data));
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Listens on one address. A demo passes a loopback address, so nothing outside this computer can reach it. */
+export function listen(respond: (request: Request) => Promise<Response>, hostname: string, port: number) {
   return Bun.serve({
-    ...(socket ? { unix: socket } : { port, hostname: "127.0.0.1" }),
-    development: false, maxRequestBodySize: maxBody,
-    fetch(request, server) {
-      if (!socket && server.requestIP(request)?.address !== "127.0.0.1") return miss();
-      return app.fetch(request);
-    },
-    error: () => json({ error:"Unavailable" }, 503),
+    hostname, port, development: false, maxRequestBodySize: MOST_BYTES, idleTimeout: 30,
+    fetch: request => respond(request), error: () => json({ error: "Unavailable" }, 503),
   });
 }

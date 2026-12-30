@@ -1,31 +1,41 @@
-import { readFile } from "node:fs/promises";
-import { Catalog, HostAccess, MountedRelease, secureUrl, validId } from "./access.ts";
-import { identityProvider } from "./auth.ts";
+/** Procyon Explorer for a real deployment. Every setting is described in docs/deploy.md. */
+import { join } from "node:path";
+import { CatalogFile, PermissionService } from "./access.ts";
 import { application, listen } from "./app.ts";
-import { PgViews } from "./views.ts";
+import { BadSettings, hostConfig } from "./config.ts";
+import { readAssets } from "./http.ts";
+import { report, whereabouts } from "./log.ts";
+import { Pool } from "./pool.ts";
+import { readPolicy, ReleaseDirectory, Unusable } from "./releases.ts";
+import { Sessions } from "./sessions.ts";
+import { providerSignIn } from "./signin.ts";
+import { PostgresViews } from "./views.ts";
 
-function required(key: string) {
-  const value = process.env["PROCYON_" + key];
-  if (!value) throw Error("Missing host setting " + key);
-  return value;
-}
+/** The built app sits beside the built server. From source, it is in dist. */
+export const webDirectory = join(import.meta.dir, import.meta.url.endsWith(".ts") ? "../dist/web" : "../web");
 
 async function start() {
-  if (process.env.PROCYON_DEMO) throw Error("No personas in host mode");
-  const origin = required("ORIGIN");
-  const auth = await identityProvider(origin, required("ISSUER"), required("CLIENT_ID"), required("CLIENT_SECRET"));
-  const source = new MountedRelease(required("RELEASE_DIR"), required("PIN"), process.env.PROCYON_PREVIOUS_PIN);
-  const remote = process.env.PROCYON_ACCESS_URL;
-  const file = process.env.PROCYON_CATALOG;
-  if (!!remote === !!file) throw Error("Choose exactly one access provider");
-  const access = remote ? new HostAccess(secureUrl(remote), required("ACCESS_TOKEN"))
-    : new Catalog(async () => JSON.parse(await readFile(file!, "utf8")));
-  const prohibited = JSON.parse(await readFile(required("POLICY"), "utf8")).prohibited;
-  if (!Array.isArray(prohibited) || !prohibited.length || !prohibited.every(validId)) throw Error("Invalid policy");
-  const views = process.env.PROCYON_POSTGRES ? new PgViews(process.env.PROCYON_POSTGRES) : undefined;
-  const title = process.env.PROCYON_TITLE ?? "Procyon";
-  const app = await application({ origin, auth, access, source, prohibited, views, title });
-  listen(app, 8060);
+  const config = hostConfig(process.env);
+  const releases = new ReleaseDirectory(config.releases, report, { pins: config.pins });
+  const policy = await readPolicy(config.policy);
+  await releases.live();
+  const pool = new Pool({ file: digest => releases.file(digest), policy, report });
+  const server = listen(application({
+    origins: [config.provider.origin], signIn: await providerSignIn(config.provider), releases, pool, report,
+    access: "url" in config.access ? new PermissionService(config.access.url, config.access.token) : new CatalogFile(config.access.file),
+    sessions: new Sessions(config.sessionMinutes), assets: readAssets(webDirectory),
+    views: config.database && new PostgresViews(config.database.address, config.database.authority),
+    title: config.title, notice: config.notice, isolation: config.isolation,
+  }), config.listen.hostname, config.listen.port);
+  report("started", `${config.isolation} isolation`);
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => void server.stop().then(() => { pool.close(); process.exit(0); }));
+  }
 }
 
-start().catch(() => { console.error("Host startup refused. Check provider, release and policy configuration."); process.exitCode = 1; });
+if (import.meta.main) {
+  start().catch((error: unknown) => {
+    report("not-started", error instanceof BadSettings || error instanceof Unusable ? error.message : whereabouts(error));
+    process.exit(1);
+  });
+}

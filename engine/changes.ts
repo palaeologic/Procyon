@@ -7,26 +7,21 @@ const MOST = 100_000;
 /** A statement in one of the two versions. It only becomes a fact when someone looks at its page. */
 export interface Difference { change: Change["change"]; fact: () => Fact }
 
-/** Graphs in both versions, by position in each. One that a reader gained or lost never counts as a change. */
-export function shared(current: Scope, previous: Scope) {
-  return current.graphs.flatMap((graph, now) => {
-    const before = previous.graphs.findIndex(other => other.id === graph.id);
-    return before < 0 ? [] : [{ now, before, changed: graph.sha256 !== previous.graphs[before].sha256 }];
-  });
-}
-
-/** What was added and removed between two versions, for one item or for every item in label order. */
-export function differences(current: Scope, previous: Scope, id: string | undefined, run: Run): Difference[] {
-  const pairs = shared(current, previous).filter(pair => pair.changed);
-  if (!pairs.length) return [];
+/** What was added to and removed from some graphs, for one item or for every item in label order. */
+export function differences(current: Scope, previous: Scope, graphs: string[], id: string | undefined, run: Run): Difference[] {
+  const place = (scope: Scope) => graphs.map(graph => scope.graphs.findIndex(other => other.id === graph));
+  const [now, before] = [place(current), place(previous)];
+  const changed = graphs.flatMap((_, i) =>
+    current.graphs[now[i]].sha256 === previous.graphs[before[i]].sha256 ? [] : [i]);
+  if (!changed.length) return [];
   const sides = [
-    { change: "Added", scope: current, graphs: new Map(pairs.map((pair, i) => [pair.now, i])) },
-    { change: "Removed", scope: previous, graphs: new Map(pairs.map((pair, i) => [pair.before, i])) },
+    { change: "Added", scope: current, graphs: new Map(changed.map(i => [now[i], i])) },
+    { change: "Removed", scope: previous, graphs: new Map(changed.map(i => [before[i], i])) },
   ] as const;
   const found: Difference[] = [];
 
-  const compare = (now: number | undefined, before: number | undefined, bothEnds: boolean) => {
-    const rows = [now, before].map((item, side) =>
+  const compare = (items: [now: number | undefined, before: number | undefined], bothEnds: boolean) => {
+    const rows = items.map((item, side) =>
       item === undefined ? [] : [...statements(sides[side].scope, item, sides[side].graphs, bothEnds)]);
     run.tick(rows[0].length + rows[1].length + 1);
     if (rows[0].length === rows[1].length && rows[0].every((row, i) => row.key === rows[1][i].key)) return;
@@ -38,15 +33,13 @@ export function differences(current: Scope, previous: Scope, id: string | undefi
   };
 
   if (id !== undefined) {
-    const [now, before] = [current.find(id), previous.find(id)];
-    if (now === undefined) throw new Stopped("not-found");
-    compare(now, before, true);
+    compare([current.find(id), previous.find(id)], true);
     return found;
   }
   // Each statement is met once, from its subject.
-  for (const item of current.at.byRank) compare(item, previous.find(current.at.ids[item]), false);
+  for (const item of current.at.byRank) compare([item, previous.find(current.at.ids[item])], false);
   for (const item of previous.at.byRank) {
-    if (current.find(previous.at.ids[item]) === undefined) compare(undefined, item, false);
+    if (current.find(previous.at.ids[item]) === undefined) compare([undefined, item], false);
   }
   return found;
 }

@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "roles": {
+    "scientist": ["read", "save", "share", "export", "history"],
+    "steward": ["read", "save", "share", "export", "history", "propose"]
+  },
+  "audiences": {
+    "standard": ["definitions", "set-a", "set-a-calculated"],
+    "extended": ["definitions", "set-a", "set-a-calculated", "set-b", "set-b-calculated"]
+  },
+  "people": [
+    { "issuer": "urn:procyon:demo", "subject": "Reader", "roles": ["scientist"], "audiences": ["standard"] },
+    { "issuer": "urn:procyon:demo", "subject": "Reviewer", "roles": ["steward"], "audiences": ["extended"] }
+  ]
+}

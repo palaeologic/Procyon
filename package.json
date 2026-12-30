@@ -10,12 +10,15 @@
   },
   "scripts": {
     "build": "bun scripts/build.ts",
-    "demo": "bun server/demo.ts --local",
-    "start": "bun server/host.ts",
+    "demo": "bun run build && bun server/demo.ts --local",
+    "demo:data": "bun scripts/demo-data.ts",
+    "start": "bun dist/server/host.js",
     "check": "tsc --noEmit",
-    "lint": "bun lint contract.ts snapshot.ts engine extras server web scripts tests",
+    "lint": "bun lint contract engine server web scripts tests bench",
+    "test": "bun test contract engine server web scripts tests --path-ignore-patterns 'tests/e2e/**'",
+    "test:e2e": "playwright test",
     "notices": "bun scripts/notices.ts",
-    "test": "bun test engine tests web extras"
+    "bench": "bun bench/engine.ts"
   },
   "dependencies": {
     "cytoscape": "3.33.4",
@@ -24,9 +27,12 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/bun": "1.5.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "accessibility-checker-engine": "4.0.36",
+    "jose": "6.3.1",
     "typescript": "5.9.3"
   }
 }

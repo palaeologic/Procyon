@@ -1,9 +1,9 @@
 import {
-  LIMITS, type Count, type Direction, type Filters, type Group, type Inputs, type Item, type Op,
+  LIMITS, type Count, type Direction, type Filters, type Group, type Inputs, type Op,
   type Outputs, type Page, type Proof, type Reply, type Request, type Status,
 } from "../contract/explorer.ts";
 import { CHAIN, DOMAIN, RANGE, SUBCLASS, SUBPROPERTY, TYPE } from "../contract/release.ts";
-import { differences, shared, type Difference } from "./changes.ts";
+import { differences } from "./changes.ts";
 import { digest } from "./digest.ts";
 import { shortestPaths } from "./path.ts";
 import { matchPattern } from "./pattern.ts";
@@ -22,7 +22,9 @@ export class Engine {
   private readonly cursors: Cursors;
   private readonly recent = new Map<string, { until: number; value: unknown }>();
 
-  constructor(readonly scope: Scope, secret: string, private readonly previous: () => Scope | undefined = () => undefined) {
+  /** `history` opens the earlier versions this reader can compare with. Few people ask, so it waits until one does. */
+  constructor(readonly scope: Scope, secret: string,
+              private readonly history: () => { scope: Scope; compare: string[] }[] = () => []) {
     this.cursors = new Cursors(secret, scope.snapshot);
   }
 
@@ -304,10 +306,11 @@ export class Engine {
     const { scope } = this;
     const { id } = request.input;
     if (id !== undefined) this.find(id);
-    const previous = this.previous();
-    const found: Difference[] = previous
-      ? this.remember(canonical(["changes", id]), () => differences(scope, previous, id, run)) : [];
-    const before = previous ? shared(scope, previous).map(pair => previous.graph(pair.before, late)) : [];
+    const earlier = this.history();
+    const found = this.remember(canonical(["changes", id]), () =>
+      earlier.flatMap(({ scope: previous, compare }) => differences(scope, previous, compare, id, run)));
+    const before = earlier.flatMap(({ scope: previous, compare }) => compare.map(graph =>
+      previous.graph(previous.graphs.findIndex(({ id }) => id === graph), late)));
     return this.page<"changes">(request, found.length, (from, to) =>
       ({ before, changes: found.slice(from, to).map(({ change, fact }) => ({ change, fact: fact() })) }));
   }

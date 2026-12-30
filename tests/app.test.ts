@@ -1,131 +1,340 @@
-import { afterEach, expect, test } from "bun:test";
-import { application } from "../server/app.ts";
-import { Catalog, decision, denied, MountedRelease, type Access } from "../server/access.ts";
-import { codes, demoAccess, demoMode, demoSource } from "../server/demo.ts";
-import { DemoViews } from "../server/views.ts";
-import { Pool } from "../server/pool.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { twoAudiences } from "../engine/fixture.ts";
+import { NOTHING, resolve, type AccessProvider } from "../server/access.ts";
+import type { View } from "../contract/session.ts";
+import { clean, Directory, people, server } from "./setup.ts";
 
-const origin = "http://127.0.0.1:8061";
-const cleanup: (() => void)[] = [];
-afterEach(() => { for (const f of cleanup.splice(0)) f(); });
-
-async function setup(access: Access = demoAccess(), late: string[] = []) {
-  let current: Record<string,string> = {};
-  const auth = await codes(async entries => { current = { ...entries }; });
-  const source = demoSource();
-  source.late = async () => late;
-  const app = await application({ auth, access, source, views:new DemoViews(), origin, prohibited:["blocked"] });
-  cleanup.push(app.close);
-  const post = (path: string, value: unknown, cookie = "", site = origin) =>
-    app.fetch(new Request(origin + path, { method:"POST", body:JSON.stringify(value),
-      headers:{ origin:site, host:"127.0.0.1:8061", "content-type":"application/json", cookie } }));
-  async function login(person: string) {
-    const response = await post("/login", { code:current[person] });
-    expect(response.status).toBe(303);
-    const cookie = response.headers.get("set-cookie")!.split(";")[0];
-    const request = async (path:string, value:unknown) => {
-      const result = await post(path, value, cookie);
-      return result.status === 204 ? {} : await result.json() as any;
-    };
-    return { request, cookie, rpc:(op:string, input:unknown) => request("/rpc", { v:1, op, input }) };
+afterEach(clean);
+const until = async (condition: () => Promise<boolean> | boolean) => {
+  for (let i = 0; i < 100; i++) {
+    if (await condition()) return;
+    await Bun.sleep(20);
   }
-  return { login, post, current, app };
-}
+  throw new Error("It never happened");
+};
+/** Everything a reply says, without the parts that differ between two moments. */
+const comparable = (reply: unknown) => JSON.stringify(reply);
 
-test("no default credentials, replay, cross-site post or forwarded host", async () => {
-  const { login, post, current, app } = await setup();
-  expect((await post("/rpc", {})).status).toBe(401);
-  expect((await post("/login", {})).status).toBe(401);
-  const { cookie, request } = await login("Reader");
-  expect((await post("/login", { code:current.Reader })).status).toBe(401);
-  expect((await post("/rpc", {}, cookie, "https://example.org")).status).toBe(404);
-  const fake = new Request(origin + "/health", { headers:{ host:"127.0.0.1:8061", forwarded:"unknown" } });
-  expect((await app.fetch(fake)).status).toBe(404);
-  expect((await post("/sparql", {}, cookie)).status).toBe(404);
-  await request("/logout",{});
-  expect((await post("/session",{},cookie)).status).toBe(401);
+describe("signing in", () => {
+  test("needs a code that works once, and signing out ends it on the server", async () => {
+    const { codes, post, signIn } = server();
+    for (const code of [undefined, "", "Reader", {}, ["x"]]) expect((await post("/sign-in", { code })).status).toBe(401);
+    const code = codes.get("Reader");
+    const reader = await signIn("Reader");
+    expect((await post("/sign-in", { code })).status).toBe(401);
+    expect(codes.get("Reader")).not.toBe(code);
+    expect((await reader.call("/session")).status).toBe(200);
+    await reader.call("/sign-out");
+    expect((await reader.call("/session")).status).toBe(401);
+  });
+
+  test("is needed for everything except the page and the health checks", async () => {
+    const { post, send } = server();
+    for (const path of ["/session", "/rpc", "/views/list", "/views/open", "/views/save", "/views/remove", "/anything"]) {
+      const response = await post(path, {});
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ mode: "demo", title: "Test" });
+    }
+    expect(await (await send("/health")).json()).toEqual({ ok: true });
+    expect(await (await send("/ready")).json()).toEqual({ ok: true });
+  });
 });
 
-test("only explicit local demo can use pinned synthetic records", async () => {
-  expect(() => demoMode({})).toThrow();
-  expect(() => demoMode({ NODE_ENV:"production" },"--local")).toThrow();
-  expect(() => demoMode({ PROCYON_CATALOG:"external" },"--socket")).toThrow();
-  expect(demoMode({},"--local")).toBeUndefined();
-  expect(demoMode({},"--socket")).toBe("/run/demo/app.sock");
-  await expect(new MountedRelease(".local/releases","bad").read()).rejects.toThrow();
-});
-
-test("unsupported versions, raw queries and dataset overrides fail closed", async () => {
-  const { login } = await setup();
-  const { request } = await login("Reader");
-  for (const cmd of [{ v:2,op:"catalog",input:{} },{ v:1,op:"update",input:{} },
-    { v:1,op:"search",input:{ text:"", dataset:"b" } },{ v:1,op:"catalog",input:{ SERVICE:true } }]) {
-    expect((await request("/rpc",cmd)).reason).toBe("invalid");
+test("other sites, other names, other methods and stray addresses get nothing", async () => {
+  const { send, post, signIn } = server();
+  const { cookie } = await signIn("Reader");
+  const session = (headers: HeadersInit) => post("/session", {}, cookie, headers);
+  expect((await session({})).status).toBe(200);
+  expect((await session({ origin: "https://example.org" })).status).toBe(404);
+  expect((await session({ host: "example.org" })).status).toBe(404);
+  expect((await session({ "content-type": "text/plain" })).status).toBe(400);
+  expect((await send("/session", { method: "POST", body: "{}", cookie })).status).toBe(404);
+  expect((await send("/session", { method: "PUT", cookie })).status).toBe(404);
+  expect((await send("/?id=t1", { cookie })).status).toBe(404);
+  for (const path of ["/sparql", "/update", "/query", "/callback", "/../package.json"]) {
+    expect((await send(path, { cookie })).status).toBe(404);
+    expect((await post(path, { query: "SELECT * { ?s ?p ?o }" }, cookie)).status).toBe(404);
   }
 });
 
-test("same miss, scoped late releases and no hints across worker boundaries", async () => {
-  const { login } = await setup(demoAccess(),["b"]);
-  const a = await login("Reader"), b = await login("Reviewer"), c = await login("Visitor");
-  const aa = await a.rpc("describe",{ id:"receptor027" });
-  expect(aa.reason).toBe("not-found");
-  expect(aa).toEqual(await a.rpc("describe",{ id:"invented" }));
-  expect(aa.stale).toBe(aa.graphs.some((g:{staleAt:string}) => Date.parse(g.staleAt) < Date.now()));
-  const visible = await b.rpc("describe",{ id:"receptor027" });
-  expect(visible.data.item.id).toBe("receptor027");
-  expect(visible.stale).toBe(true);
-  expect((await c.rpc("catalog",{})).graphs).toEqual([]);
-  expect(await c.rpc("describe",{ id:"target014" })).toEqual(await c.rpc("describe",{ id:"invented" }));
-  expect(JSON.stringify(await a.rpc("catalog",{}))).not.toContain("facts");
+test("every reply is private and locked down", async () => {
+  const { send, signIn } = server();
+  const { call } = await signIn("Reader");
+  for (const response of [await send("/"), await call("/session"), await call("/rpc", {}), await send("/missing")]) {
+    expect(response.headers.get("cache-control") ?? "no-store").toBe("no-store");
+    if (response.headers.get("content-type")?.startsWith("application/json")) {
+      expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
+      expect(response.headers.get("content-security-policy")).not.toContain("unsafe");
+    }
+  }
 });
 
-test("views hold instructions only, respect private sharing and never restore lost access", async () => {
-  let removed = false;
-  const access: Access = { decide: who => removed ? Promise.resolve(denied()) : demoAccess().decide(who) };
-  const { login } = await setup(access);
-  const { request: a } = await login("Reader"), { request:b } = await login("Reviewer");
-  const view = { seed:"target014", steps:[{ id:"receptor027", direction:"in", predicate:"recordedReceptor", pages:1 }],
-    layout:"radial", table:true };
-  const shared = await b("/views/save",{ shared:true, view });
-  expect(shared.id).toMatch(/^[a-zA-Z0-9_-]{43}$/);
-  expect(await a("/views/open", shared)).toEqual({ ...view, steps:[] });
-  expect(await b("/views/open", shared)).toEqual(view);
-  const privateLink = await b("/views/save",{ shared:false, view });
-  const miss = await a("/views/open",{ id:"random" });
-  expect(await a("/views/open",privateLink)).toEqual(miss);
-  expect(await b("/views/save",{ shared:true, view:{...view, facts:[]} })).toEqual(miss);
-  const restricted = await b("/views/save",{ shared:true, view:{...view, seed:"receptor027"} });
-  expect(await a("/views/open",restricted)).toEqual(miss);
-  removed = true;
-  expect(await b("/views/open",shared)).toEqual(miss);
-  expect((await b("/rpc",{ v:1,op:"catalog",input:{} })).graphs).toEqual([]);
+describe("readers with different access", () => {
+  test("get only their own graphs, and the same answer for hidden and invented items", async () => {
+    const { signIn } = server();
+    const [reader, reviewer, visitor] = [await signIn("Reader"), await signIn("Reviewer"), await signIn("Visitor")];
+    const hidden = await reader.ask("describe", { id: "secret" });
+    expect(hidden.reason).toBe("not-found");
+    expect(comparable(hidden)).toBe(comparable(await reader.ask("describe", { id: "ghost1" })));
+    expect(await reviewer.ask("describe", { id: "secret" })).toMatchObject({ data: { item: { label: "Receptor 99" } } });
+    expect((await reader.ask("search", { text: "receptor" })).total).toBe(4);
+    expect((await reviewer.ask("search", { text: "receptor" })).total).toBe(5);
+    expect(await visitor.ask("search", { text: "" })).toMatchObject({ graphs: [], total: 0, complete: true });
+    expect(comparable(await visitor.ask("describe", { id: "t1" }))).toBe(comparable(await visitor.ask("describe", { id: "ghost" })));
+    expect(await (await visitor.call("/session")).json()).toMatchObject({ capabilities: [] });
+  });
+
+  test("only hear about late graphs of their own", async () => {
+    const directory = new Directory();
+    directory.point({ late: ["b", "b-calculated"] });
+    const { signIn } = server({ directory });
+    const [reader, reviewer] = [await signIn("Reader"), await signIn("Reviewer")];
+    expect((await reader.ask("catalog")).stale).toBe(false);
+    const { stale, graphs } = await reviewer.ask("catalog");
+    expect(stale).toBe(true);
+    expect(graphs.filter(graph => graph.stale).map(graph => graph.id)).toEqual(["b", "b-calculated"]);
+  });
+
+  test("never share an index, even when one set contains the other", async () => {
+    const { signIn, pool } = server();
+    await (await signIn("Reader")).ask("catalog");
+    await (await signIn("Reviewer")).ask("catalog");
+    expect([...pool["slots"].keys()]).toEqual(["a a-calculated terms", "a a-calculated b b-calculated terms"]);
+  });
+
+  test("on a dedicated server, anyone with different access gets nothing at all", async () => {
+    const { signIn } = server({ options: { isolation: "dedicated" } });
+    const [reader, reviewer, visitor] = [await signIn("Reader"), await signIn("Reviewer"), await signIn("Visitor")];
+    expect((await reviewer.ask("search", { text: "" })).total).toBeGreaterThan(0);
+    expect(comparable(await reader.ask("search", { text: "" }))).toBe(comparable(await visitor.ask("search", { text: "" })));
+  });
 });
 
-test("the permission decision is rechecked after a query", async () => {
-  let checks = 0;
-  const { login,post } = await setup({ decide: async who => ++checks === 1 ? demoAccess().decide(who) : denied() });
-  const { cookie } = await login("Reader");
-  const result = await post("/rpc",{ v:1, op:"catalog",input:{} },cookie);
-  expect(result.status).toBe(401);
-  expect(await result.text()).not.toContain("graphs");
+describe("removing access", () => {
+  const switchable = () => {
+    const state = { on: true, calls: 0, onCall: () => {} };
+    const access: AccessProvider = { decide: async who => {
+      state.calls++;
+      state.onCall();
+      return state.on ? resolve(people, who) : NOTHING;
+    } };
+    return { state, access };
+  };
+
+  test("works on the next request, for data and for saved views", async () => {
+    const { state, access } = switchable();
+    const { ask, call } = await server({ access }).signIn("Reader");
+    const view: View = { v: 1, seed: "t1", steps: [], layout: "radial", table: false };
+    const { id } = await (await call("/views/save", { view, shared: true })).json() as { id: string };
+    const before = await (await call("/session")).json() as { revision: string };
+    state.on = false;
+    expect(await ask("describe", { id: "t1" })).toMatchObject({ graphs: [], reason: "not-found" });
+    expect((await call("/views/open", { id })).status).toBe(404);
+    expect((await call("/views/list")).status).toBe(404);
+    expect((await (await call("/session")).json() as { revision: string }).revision).not.toBe(before.revision);
+  });
+
+  test("while an answer is being worked out means nobody gets it", async () => {
+    const { state, access } = switchable();
+    const { call } = await server({ access }).signIn("Reader");
+    state.calls = 0;
+    state.onCall = () => { if (state.calls === 2) state.on = false; };
+    const response = await call("/rpc", { v: 1, op: "catalog", input: {} });
+    expect(response.status).toBe(401);
+    expect(await response.text()).not.toContain("graphs");
+  });
+
+  test("that can't be checked stops the answer", async () => {
+    const { signIn, log } = server({ access: { decide: () => Promise.reject(new Error("t1 is a secret")) } });
+    const { ask, call } = await signIn("Reader");
+    expect(await ask("catalog")).toMatchObject({ reason: "unavailable", graphs: [] });
+    expect((await call("/session")).status).toBe(503);
+    expect(log.map(entry => entry.event)).toEqual(["request-failed", "request-failed"]);
+    expect(JSON.stringify(log)).not.toContain("secret");
+  });
 });
 
-test("malformed identities and ambiguous catalogs fail closed", async () => {
-  const who = { issuer:"urn:a", subject:"1" };
-  const row = { ...who, graphs:["g"], capabilities:["read"], revision:"r" };
-  expect(await new Catalog(async () => [row,row]).decide(who)).toEqual(denied());
-  expect(await new Catalog(async () => [row]).decide({...who, issuer:"urn:b"})).toEqual(denied());
-  expect(decision({...row, graphs:["*"]})).toEqual(denied());
+describe("saved views", () => {
+  const view: View = {
+    v: 1, seed: "t1", layout: "layers", table: true,
+    steps: [
+      { id: "t1", predicate: "recorded", direction: "out", pages: 1 },
+      { id: "secret", predicate: "recorded", direction: "in", pages: 1 },
+    ],
+    positions: { r1: [10, -20], secret: [0, 0] }, hidden: ["r2", "secret"], evidence: "b-calculated/t1/associated/secret",
+  };
+
+  test("replay what the person opening them may see, and drop the rest without a word", async () => {
+    const { signIn } = server();
+    const [reader, reviewer] = [await signIn("Reader"), await signIn("Reviewer")];
+    const saved = await (await reviewer.call("/views/save", { view, shared: true })).json() as { id: string };
+    expect(saved.id).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await (await reviewer.call("/views/open", saved)).json()).toEqual(view);
+    expect(await (await reader.call("/views/open", saved)).json()).toEqual({
+      v: 1, seed: "t1", layout: "layers", table: true, steps: [view.steps[0]], positions: { r1: [10, -20] }, hidden: ["r2"],
+    });
+  });
+
+  test("that are private, missing or start somewhere hidden all give the same answer", async () => {
+    const { signIn } = server();
+    const [reader, reviewer] = [await signIn("Reader"), await signIn("Reviewer")];
+    const save = async (input: unknown) => await (await reviewer.call("/views/save", input)).json() as { id: string };
+    const answers = await Promise.all([
+      await save({ view, shared: false }), await save({ view: { ...view, seed: "secret" }, shared: true }), { id: "x".repeat(43) },
+    ].map(async input => {
+      const response = await reader.call("/views/open", input);
+      return [response.status, await response.text()];
+    }));
+    expect(new Set(answers.map(comparable)).size).toBe(1);
+    expect(answers[0][0]).toBe(404);
+  });
+
+  test("hold instructions only, and can't be used to find out what exists", async () => {
+    const { signIn } = server();
+    const { call } = await signIn("Reader");
+    for (const extra of [{ facts: [] }, { labels: ["x"] }, { steps: [{ ...view.steps[0], count: 26 }] }, { layout: "spiral" }, { v: 2 },
+      { steps: Array(81).fill(view.steps[0]) }, { positions: { r1: ["a", 0] } }]) {
+      expect((await call("/views/save", { view: { ...view, ...extra }, shared: false })).status).toBe(404);
+    }
+    const { id } = await (await call("/views/save", { view, shared: false })).json() as { id: string };
+    expect(JSON.stringify(await (await call("/views/open", { id })).json())).not.toContain("secret");
+  });
+
+  test("are listed by what their start is called now, and only to their owner, who can remove them", async () => {
+    const { signIn } = server();
+    const [reader, reviewer] = [await signIn("Reader"), await signIn("Reviewer")];
+    const { id } = await (await reader.call("/views/save", { view, shared: true })).json() as { id: string };
+    expect(await (await reader.call("/views/list")).json()).toEqual([
+      { id, label: "Target 1", steps: 1, shared: true, savedAt: expect.any(String) },
+    ]);
+    expect(await (await reviewer.call("/views/list")).json()).toEqual([]);
+    await reviewer.call("/views/remove", { id });
+    expect((await reviewer.call("/views/open", { id })).status).toBe(200);
+    await reader.call("/views/remove", { id });
+    expect((await reviewer.call("/views/open", { id })).status).toBe(404);
+  });
+
+  test("need the matching capability", async () => {
+    const access: AccessProvider = { decide: who => Promise.resolve(resolve({ ...people, roles: { scientist: ["read"], steward: ["read"] } }, who)) };
+    const { call, ask } = await server({ access }).signIn("Reader");
+    expect((await call("/views/save", { view, shared: false })).status).toBe(404);
+    expect((await call("/views/list")).status).toBe(404);
+    expect((await ask("changes")).reason).toBe("not-found");
+  });
 });
 
-test("interrupting a request retires its worker, subsequent requests can continue", async () => {
-  const pool = new Pool(await demoSource().read(), []);
-  cleanup.push(() => pool.close());
-  const scope = denied();
-  const job = { kind:"rpc", body:{ v:1,op:"catalog",input:{} } } as const;
-  const controller = new AbortController();
-  const pending = pool.run(scope,job,controller.signal);
-  controller.abort();
-  await expect(pending).rejects.toThrow("cancelled");
-  expect(await pool.run(scope, job, new AbortController().signal)).toMatchObject({ complete:true });
+describe("a new release", () => {
+  const second = () => twoAudiences(drafts => {
+    drafts[1].items!.r3 = { label: "Receptor 3", type: "Receptor" };
+    drafts[1].facts!.push(["t1", "recorded", "r3"]);
+    drafts[1].entry = { ...drafts[1].entry, version: "2" };
+  });
+
+  test("goes live by itself, and an old page is told to refresh", async () => {
+    const { directory, signIn, log } = server();
+    const reader = await signIn("Reader");
+    const { snapshot, total } = await reader.ask("search", { text: "receptor" });
+    directory.write(second());
+    await until(async () => (await reader.ask("search", { text: "receptor" })).total === total! + 1);
+    const old = await (await reader.call("/rpc", { v: 1, op: "catalog", input: {}, snapshot })).json();
+    expect(old).toMatchObject({ reason: "expired" });
+    expect(await reader.ask("changes", { id: "t1" })).toMatchObject({ total: 1, data: { changes: [{ change: "Added" }] } });
+    expect(log).toEqual([{ event: "release-changed", detail: undefined }]);
+  });
+
+  test("of hidden graphs only leaves a reader's index, version and answers alone", async () => {
+    const { directory, signIn, pool } = server();
+    const reader = await signIn("Reader");
+    const before = [await reader.ask("catalog"), await reader.ask("changes")];
+    const index = pool["slots"].get("a a-calculated terms")!.live;
+    directory.write(twoAudiences(drafts => { drafts[3].items!.secret.label = "Renamed"; }));
+    const reviewer = await signIn("Reviewer");
+    expect((await reviewer.ask("search", { text: "renamed" })).total).toBe(1);
+    expect([await reader.ask("catalog"), await reader.ask("changes")]).toEqual(before);
+    expect(pool["slots"].get("a a-calculated terms")!.live).toBe(index);
+  });
+
+  test("with a broken file leaves the last good one live, and only its readers see it as stale", async () => {
+    const { directory, signIn, log } = server();
+    const [reader, reviewer] = [await signIn("Reader"), await signIn("Reviewer")];
+    await reader.ask("catalog");
+    await reviewer.ask("catalog");
+    const broken = twoAudiences(drafts => { drafts[3].facts!.pop(); });
+    const [entry] = broken.manifest.graphs.filter(graph => graph.id === "b");
+    broken.files.get(entry.sha256)!.facts[0] = 999;
+    directory.write(broken);
+    await until(async () => (await reviewer.ask("catalog")).stale);
+    expect((await reviewer.ask("search", { text: "" })).data).toBeDefined();
+    expect((await reader.ask("catalog")).stale).toBe(false);
+    expect(log.map(({ event }) => event)).toContain("graphs-refused");
+  });
+
+  test("that is damaged or not approved never goes live", async () => {
+    const { directory, signIn, log } = server();
+    const { ask } = await signIn("Reader");
+    const before = await ask("catalog");
+    directory.point({ current: "0".repeat(64) });
+    expect(await ask("catalog")).toEqual(before);
+    directory.write(second(), {}, graphs => { graphs.push(graphs[0]); });
+    expect(await ask("catalog")).toEqual(before);
+    expect(log.map(({ event }) => event)).toContain("release-refused");
+
+    const pinned = new Directory();
+    const pins = pinned.path + "/pins";
+    await Bun.write(pins, "# Nothing approved yet\n");
+    await expect(server({ directory: pinned, trust: { pins } }).send("/ready").then(response => response.status)).resolves.toBe(503);
+    await Bun.write(pins, `# Approved today\n${pinned["active"].current} # first\n`);
+    const approved = server({ directory: pinned, trust: { pins } });
+    expect((await approved.send("/ready")).status).toBe(200);
+  });
+
+  test("can withdraw a graph at once, with everything calculated from it", async () => {
+    const { directory, signIn } = server();
+    const reviewer = await signIn("Reviewer");
+    expect((await reviewer.ask("describe", { id: "secret" })).data).toBeDefined();
+    directory.point({ quarantined: ["b"] });
+    expect(await reviewer.ask("describe", { id: "secret" })).toMatchObject({ reason: "not-found" });
+    expect((await reviewer.ask("catalog")).graphs.map(graph => graph.id)).toEqual(["terms", "a", "a-calculated"]);
+  });
+});
+
+describe("under load", () => {
+  test("a cancelled request leaves the index in place", async () => {
+    const { signIn, pool } = server();
+    const { ask, call } = await signIn("Reader");
+    await ask("catalog");
+    const index = pool["slots"].get("a a-calculated terms")!.live;
+    for (let i = 0; i < 20; i++) {
+      const leave = new AbortController();
+      const asked = call("/rpc", { v: 1, op: "search", input: { text: "r" + i } }, leave.signal).catch(() => undefined);
+      queueMicrotask(() => leave.abort());
+      await asked;
+    }
+    expect((await ask("search", { text: "receptor" })).total).toBe(4);
+    expect(pool["slots"].get("a a-calculated terms")!.live).toBe(index);
+  });
+
+  test("one person can wait for four answers at a time, and asking who they are still works", async () => {
+    const { signIn } = server();
+    const { ask, call } = await signIn("Reader");
+    const replies = await Promise.all([...Array.from({ length: 6 }, () => ask("catalog")), call("/session").then(response => response.status)]);
+    expect(replies.filter(reply => typeof reply === "object" && reply.reason === "busy")).toHaveLength(2);
+    expect(replies.at(-1)).toBe(200);
+  });
+
+  test("a worker that stops is replaced", async () => {
+    const { signIn, pool, log } = server();
+    const { ask } = await signIn("Reader");
+    await ask("catalog");
+    pool["slots"].get("a a-calculated terms")!.live!.stop("Test");
+    expect((await ask("catalog")).complete).toBe(true);
+    expect(log).toEqual([{ event: "worker-stopped", detail: "Test" }]);
+  });
+
+  test("an index that nobody uses makes room for another", async () => {
+    const { signIn, pool } = server({ pool: { most: 1 } });
+    const [reader, reviewer] = [await signIn("Reader"), await signIn("Reviewer")];
+    for (const person of [reader, reviewer, reader]) expect((await person.ask("catalog")).complete).toBe(true);
+    expect(pool["slots"].size).toBe(1);
+  });
 });

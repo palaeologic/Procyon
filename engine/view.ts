@@ -1,44 +1,25 @@
+import { identifier, integer, list, map, oneOf, optional, shape, text } from "../contract/check.ts";
 import { LIMITS } from "../contract/explorer.ts";
 import type { View } from "../contract/session.ts";
-import { identifier } from "./load.ts";
 import { ENTITY, type Scope } from "./scope.ts";
 
-const LAYOUTS: readonly unknown[] = ["radial", "layers", "grid"] satisfies View["layout"][];
-export const VIEW_LIMITS = { steps: 40, pages: 80, positions: 500, hidden: 500 };
+const PAGES = 80;
+const kind = optional(oneOf("Original", "Calculated"));
+const place = (value: unknown) =>
+  Array.isArray(value) && value.length === 2 && value.every(number => Number.isFinite(number) && Math.abs(number) < 1e6);
+const isShaped = shape({
+  v: value => value === 1, seed: identifier, layout: oneOf("radial", "layers", "grid"), table: value => typeof value === "boolean",
+  steps: list(shape({
+    id: identifier, predicate: identifier, direction: oneOf("in", "out"), pages: integer(1, PAGES),
+    type: optional(identifier), origin: optional(text(1, 256)), kind,
+  }), 40),
+  path: optional(shape({ from: identifier, to: identifier, hops: integer(1, LIMITS.hops), kind })),
+  evidence: optional(text(1, 260)), positions: optional(map(identifier, place, 500)), hidden: optional(list(identifier, 500)),
+});
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
-const known = (value: unknown, fields: string[]): value is Record<string, unknown> =>
-  isObject(value) && Object.keys(value).every(key => fields.includes(key));
-
-/** Whether this is a view at all. Says nothing about what anyone may see. */
+/** Whether this is a view at all. It says nothing about what anyone may see. */
 export function isView(value: unknown): value is View {
-  if (!known(value, ["v", "seed", "steps", "layout", "table", "path", "evidence", "positions", "hidden"])) return false;
-  const { v, seed, steps, layout, table, path, evidence, positions = {}, hidden = [] } = value;
-  return v === 1 && identifier(seed) && LAYOUTS.includes(layout) && typeof table === "boolean" &&
-    Array.isArray(steps) && steps.length <= VIEW_LIMITS.steps && steps.every(isStep) &&
-    steps.reduce((sum, step) => sum + step.pages, 0) <= VIEW_LIMITS.pages &&
-    (path === undefined || isPath(path)) &&
-    (evidence === undefined || typeof evidence === "string" && evidence.length <= 260) &&
-    isObject(positions) && Object.keys(positions).length <= VIEW_LIMITS.positions &&
-    Object.entries(positions).every(([id, at]) => identifier(id) && Array.isArray(at) && at.length === 2 &&
-      at.every(number => Number.isFinite(number) && Math.abs(number as number) < 1e6)) &&
-    Array.isArray(hidden) && hidden.length <= VIEW_LIMITS.hidden && hidden.every(identifier);
-}
-
-function isStep(value: unknown): value is View["steps"][number] {
-  return known(value, ["id", "predicate", "direction", "type", "origin", "kind", "pages"]) &&
-    identifier(value.id) && identifier(value.predicate) && ["in", "out"].includes(value.direction as string) &&
-    (value.type === undefined || identifier(value.type)) &&
-    (value.origin === undefined || typeof value.origin === "string" && value.origin.length <= 256) &&
-    (value.kind === undefined || ["Original", "Calculated"].includes(value.kind as string)) &&
-    Number.isInteger(value.pages) && (value.pages as number) >= 1;
-}
-
-function isPath(value: unknown) {
-  return known(value, ["from", "to", "hops", "kind"]) && identifier(value.from) && identifier(value.to) &&
-    Number.isInteger(value.hops) && (value.hops as number) >= 1 && (value.hops as number) <= LIMITS.hops &&
-    (value.kind === undefined || ["Original", "Calculated"].includes(value.kind as string));
+  return isShaped(value) && (value as View).steps.reduce((sum, step) => sum + step.pages, 0) <= PAGES;
 }
 
 /**
@@ -52,8 +33,7 @@ export function visible(scope: Scope, view: View): View | undefined {
     return item !== undefined && scope.at.category[item] === ENTITY;
   };
   if (!sees(view.seed)) return undefined;
-  const { path, evidence, positions, hidden } = view;
-  const kept = Object.entries(positions ?? {}).filter(([id]) => sees(id));
+  const { path, evidence, positions = {}, hidden = [] } = view;
   const result: View = {
     v: 1, seed: view.seed, layout: view.layout, table: view.table,
     steps: view.steps.filter(({ id, predicate, direction }) => {
@@ -65,7 +45,8 @@ export function visible(scope: Scope, view: View): View | undefined {
   };
   if (path && sees(path.from) && sees(path.to)) result.path = path;
   if (evidence && scope.findFact(evidence) !== undefined) result.evidence = evidence;
+  const kept = Object.entries(positions).filter(([id]) => sees(id));
   if (kept.length) result.positions = Object.fromEntries(kept);
-  if (hidden?.some(sees)) result.hidden = hidden.filter(sees);
+  if (hidden.some(sees)) result.hidden = hidden.filter(sees);
   return result;
 }

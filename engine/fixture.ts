@@ -3,7 +3,7 @@ import type { Category, Note, Role } from "../contract/explorer.ts";
 import type { GraphEntry, GraphFile, Manifest, Policy } from "../contract/release.ts";
 import { digest } from "./digest.ts";
 import { load, type Released } from "./load.ts";
-import { readable } from "./readable.ts";
+import { earlier, readable } from "./readable.ts";
 
 type Triple = [subject: string, predicate: string, object: string];
 export interface Draft {
@@ -76,6 +76,26 @@ export function build(drafts: Draft[]): Fixture {
 
 export function open({ manifest, files }: Fixture, granted: string[], policy = openPolicy) {
   return load(readable(manifest, granted).map((entry): Released => ({ entry, file: files.get(entry.sha256)! })), policy);
+}
+
+/** Publishes `next` over `live`: a graph that changed, or whose evidence did, remembers what it replaced. */
+export function publish(live: Fixture, next: Fixture): Fixture {
+  const graphs = next.manifest.graphs.map(entry => {
+    const known = live.manifest.graphs.find(({ id }) => id === entry.id);
+    if (!known) return entry;
+    const { before, ...old } = known;
+    const same = known.sha256 === entry.sha256 &&
+      (entry.role === "records" || JSON.stringify(known.requires) === JSON.stringify(entry.requires));
+    return { ...entry, before: same ? before : old };
+  });
+  return { manifest: { ...next.manifest, graphs }, files: new Map([...live.files, ...next.files]) };
+}
+
+/** What an engine needs to compare versions. */
+export function history({ manifest, files }: Fixture, granted: string[]) {
+  return () => earlier(readable(manifest, granted)).map(({ graphs, compare }) => ({
+    compare, scope: load(graphs.map((entry): Released => ({ entry, file: files.get(entry.sha256)! })), openPolicy),
+  }));
 }
 
 /** Two record sets with different audiences, sharing one ontology. Set B adds one receptor to the same target. */

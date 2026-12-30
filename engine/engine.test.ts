@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { LIMITS, type Condition, type Inputs, type Op, type Reply } from "../contract/explorer.ts";
 import { Engine } from "./index.ts";
-import { build, EXTENDED, open, STANDARD, twoAudiences, type Draft } from "./fixture.ts";
+import { build, EXTENDED, history, open, publish, STANDARD, twoAudiences, type Draft, type Fixture } from "./fixture.ts";
 import { Run } from "./run.ts";
 import { digest } from "./digest.ts";
 
@@ -268,29 +268,56 @@ test("a deadline or a reader who left ends the work, and only a deadline counts 
 });
 
 describe("comparing versions", () => {
-  const before = twoAudiences(drafts => {
+  const older = twoAudiences(drafts => {
     drafts[1].facts = drafts[1].facts!.filter(([, , o]) => o !== "r10");
     drafts[1].facts.push(["t2", "recorded", "r1"]);
     drafts[1].values![0][2] = "Draft";
+    drafts[2].facts!.pop();
+    drafts[2].proofs!.pop();
     drafts[1].entry = { ...drafts[1].entry, version: "0" };
   });
-  const compared = (granted: string[], id?: string) => {
-    const reply = data(ask("changes", { id }, new Engine(open(twoAudiences(), granted), "s", () => open(before, granted))));
-    return reply.changes.map(({ change, fact }) => [change, fact.id.replace(/~.*/, "~")]);
+  const live = publish(older, twoAudiences());
+  const compared = (fixture: Fixture, granted: string[], id?: string) => {
+    const reply = data(ask("changes", { id }, new Engine(open(fixture, granted), "s", history(fixture, granted))));
+    return { before: reply.before.map(graph => `${graph.id}@${graph.version}`),
+      changes: reply.changes.map(({ change, fact }) => [change, fact.id.replace(/~.*/, "~")]) };
   };
 
   test("lists added and removed statements, for one record or for all of them", () => {
-    expect(compared(STANDARD, "t1")).toEqual([
-      ["Added", "a/t1/recorded/r10"], ["Added", "a/t1/status/~"], ["Removed", "a/t1/status/~"],
-    ]);
-    expect(compared(STANDARD, "r1")).toEqual([["Removed", "a/t2/recorded/r1"]]);
-    expect(compared(STANDARD)).toHaveLength(4);
-    expect(compared(EXTENDED)).toEqual(compared(STANDARD));
+    const calculated = ["Added", "a-calculated/t1/associated/r2"];
+    expect(compared(live, STANDARD, "t1")).toEqual({ before: ["a@0", "a-calculated@1"], changes: [
+      calculated, ["Added", "a/t1/recorded/r10"], ["Added", "a/t1/status/~"], ["Removed", "a/t1/status/~"],
+    ] });
+    expect(compared(live, STANDARD, "r1").changes).toEqual([["Removed", "a/t2/recorded/r1"]]);
+    expect(compared(live, STANDARD).changes).toHaveLength(5);
   });
 
-  test("gaining or losing access is not a change, and nothing to compare says so", () => {
-    const gained = new Engine(open(twoAudiences(), EXTENDED), "s", () => open(twoAudiences(), STANDARD));
-    expect(data(ask("changes", {}, gained))).toMatchObject({ changes: [], before: [{ id: "terms" }, { id: "a" }, { id: "a-calculated" }] });
-    expect(data(ask("changes", {}))).toEqual({ before: [], changes: [] });
+  test("says so when there is no earlier version", () => {
+    expect(compared(twoAudiences(), STANDARD)).toEqual({ before: [], changes: [] });
+    expect(ask("changes", { id: "ghost" }).reason).toBe("not-found");
+  });
+
+  test("doesn't change when only a hidden graph is released, however often", () => {
+    let later = live;
+    for (const version of ["2", "3", "4"]) {
+      later = publish(later, twoAudiences(drafts => {
+        drafts[3].facts!.pop();
+        drafts[3].items!.secret.label = "Hidden " + version;
+        drafts[3].entry = { ...drafts[3].entry, version };
+      }));
+      expect(compared(later, STANDARD)).toEqual(compared(live, STANDARD));
+    }
+    expect(compared(later, EXTENDED).before).toEqual(["a@0", "a-calculated@1", "b@3", "b-calculated@1"]);
+  });
+
+  test("compares conclusions with the definitions they were calculated from", () => {
+    const redefined = publish(live, twoAudiences(drafts => {
+      drafts[0].facts!.push(["near", "rdfs_subPropertyOf", "associated"]);
+      drafts[2].facts!.push(["r10", "associated", "plain"]);
+      drafts[2].proofs!.push(["rule_subproperty", [["r10", "near", "plain"]], [["near", "rdfs_subPropertyOf", "associated"]]]);
+    }));
+    expect(compared(redefined, STANDARD).changes).toEqual([
+      ["Added", "a-calculated/r10/associated/plain"], ["Added", "terms/near/rdfs_subPropertyOf/associated"],
+    ]);
   });
 });

@@ -1,3 +1,4 @@
+import { identifier } from "../contract/check.ts";
 import { SUBCLASS, TYPE, type GraphEntry, type GraphFile, type Policy } from "../contract/release.ts";
 import type { Note } from "../contract/explorer.ts";
 import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, Scope, type Columns } from "./scope.ts";
@@ -10,8 +11,6 @@ export interface Released { entry: GraphEntry; file: GraphFile }
 
 const ROLES = ["ontology", "records", "conclusions"];
 const REASONS: readonly string[] = ["missing", "repeated", "uncertain", "limit", "other"] satisfies Note["reason"][];
-export const identifier = (value: unknown): value is string =>
-  typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 
 /**
  * Builds the index for one exact set of graphs. It resolves every reference inside the

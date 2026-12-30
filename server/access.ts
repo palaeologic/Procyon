@@ -1,99 +1,96 @@
-import type { Bundle } from "../snapshot.ts";
-import { createHash, randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { identifier, list, map, oneOf, pattern, shape, text } from "../contract/check.ts";
+import { CAPABILITIES, type AccessAnswer, type AccessCatalog, type AccessQuestion, type Capability } from "../contract/session.ts";
+import { digest } from "../engine/digest.ts";
 
-export const token = () => randomBytes(32).toString("base64url");
-export const sha = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
-export const validId = (id: unknown): id is string =>
-  typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
-
+/** Who someone is: an issuer and the name it gave them. Never an email address, which can be reassigned. */
 export interface Identity { issuer: string; subject: string }
-export interface Decision {
-  graphs: string[];
-  capabilities: string[];
-  revision: string;
-}
-export interface Access {
+export const keyOf = ({ issuer, subject }: Identity) => digest(JSON.stringify([issuer, subject]));
+
+/** The exact graphs one person may read now, and what else they may do. */
+export interface Decision { graphs: string[]; capabilities: Capability[]; revision: string }
+export interface AccessProvider {
+  /** Rejects when it can't tell, which stops the answer. It never guesses. */
   decide(who: Identity): Promise<Decision>;
 }
-export const denied = (): Decision => ({ graphs: [], capabilities: [], revision: "none" });
-export const keyOf = (user: Identity) => sha(JSON.stringify([user.issuer, user.subject]));
 
-export function decision(input: unknown): Decision {
-  const d = input as Decision;
-  if (!d || !validId(d.revision) || !Array.isArray(d.graphs) ||
-      !d.graphs.every(validId) || !Array.isArray(d.capabilities) ||
-      !d.capabilities.every(validId) || !d.capabilities.includes("read") || !d.graphs.length) return denied();
-  return { graphs: [...new Set(d.graphs)].sort(),
-    capabilities: [...new Set(d.capabilities)].sort(), revision: d.revision };
+export const NOTHING: Decision = { graphs: [], capabilities: [], revision: "none" };
+
+function decision(graphs: string[], capabilities: Capability[]): Decision {
+  if (!graphs.length || !capabilities.includes("read")) return NOTHING;
+  const [exact, able] = [[...new Set(graphs)].sort(), CAPABILITIES.filter(one => capabilities.includes(one))];
+  return { graphs: exact, capabilities: able, revision: digest([...exact, "", ...able].join("\n")).slice(0, 32) };
 }
 
-// Read on each request. Multiple matching entries are ambiguous and cannot be merged.
-export class Catalog implements Access {
-  constructor(private load: () => Promise<(Identity & Decision)[]>) {}
+const capability = oneOf(...CAPABILITIES);
+const isCatalog = shape({
+  v: value => value === 1, roles: map(identifier, list(capability)), audiences: map(identifier, list(identifier)),
+  people: list(shape({ issuer: text(1, 2048), subject: text(1, 256), roles: list(identifier), audiences: list(identifier) })),
+});
+
+/** Resolves one person. Two entries for them, or a role or audience that isn't defined, means no access. */
+export function resolve(catalog: AccessCatalog, who: Identity): Decision {
+  const [person, ...others] = catalog.people.filter(one => one.issuer === who.issuer && one.subject === who.subject);
+  if (!person || others.length) return NOTHING;
+  const roles = person.roles.map(role => Object.hasOwn(catalog.roles, role) ? catalog.roles[role] : undefined);
+  const audiences = person.audiences.map(name => Object.hasOwn(catalog.audiences, name) ? catalog.audiences[name] : undefined);
+  if (![...roles, ...audiences].every(found => found !== undefined)) return NOTHING;
+  return decision(audiences.flat() as string[], roles.flat() as Capability[]);
+}
+
+/** The built-in catalog. It is read again whenever the file changes, so an edit works at once. */
+export class CatalogFile implements AccessProvider {
+  private known?: { mark: string; catalog: AccessCatalog };
+
+  constructor(private readonly path: string) {}
+
   async decide(who: Identity) {
-    const matches = (await this.load()).filter(a => a.issuer === who.issuer && a.subject === who.subject);
-    return matches.length === 1 ? decision(matches[0]) : denied();
-  }
-}
-
-export function secureUrl(value: string) {
-  const u = new URL(value);
-  if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash) throw Error("HTTPS required");
-  return u;
-}
-
-export class HostAccess implements Access {
-  constructor(private url: URL, private credential: string) {
-    secureUrl(url.href);
-    if (!credential) throw Error("Missing host credential");
-  }
-  async decide(who: Identity) {
-    const response = await fetch(this.url, {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(1500),
-      headers: { "content-type": "application/json", authorization: "Bearer " + this.credential },
-      body: JSON.stringify({ v: 1, issuer: who.issuer, subject: who.subject }),
-    });
-    if (!response.ok) throw Error("Permission service unavailable");
-    const result = await response.json() as Identity & { v: number; expiresAt: string };
-    if (result.v !== 1 || result.issuer !== who.issuer || result.subject !== who.subject ||
-        !(Date.parse(result.expiresAt) > Date.now() + 3000)) return denied();
-    return decision(result);
-  }
-}
-
-export interface ReleaseSource {
-  read(): Promise<{ current: Bundle; previous?: Bundle }>;
-  late(): Promise<string[]>;
-}
-
-/** A trusted external pin binds the catalog, projection and RDF bytes as a unit.
- * Hosts provide one exact scope per serving environment. */
-export class MountedRelease implements ReleaseSource {
-  constructor(private root: string, private pin: string, private priorPin?: string) {}
-  private async open(name: string, pin: string): Promise<Bundle> {
-    const data = await readFile(resolve(this.root, name + ".json"));
-    if (!pin || sha(data) !== pin) throw Error("Release pin mismatch");
-    const result: Bundle = JSON.parse(data.toString());
-    if (result.v !== 1 || result.validation !== "passed" ||
-        result.graphs.some(g => g.state !== "released") ||
-        sha(await readFile(resolve(this.root, name + ".nq"))) !== result.rdfChecksum)
-      throw Error("Unusable release");
-    return result;
-  }
-  async read() {
-    return { current: await this.open("current", this.pin),
-      previous: this.priorPin ? await this.open("previous", this.priorPin) : undefined };
-  }
-  async late(): Promise<string[]> {
-    try {
-      const flags = JSON.parse(await readFile(resolve(this.root, "failed.json"), "utf8"));
-      if (!Array.isArray(flags) || !flags.every(validId)) throw Error("Bad freshness status");
-      return flags;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
-      throw e;
+    const { ino, size, mtimeNs } = await stat(this.path, { bigint: true });
+    const mark = [ino, size, mtimeNs].join("-");
+    if (this.known?.mark !== mark) {
+      const catalog: unknown = JSON.parse(await readFile(this.path, "utf8"));
+      if (!isCatalog(catalog)) throw new Error("The access catalog is not valid");
+      this.known = { mark, catalog: catalog as AccessCatalog };
     }
+    return resolve(this.known.catalog, who);
+  }
+}
+
+const isAnswer = shape({
+  v: value => value === 1, issuer: text(1, 2048), subject: text(1, 256), graphs: list(identifier),
+  capabilities: list(capability), revision: pattern(/^[\x21-\x7e]{1,128}$/), expiresAt: pattern(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/),
+});
+
+/** Asks a host's permission service. Its answer is used as it is, and never widened. */
+export class PermissionService implements AccessProvider {
+  /** Long enough to check twice within one request, short enough that nobody notices. */
+  private static readonly KEEP = 5000;
+  private readonly recent = new Map<string, { until: number; answer: Promise<Decision> }>();
+
+  constructor(private readonly url: URL, private readonly token: string) {}
+
+  async decide(who: Identity) {
+    const key = keyOf(who), now = Date.now();
+    for (const [old, { until }] of this.recent) if (until <= now) this.recent.delete(old);
+    const known = this.recent.get(key);
+    if (known) return known.answer;
+    const asked = { until: now + PermissionService.KEEP, answer: this.ask(who) };
+    this.recent.set(key, asked);
+    asked.answer.catch(() => { if (this.recent.get(key) === asked) this.recent.delete(key); });
+    return asked.answer;
+  }
+
+  private async ask({ issuer, subject }: Identity): Promise<Decision> {
+    const question: AccessQuestion = { v: 1, issuer, subject };
+    const response = await fetch(this.url, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(1500), body: JSON.stringify(question),
+      headers: { "content-type": "application/json", authorization: "Bearer " + this.token },
+    });
+    if (!response.ok) throw new Error("The permission service refused to answer");
+    const answer: unknown = await response.json();
+    if (!isAnswer(answer)) throw new Error("The permission service gave an unusable answer");
+    const { graphs, capabilities, expiresAt, ...about } = answer as AccessAnswer;
+    if (about.issuer !== issuer || about.subject !== subject) throw new Error("The permission service answered about someone else");
+    return Date.parse(expiresAt) > Date.now() + PermissionService.KEEP ? decision(graphs, capabilities) : NOTHING;
   }
 }

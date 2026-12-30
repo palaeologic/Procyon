@@ -1,27 +1,20 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { LIMITS, type Op, type Page, type Request } from "../contract/explorer.ts";
-import { identifier } from "./load.ts";
+import { identifier, integer, oneOf, optional, pattern, record, shape, text, type Shape } from "../contract/check.ts";
 import { Stopped } from "./run.ts";
 
-type Check = (value: unknown) => boolean;
-type Shape = Record<string, Check>;
-
-const optional = (check: Check): Check => value => value === undefined || check(value);
-const oneOf = (...allowed: string[]): Check => value => typeof value === "string" && allowed.includes(value);
-const integer = (min: number, max: number): Check => value =>
-  Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
 /** Any text will do: it is only ever compared, never interpreted. */
-const words: Check = value => typeof value === "string" && value.length <= LIMITS.text && !/\p{Cc}/u.test(value);
-const factId: Check = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,64}(\/[A-Za-z0-9_-]{1,64}){3}$/.test(value);
+const words = text(0, LIMITS.text);
+const factId = pattern(/^[A-Za-z0-9_-]{1,64}(\/[A-Za-z0-9_-]{1,64}){3}$/);
 
 const direction = oneOf("in", "out");
 const page: Shape = {
   limit: optional(integer(1, LIMITS.maxPage)),
-  cursor: optional(value => typeof value === "string" && /^[A-Za-z0-9._-]{1,128}$/.test(value)),
+  cursor: optional(pattern(/^[A-Za-z0-9._-]{1,128}$/)),
 };
 const place: Shape = {
   type: optional(identifier),
-  origin: optional(value => typeof value === "string" && value.length > 0 && value.length <= 256),
+  origin: optional(text(1, 256)),
 };
 const filters: Shape = { ...place, kind: optional(oneOf("Original", "Calculated")) };
 
@@ -42,13 +35,13 @@ const SHAPES: Record<Op, Shape> = {
   changes: { ...page, id: optional(identifier) },
 };
 
-const LINK: Shape = {
+const link = shape({
   predicate: identifier, direction, type: optional(identifier), item: optional(identifier),
   count: optional(value => value === "none" || integer(1, 1_000_000)(value)), where: optional(Array.isArray),
-};
-const VALUE: Shape = {
+});
+const comparison = shape({
   predicate: identifier, test: oneOf("present", "absent", "is", "contains", "from", "to"), value: optional(words),
-};
+});
 
 /** How many conditions there are, nested ones included. Infinity when any is malformed. */
 function conditions(value: unknown, depth: number): number {
@@ -58,9 +51,9 @@ function conditions(value: unknown, depth: number): number {
     if (!record(condition)) return Infinity;
     if ("test" in condition) {
       const compares = condition.test !== "present" && condition.test !== "absent";
-      if (!matches(condition, VALUE) || compares !== (condition.value !== undefined)) return Infinity;
+      if (!comparison(condition) || compares !== (condition.value !== undefined)) return Infinity;
     } else {
-      if (!matches(condition, LINK)) return Infinity;
+      if (!link(condition)) return Infinity;
       if (condition.where !== undefined) count += conditions(condition.where, depth - 1);
     }
     count++;
@@ -68,22 +61,12 @@ function conditions(value: unknown, depth: number): number {
   return count;
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-}
-
-/** Every field is known and valid. An unexpected one is refused, never ignored. */
-function matches(value: unknown, shape: Shape): boolean {
-  return record(value) && Object.keys(value).every(key => Object.hasOwn(shape, key)) &&
-    Object.entries(shape).every(([key, check]) => check(value[key]));
-}
-
 export function valid(request: unknown): request is Request {
   return record(request) && request.v === 1 &&
     typeof request.op === "string" && Object.hasOwn(SHAPES, request.op) &&
     Object.keys(request).every(key => ["v", "op", "input", "snapshot"].includes(key)) &&
     (request.snapshot === undefined || identifier(request.snapshot)) &&
-    matches(request.input, SHAPES[request.op as Op]);
+    shape(SHAPES[request.op as Op])(request.input);
 }
 
 /** One text per question, whatever order its fields came in. */
