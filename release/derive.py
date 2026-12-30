@@ -193,8 +193,10 @@ class Derivation:
 
     def __init__(self, records: Sequence[Fact], values: Sequence[Value], ontology: Sequence[Fact],
                  rules: Iterable[Rule], direct: Callable[[Sequence[Fact]], Iterable[Candidate]],
-                 ) -> None:
+                 values_clash: bool) -> None:
         self._records, self._values, self._ontology = records, values, ontology
+        # Whether it is a contradiction if two different values would have to be the same.
+        self._values_clash = values_clash
         # What follows from a fact by the rules that need no other.
         self._direct = direct
         plans = [_Plan(rule) for rule in rules]
@@ -261,8 +263,7 @@ class Derivation:
         if target == NOTHING:
             self._clash(subject, rule, premises)
         elif isinstance(subject, tuple) and isinstance(target, tuple) and predicate == SAME:
-            # Two values can't turn out to be the same, so one of them is wrong.
-            if subject != target:
+            if self._values_clash and subject != target:
                 self._clash(premises[0][0], rule, premises)
         elif not isinstance(subject, tuple) and not isinstance(target, tuple) and (
                 predicate != SAME or subject != target):

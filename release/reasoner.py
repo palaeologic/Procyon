@@ -65,7 +65,8 @@ def infer(records: Sequence[Fact], ontology: Sequence[Fact], rules: Collection[s
         for value in values for kind, path in ways.starts.get(value[1], {}).items())
     derivation = Derivation(records, values, ontology, [
         *_standard(ontology, rules),
-        *(rule for rule in own if described is None or _mentions_only(rule, described))], direct)
+        *(rule for rule in own if described is None or _mentions_only(rule, described))],
+        direct, "rule_contradictions" in rules)
     derivation.run(conclusions, from_values)
     conclusions, cut_short, contradictions = derivation.result()
     return Inference(conclusions, unfinished, cut_short, contradictions)

@@ -78,7 +78,8 @@ def text_of(rule: Rule) -> str:
     """The one form in which a released ontology holds a rule."""
     conditions = [_pattern_text(pattern) for pattern in rule.when]
     for comparison, left, right in rule.tests:
-        other = f"({', '.join(map(_term_text, right))})" if comparison == "IN" else _term_text(right)
+        other = _term_text(right) if comparison != "IN" else (
+            f"({', '.join(map(_term_text, right))})")
         conditions.append(f"FILTER({_term_text(left)} {comparison} {other})")
     return f"IF {{ {' . '.join(conditions)} }} THEN {{ {_pattern_text(rule.then)} }}"
 
@@ -312,7 +313,8 @@ class Reader:
         if self._kind() == "iri":
             iri = self._next()[1:-1]
         else:
-            prefix, _, rest = self._take("name", "an address or a name with a prefix").partition(":")
+            name = self._take("name", "an address or a name with a prefix")
+            prefix, _, rest = name.partition(":")
             if prefix + ":" not in self._prefixes:
                 self._fail("a prefix that no PREFIX line explains")
             iri = self._prefixes[prefix + ":"] + rest

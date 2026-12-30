@@ -122,9 +122,11 @@ class Wording:
 
 def contradiction(premises: Iterable[Statement], reason: str, name: Callable[[str], str]) -> str:
     """What doesn't fit together, for the note on the record."""
-    told = [f"“{name(one[0])} is {an(name(one[2]))}”" if one[1] == TYPE else
-            f"“{name(one[0])} → {name(one[1])} → "
-            f"{name(one[2]) if len(one) == 3 else shorten(one[2])}”" for one in premises]
+    told = []
+    for subject, predicate, target, *value in premises:
+        end = shorten(target) if value else name(target)
+        told.append(f"“{name(subject)} is {an(end)}”" if predicate == TYPE
+                    else f"“{name(subject)} → {name(predicate)} → {end}”")
     how = {1: "can't be true", 2: "can't both be true"}.get(len(told), "can't all be true")
     return f"{listed(told)} {how}. {reason}"
 

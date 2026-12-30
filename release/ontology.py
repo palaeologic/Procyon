@@ -6,6 +6,7 @@ from pyoxigraph import NamedNode, Triple
 
 from .content import Content
 from .errors import Problems
+from .owl import Axioms
 from .rules import Reader, Rule, WrittenRule, identified
 from .terms import (
     CHAIN, CHARACTERISTICS, COMMON, CONCLUDES, DCTERMS, DIFFERENT, DISJOINT, DISJOINT_PROPERTY,
@@ -41,9 +42,12 @@ ALWAYS_DECLARED = RULES.keys() - NEEDS.values() | {"rule_contradictions"}
 class Ontology:
     """`content` for release, plus what record graphs need in order to be read against it."""
 
-    def __init__(self, content: Content, own_rules: list[Rule], left_out: int) -> None:
+    def __init__(self, content: Content, own_rules: list[Rule], left_out: int,
+                 unused: dict[str, int]) -> None:
         self.content = content
+        # How many statements have no effect, and what those in OWL would have said, by kind.
         self.left_out = left_out
+        self.unused = unused
         self.classes = {key for key, kind in content.categories.items()
                         if kind == "class" and key not in CHARACTERISTICS}
         self.relationships = {
@@ -62,8 +66,9 @@ def read_ontology(name: str, statements: Collection[Triple], names: Names,
     content = Content()
     declared = _categories(name, statements, problems)
     known = declared | {term.iri: "relationship" for key, term in COMMON.items() if key != TYPE}
-    left_out = 0
-    for subject, predicate, target in statements:
+    rest = []
+    for statement in statements:
+        subject, predicate, target = statement
         iri = subject.value if isinstance(subject, NamedNode) else ""
         if predicate.value == RDF + "type":
             used = declared.get(iri) is not None and (
@@ -77,16 +82,23 @@ def read_ontology(name: str, statements: Collection[Triple], names: Names,
                 plain_text(name, texts, names.id(iri), target, problems)
         else:
             used = _relate(content, known, iri, predicate.value, target, names, rules)
-        left_out += not used
+        if not used:
+            rest.append(statement)
     content.categories = {names.id(iri): category for iri, category in declared.items()}
-    own_rules = [_add_rule(content, written, names) for written in own]
+    axioms = Axioms(rest, known, {iri: content.labels.get(names.id(iri), "") for iri in declared},
+                    _attributes(content, statements, names), rules)
+    stated = {(names.id(one), key, names.id(other)) for one, key, other in axioms.facts}
+    content.facts += stated.difference(content.facts)
+    # The words that people give a rule count more than those made from an axiom.
+    rules_by_key = axioms.rules | {written.rule.key: written for written in own}
+    own_rules = [_add_rule(content, written, names) for written in rules_by_key.values()]
     problems.add(name, "definition without a label",
                  len(content.categories.keys() - content.labels.keys()))
     problems.add(name, "identifier shared by two IRIs", names.collisions)
     problems.stop_if_any()
     _declare_standard(content, rules)
     content.arrange()
-    return Ontology(content, own_rules, left_out)
+    return Ontology(content, own_rules, axioms.left_out, dict(axioms.unused))
 
 
 def enabled_rules(statements: Iterable[Triple]) -> set[str]:
@@ -122,6 +134,15 @@ def _categories(name: str, statements: Iterable[Triple], problems: Problems) -> 
         if found.setdefault(subject.value, category) != category:
             problems.add(name, "both a class and a relationship")
     return found
+
+
+def _attributes(content: Content, statements: Iterable[Triple], names: Names) -> dict[str, str]:
+    """The relationships that lead to values, each with its datatype if there is only one."""
+    found = {subject.value: "" for subject, predicate, target in statements
+             if predicate.value == RDF + "type" and isinstance(subject, NamedNode)
+             and target == NamedNode(OWL + "DatatypeProperty")}
+    return found | {names.iri(key): datatype for key, predicate, datatype, *_ in content.values
+                    if predicate == RANGE}
 
 
 def _characterise(content: Content, declared: dict[str, str], iri: str, target: object,
