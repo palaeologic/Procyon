@@ -274,6 +274,15 @@ function container(root: string, problems: string[]): Component[] {
   });
 }
 
+/** Files in this repository that were made from someone else's work. */
+function files(root: string, problems: string[]): Component[] {
+  if (!existsSync(join(root, "notices/files.json"))) return [];
+  return Object.entries<Part>(json(join(root, "notices/files.json"))).map(([path, { name, version, licence, source, note, texts }]) => {
+    if (!existsSync(join(root, path))) problems.push(`${path}: listed in notices/files.json but missing`);
+    return { id: `file:${path}`, group: "app", name, version, licence, source, note, texts: texts.map(one => text(root, one, path, problems)) };
+  });
+}
+
 /** Code that a component carries inside it and its own metadata doesn't mention. */
 function parts(root: string, components: Component[], problems: string[]): Component[] {
   const lists: Record<string, { version: string; parts: Part[] }> = json(join(root, "notices/parts.json"));
@@ -303,6 +312,7 @@ export function inventory(root: string): { components: Component[]; policy: Poli
     ...python(root, "requirements-dev.txt", "development", policy, problems),
     ...container(root, problems),
     ...["requirements.txt", "requirements-source.txt"].flatMap(file => python(root, `examples/django-lab/${file}`, "example", policy, problems)),
+    ...files(root, problems),
   ];
   for (const component of components) {
     const supplied = policy.supplied?.find(entry => entry.package === component.id);
@@ -341,7 +351,7 @@ export function assess(component: Component, policy: Policy): Verdict {
 // Output
 
 const SECTIONS: [Group, string, string][] = [
-  ["app", "App and server", "These npm packages are built into `dist/`."],
+  ["app", "App and server", "These npm packages, and files made from the work of others, are built into `dist/`."],
   ["release", "Release step", "`python -m release` uses these Python packages. `requirements.txt` installs them. They are not in the container."],
   ["container", "Bun and the container", "Bun runs the server and all development commands. The container recipe adds the three libraries that Bun needs. [packaging/README.md](packaging/README.md) says where to get the sources and how to relink them."],
   ["development", "Development only", "These packages check and test Procyon. Procyon doesn't distribute them, so their texts are not repeated here. Each package carries its own."],

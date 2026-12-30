@@ -1,7 +1,7 @@
 import { identifier } from "../contract/check.ts";
 import { EQUIVALENT_CLASS, MOST_STEPS, OTHER_NAME, SUBCLASS, TYPE, type GraphEntry, type GraphFile, type Policy } from "../contract/release.ts";
 import type { Note } from "../contract/explorer.ts";
-import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, Scope, type Columns } from "./scope.ts";
+import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, Scope, type Columns, type Coordinate } from "./scope.ts";
 import { fold, sortKey } from "./text.ts";
 
 /** Safe to log: it names a graph and a check, never anything from the data. */
@@ -35,7 +35,7 @@ export function load(released: Released[], policy: Policy): Scope {
     text: names.searchText(), rank, byRank,
     ...facts, ...indexEdges(names.ids.length, facts, rank),
     ...values,
-    notes: readNotes(parts, places, names, guard),
+    notes: readNotes(parts, places, names, guard), coordinates: names.coordinates,
     ...readProofs(parts, places, facts, names, placeOf),
   };
   return new Scope(parts.map(part => part.entry), columns, names.index);
@@ -62,6 +62,19 @@ function contentGuard({ prohibited }: Policy) {
 }
 type Guard = ReturnType<typeof contentGuard>;
 
+const GEO = "http://www.w3.org/2003/01/geo/wgs84_pos#", GEOSPARQL = "http://www.opengis.net/ont/geosparql#";
+const COORDINATES = new Map<string, Coordinate>([
+  [GEO + "lat", "latitude"], [GEO + "long", "longitude"], [GEO + "location", "geometry"],
+  [GEOSPARQL + "asWKT", "point"], [GEOSPARQL + "hasGeometry", "geometry"], [GEOSPARQL + "hasDefaultGeometry", "geometry"],
+  ...["http", "https"].flatMap((scheme): [string, Coordinate][] =>
+    [[scheme + "://schema.org/latitude", "latitude"], [scheme + "://schema.org/longitude", "longitude"], [scheme + "://schema.org/geo", "geometry"]]),
+]);
+/** Standard terms, or an attribute that is plainly called latitude or longitude, as an export from a database has it. */
+function coordinateOf(iri: string, label: string): Coordinate | undefined {
+  const [, latitude, longitude] = /^(?:decimal )?(?:(lat|latitude)|(lng|lon|long|longitude))$/i.exec(label.trim()) ?? [];
+  return COORDINATES.get(iri) ?? (latitude ? "latitude" : longitude ? "longitude" : undefined);
+}
+
 /** Every item in the scope. The first graph that declares one gives it its label. */
 class Names {
   readonly ids: string[] = [];
@@ -72,6 +85,7 @@ class Names {
   readonly alsoIn = new Map<number, number[]>();
   readonly codes = new Map<number, string>();
   readonly descriptions = new Map<number, string>();
+  readonly coordinates = new Map<number, Coordinate>();
   readonly index = new Map<string, number>();
   private readonly aliases = new Map<number, string[]>();
 
@@ -91,6 +105,8 @@ class Names {
       check(ontology ? category > ENTITY : true, part, "has a term of an unknown kind");
       if (ontology) guard.term(file.iris![t], part);
       place[t] = this.declare(id, guard.text(file.labels[t], part), category, graph, part);
+      const coordinate = category === RELATIONSHIP ? coordinateOf(file.iris![t], file.labels[t]) : undefined;
+      if (coordinate) this.coordinates.set(place[t], coordinate);
     }
     const needed = entry.requires.map(({ id }) => parts.findIndex(other => other.entry.id === id));
     for (let t = declared; t < file.terms.length; t++) {

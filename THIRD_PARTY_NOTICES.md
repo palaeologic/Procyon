@@ -6,7 +6,7 @@ Procyon itself is under the [MIT License](LICENSE). This file lists the code of 
 
 ## App and server
 
-These npm packages are built into `dist/`.
+These npm packages, and files made from the work of others, are built into `dist/`.
 
 | Name | Version | Licence | Texts |
 |---|---|---|---|
@@ -19,17 +19,20 @@ These npm packages are built into `dist/`.
 | [react](https://github.com/react/react) | 19.3.1 | MIT | [7](#text-7) |
 | [react-dom](https://github.com/react/react) | 19.3.1 | MIT | [7](#text-7) |
 | [scheduler](https://github.com/react/react) | 0.28.0 | MIT | [7](#text-7) |
+| [World Atlas TopoJSON](https://github.com/topojson/world-atlas) | 2.0.2 | ISC | [8](#text-8) |
+
+- World Atlas TopoJSON: scripts/world.ts made the outline behind the map, `web/world.txt`, from it. The data itself is from Natural Earth, which is in the public domain.
 
 ### Inside cytoscape
 
 | Name | Version | Licence | Texts |
 |---|---|---|---|
-| [Bezier curve generator](https://github.com/gre/bezier-easing) | not stated | MIT | [8](#text-8) |
-| [heap](https://github.com/qiao/heap.js) | 0.2.7 | MIT | [9](#text-9) |
-| [jQuery event object](https://github.com/jquery/jquery) | not stated | MIT | [10](#text-10) |
-| [Lodash](https://github.com/lodash/lodash) | 4.17 | MIT | [11](#text-11) |
-| [Runge-Kutta spring generator (Framer.js)](https://github.com/koenbok/Framer) | not stated | MIT | [12](#text-12) |
-| [Thenable](https://github.com/rse/thenable) | 1.1.1 | MIT | [13](#text-13) |
+| [Bezier curve generator](https://github.com/gre/bezier-easing) | not stated | MIT | [9](#text-9) |
+| [heap](https://github.com/qiao/heap.js) | 0.2.7 | MIT | [10](#text-10) |
+| [jQuery event object](https://github.com/jquery/jquery) | not stated | MIT | [11](#text-11) |
+| [Lodash](https://github.com/lodash/lodash) | 4.17 | MIT | [12](#text-12) |
+| [Runge-Kutta spring generator (Framer.js)](https://github.com/koenbok/Framer) | not stated | MIT | [13](#text-13) |
+| [Thenable](https://github.com/rse/thenable) | 1.1.1 | MIT | [14](#text-14) |
 
 - Bezier curve generator: Copied into cytoscape's source.
 - heap: Bundled by cytoscape's build.
@@ -42,99 +45,99 @@ These npm packages are built into `dist/`.
 
 | Name | Version | Licence | Texts |
 |---|---|---|---|
-| [aho-corasick](https://crates.io/crates/aho-corasick/1.1.5) | 1.1.5 | Unlicense OR MIT | [14](#text-14) |
-| [allocator-api2](https://crates.io/crates/allocator-api2/0.2.22) | 0.2.22 | MIT OR Apache-2.0 | [15](#text-15) |
-| [approx](https://crates.io/crates/approx/0.5.1) | 0.5.1 | Apache-2.0 | [16](#text-16) |
-| [block-buffer](https://crates.io/crates/block-buffer/0.12.2) | 0.12.2 | MIT OR Apache-2.0 | [17](#text-17) |
-| [byteorder](https://crates.io/crates/byteorder/1.5.1) | 1.5.1 | Unlicense OR MIT | [14](#text-14) |
-| [bytes](https://crates.io/crates/bytes/1.12.2) | 1.12.2 | MIT | [18](#text-18) |
-| [cfg-if](https://crates.io/crates/cfg-if/1.0.5) | 1.0.5 | MIT OR Apache-2.0 | [19](#text-19) |
-| [chacha20](https://crates.io/crates/chacha20/0.10.2) | 0.10.2 | MIT OR Apache-2.0 | [20](#text-20) |
-| [console_error_panic_hook](https://crates.io/crates/console_error_panic_hook/0.1.7) | 0.1.7 | Apache-2.0 OR MIT | [21](#text-21) |
-| [const-oid](https://crates.io/crates/const-oid/0.10.3) | 0.10.3 | Apache-2.0 OR MIT | [22](#text-22) |
-| [crossbeam-deque](https://crates.io/crates/crossbeam-deque/0.8.8) | 0.8.8 | MIT OR Apache-2.0 | [23](#text-23) |
-| [crossbeam-epoch](https://crates.io/crates/crossbeam-epoch/0.9.21) | 0.9.21 | MIT OR Apache-2.0 | [23](#text-23) |
-| [crossbeam-utils](https://crates.io/crates/crossbeam-utils/0.8.23) | 0.8.23 | MIT OR Apache-2.0 | [23](#text-23) |
-| [crypto-common](https://crates.io/crates/crypto-common/0.2.2) | 0.2.2 | MIT OR Apache-2.0 | [24](#text-24) |
-| [dashmap](https://crates.io/crates/dashmap/6.2.1) | 6.2.1 | MIT | [25](#text-25) |
-| [digest](https://crates.io/crates/digest/0.11.3) | 0.11.3 | MIT OR Apache-2.0 | [26](#text-26) |
-| [earcutr](https://crates.io/crates/earcutr/0.4.3) | 0.4.3 | ISC | [27](#text-27) |
-| [either](https://crates.io/crates/either/1.19.0) | 1.19.0 | MIT OR Apache-2.0 | [28](#text-28) |
-| [equivalent](https://crates.io/crates/equivalent/1.0.3) | 1.0.3 | Apache-2.0 OR MIT | [29](#text-29) |
-| [float_next_after](https://crates.io/crates/float_next_after/1.0.0) | 1.0.0 | MIT | [30](#text-30) |
-| [foldhash](https://crates.io/crates/foldhash/0.2.0) | 0.2.0 | Zlib | [31](#text-31) |
-| [futures-core](https://crates.io/crates/futures-core/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | [32](#text-32) |
-| [futures-task](https://crates.io/crates/futures-task/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | [32](#text-32) |
-| [futures-util](https://crates.io/crates/futures-util/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | [32](#text-32) |
-| [geo](https://crates.io/crates/geo/0.31.0) | 0.31.0 | MIT OR Apache-2.0 | [33](#text-33) |
-| [geo-traits](https://crates.io/crates/geo-traits/0.3.0) | 0.3.0 | MIT OR Apache-2.0 | [33](#text-33) |
-| [geo-types](https://crates.io/crates/geo-types/0.7.21) | 0.7.21 | MIT OR Apache-2.0 | [33](#text-33) |
-| [geographiclib-rs](https://crates.io/crates/geographiclib-rs/0.2.7) | 0.2.7 | MIT | [34](#text-34) |
-| [geojson](https://crates.io/crates/geojson/1.0.0) | 1.0.0 | MIT OR Apache-2.0 | [35](#text-35) |
-| [getrandom](https://crates.io/crates/getrandom/0.4.4) | 0.4.4 | MIT OR Apache-2.0 | [36](#text-36) |
-| [hash32](https://crates.io/crates/hash32/0.3.1) | 0.3.1 | MIT OR Apache-2.0 | [37](#text-37) |
-| [hashbrown](https://crates.io/crates/hashbrown/0.14.5) | 0.14.5 | MIT OR Apache-2.0 | [38](#text-38) |
-| [hashbrown](https://crates.io/crates/hashbrown/0.16.1) | 0.16.1 | MIT OR Apache-2.0 | [38](#text-38) |
-| [heapless](https://crates.io/crates/heapless/0.8.0) | 0.8.0 | MIT OR Apache-2.0 | [39](#text-39) |
-| [hex](https://crates.io/crates/hex/0.4.3) | 0.4.3 | MIT OR Apache-2.0 | [40](#text-40) |
-| [hybrid-array](https://crates.io/crates/hybrid-array/0.4.15) | 0.4.15 | MIT OR Apache-2.0 | [41](#text-41) |
-| [i_float](https://crates.io/crates/i_float/1.15.0) | 1.15.0 | MIT | [42](#text-42) |
-| [i_key_sort](https://crates.io/crates/i_key_sort/0.6.0) | 0.6.0 | MIT | [43](#text-43) |
-| [i_overlay](https://crates.io/crates/i_overlay/4.0.7) | 4.0.7 | MIT | [42](#text-42) |
-| [i_shape](https://crates.io/crates/i_shape/1.14.0) | 1.14.0 | MIT | [42](#text-42) |
-| [i_tree](https://crates.io/crates/i_tree/0.16.0) | 0.16.0 | MIT | [43](#text-43) |
-| [itertools](https://crates.io/crates/itertools/0.11.0) | 0.11.0 | MIT OR Apache-2.0 | [28](#text-28) |
-| [itoa](https://crates.io/crates/itoa/1.0.19) | 1.0.19 | MIT OR Apache-2.0 | [15](#text-15) |
-| [js-sys](https://crates.io/crates/js-sys/0.3.107) | 0.3.107 | MIT OR Apache-2.0 | [19](#text-19) |
+| [aho-corasick](https://crates.io/crates/aho-corasick/1.1.5) | 1.1.5 | Unlicense OR MIT | [15](#text-15) |
+| [allocator-api2](https://crates.io/crates/allocator-api2/0.2.22) | 0.2.22 | MIT OR Apache-2.0 | [16](#text-16) |
+| [approx](https://crates.io/crates/approx/0.5.1) | 0.5.1 | Apache-2.0 | [17](#text-17) |
+| [block-buffer](https://crates.io/crates/block-buffer/0.12.2) | 0.12.2 | MIT OR Apache-2.0 | [18](#text-18) |
+| [byteorder](https://crates.io/crates/byteorder/1.5.1) | 1.5.1 | Unlicense OR MIT | [15](#text-15) |
+| [bytes](https://crates.io/crates/bytes/1.12.2) | 1.12.2 | MIT | [19](#text-19) |
+| [cfg-if](https://crates.io/crates/cfg-if/1.0.5) | 1.0.5 | MIT OR Apache-2.0 | [20](#text-20) |
+| [chacha20](https://crates.io/crates/chacha20/0.10.2) | 0.10.2 | MIT OR Apache-2.0 | [21](#text-21) |
+| [console_error_panic_hook](https://crates.io/crates/console_error_panic_hook/0.1.7) | 0.1.7 | Apache-2.0 OR MIT | [22](#text-22) |
+| [const-oid](https://crates.io/crates/const-oid/0.10.3) | 0.10.3 | Apache-2.0 OR MIT | [23](#text-23) |
+| [crossbeam-deque](https://crates.io/crates/crossbeam-deque/0.8.8) | 0.8.8 | MIT OR Apache-2.0 | [24](#text-24) |
+| [crossbeam-epoch](https://crates.io/crates/crossbeam-epoch/0.9.21) | 0.9.21 | MIT OR Apache-2.0 | [24](#text-24) |
+| [crossbeam-utils](https://crates.io/crates/crossbeam-utils/0.8.23) | 0.8.23 | MIT OR Apache-2.0 | [24](#text-24) |
+| [crypto-common](https://crates.io/crates/crypto-common/0.2.2) | 0.2.2 | MIT OR Apache-2.0 | [25](#text-25) |
+| [dashmap](https://crates.io/crates/dashmap/6.2.1) | 6.2.1 | MIT | [26](#text-26) |
+| [digest](https://crates.io/crates/digest/0.11.3) | 0.11.3 | MIT OR Apache-2.0 | [27](#text-27) |
+| [earcutr](https://crates.io/crates/earcutr/0.4.3) | 0.4.3 | ISC | [28](#text-28) |
+| [either](https://crates.io/crates/either/1.19.0) | 1.19.0 | MIT OR Apache-2.0 | [29](#text-29) |
+| [equivalent](https://crates.io/crates/equivalent/1.0.3) | 1.0.3 | Apache-2.0 OR MIT | [30](#text-30) |
+| [float_next_after](https://crates.io/crates/float_next_after/1.0.0) | 1.0.0 | MIT | [31](#text-31) |
+| [foldhash](https://crates.io/crates/foldhash/0.2.0) | 0.2.0 | Zlib | [32](#text-32) |
+| [futures-core](https://crates.io/crates/futures-core/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | [33](#text-33) |
+| [futures-task](https://crates.io/crates/futures-task/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | [33](#text-33) |
+| [futures-util](https://crates.io/crates/futures-util/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | [33](#text-33) |
+| [geo](https://crates.io/crates/geo/0.31.0) | 0.31.0 | MIT OR Apache-2.0 | [34](#text-34) |
+| [geo-traits](https://crates.io/crates/geo-traits/0.3.0) | 0.3.0 | MIT OR Apache-2.0 | [34](#text-34) |
+| [geo-types](https://crates.io/crates/geo-types/0.7.21) | 0.7.21 | MIT OR Apache-2.0 | [34](#text-34) |
+| [geographiclib-rs](https://crates.io/crates/geographiclib-rs/0.2.7) | 0.2.7 | MIT | [35](#text-35) |
+| [geojson](https://crates.io/crates/geojson/1.0.0) | 1.0.0 | MIT OR Apache-2.0 | [36](#text-36) |
+| [getrandom](https://crates.io/crates/getrandom/0.4.4) | 0.4.4 | MIT OR Apache-2.0 | [37](#text-37) |
+| [hash32](https://crates.io/crates/hash32/0.3.1) | 0.3.1 | MIT OR Apache-2.0 | [38](#text-38) |
+| [hashbrown](https://crates.io/crates/hashbrown/0.14.5) | 0.14.5 | MIT OR Apache-2.0 | [39](#text-39) |
+| [hashbrown](https://crates.io/crates/hashbrown/0.16.1) | 0.16.1 | MIT OR Apache-2.0 | [39](#text-39) |
+| [heapless](https://crates.io/crates/heapless/0.8.0) | 0.8.0 | MIT OR Apache-2.0 | [40](#text-40) |
+| [hex](https://crates.io/crates/hex/0.4.3) | 0.4.3 | MIT OR Apache-2.0 | [41](#text-41) |
+| [hybrid-array](https://crates.io/crates/hybrid-array/0.4.15) | 0.4.15 | MIT OR Apache-2.0 | [42](#text-42) |
+| [i_float](https://crates.io/crates/i_float/1.15.0) | 1.15.0 | MIT | [43](#text-43) |
+| [i_key_sort](https://crates.io/crates/i_key_sort/0.6.0) | 0.6.0 | MIT | [44](#text-44) |
+| [i_overlay](https://crates.io/crates/i_overlay/4.0.7) | 4.0.7 | MIT | [43](#text-43) |
+| [i_shape](https://crates.io/crates/i_shape/1.14.0) | 1.14.0 | MIT | [43](#text-43) |
+| [i_tree](https://crates.io/crates/i_tree/0.16.0) | 0.16.0 | MIT | [44](#text-44) |
+| [itertools](https://crates.io/crates/itertools/0.11.0) | 0.11.0 | MIT OR Apache-2.0 | [29](#text-29) |
+| [itoa](https://crates.io/crates/itoa/1.0.19) | 1.0.19 | MIT OR Apache-2.0 | [16](#text-16) |
+| [js-sys](https://crates.io/crates/js-sys/0.3.107) | 0.3.107 | MIT OR Apache-2.0 | [20](#text-20) |
 | [json-event-parser](https://crates.io/crates/json-event-parser/0.2.3) | 0.2.3 | MIT OR Apache-2.0 | [6](#text-6) |
-| [libm](https://crates.io/crates/libm/0.2.16) | 0.2.16 | MIT | [44](#text-44) |
-| [lock_api](https://crates.io/crates/lock_api/0.4.14) | 0.4.14 | MIT OR Apache-2.0 | [45](#text-45) |
-| [log](https://crates.io/crates/log/0.4.35) | 0.4.35 | MIT OR Apache-2.0 | [46](#text-46) |
-| [md-5](https://crates.io/crates/md-5/0.11.0) | 0.11.0 | MIT OR Apache-2.0 | [47](#text-47) |
-| [memchr](https://crates.io/crates/memchr/2.8.4) | 2.8.4 | Unlicense OR MIT | [14](#text-14) |
-| [num-traits](https://crates.io/crates/num-traits/0.2.19) | 0.2.19 | MIT OR Apache-2.0 | [46](#text-46) |
-| [once_cell](https://crates.io/crates/once_cell/1.21.4) | 1.21.4 | MIT OR Apache-2.0 | [15](#text-15) |
-| [oxilangtag](https://crates.io/crates/oxilangtag/0.1.6) | 0.1.6 | MIT | [48](#text-48) |
+| [libm](https://crates.io/crates/libm/0.2.16) | 0.2.16 | MIT | [45](#text-45) |
+| [lock_api](https://crates.io/crates/lock_api/0.4.14) | 0.4.14 | MIT OR Apache-2.0 | [46](#text-46) |
+| [log](https://crates.io/crates/log/0.4.35) | 0.4.35 | MIT OR Apache-2.0 | [47](#text-47) |
+| [md-5](https://crates.io/crates/md-5/0.11.0) | 0.11.0 | MIT OR Apache-2.0 | [48](#text-48) |
+| [memchr](https://crates.io/crates/memchr/2.8.4) | 2.8.4 | Unlicense OR MIT | [15](#text-15) |
+| [num-traits](https://crates.io/crates/num-traits/0.2.19) | 0.2.19 | MIT OR Apache-2.0 | [47](#text-47) |
+| [once_cell](https://crates.io/crates/once_cell/1.21.4) | 1.21.4 | MIT OR Apache-2.0 | [16](#text-16) |
+| [oxilangtag](https://crates.io/crates/oxilangtag/0.1.6) | 0.1.6 | MIT | [49](#text-49) |
 | [oxiri](https://crates.io/crates/oxiri/0.2.11) | 0.2.11 | MIT OR Apache-2.0 | [6](#text-6) |
-| [parking_lot_core](https://crates.io/crates/parking_lot_core/0.9.12) | 0.9.12 | MIT OR Apache-2.0 | [45](#text-45) |
-| [peg](https://crates.io/crates/peg/0.8.6) | 0.8.6 | MIT | [49](#text-49) |
-| [peg-runtime](https://crates.io/crates/peg-runtime/0.8.6) | 0.8.6 | MIT | [49](#text-49) |
-| [pin-project-lite](https://crates.io/crates/pin-project-lite/0.2.19) | 0.2.19 | Apache-2.0 OR MIT | [15](#text-15) |
-| [quick-xml](https://crates.io/crates/quick-xml/0.42.0) | 0.42.0 | MIT | [50](#text-50) |
-| [rand](https://crates.io/crates/rand/0.10.4) | 0.10.4 | MIT OR Apache-2.0 | [51](#text-51) |
-| [rand_core](https://crates.io/crates/rand_core/0.10.1) | 0.10.1 | MIT OR Apache-2.0 | [52](#text-52) |
-| [rayon](https://crates.io/crates/rayon/1.12.0) | 1.12.0 | MIT OR Apache-2.0 | [35](#text-35) |
-| [rayon-core](https://crates.io/crates/rayon-core/1.13.0) | 1.13.0 | MIT OR Apache-2.0 | [35](#text-35) |
-| [regex](https://crates.io/crates/regex/1.13.2) | 1.13.2 | MIT OR Apache-2.0 | [46](#text-46) |
-| [regex-automata](https://crates.io/crates/regex-automata/0.4.19) | 0.4.19 | MIT OR Apache-2.0 | [46](#text-46) |
-| [regex-syntax](https://crates.io/crates/regex-syntax/0.8.12) | 0.8.12 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 | [46](#text-46), [53](#text-53) |
-| [robust](https://crates.io/crates/robust/1.2.0) | 1.2.0 | MIT OR Apache-2.0 | [54](#text-54) |
-| [rstar](https://crates.io/crates/rstar/0.12.2) | 0.12.2 | MIT OR Apache-2.0 | [55](#text-55) |
-| [Rust standard library](https://github.com/rust-lang/rust/tree/1.100.1) | 1.100.1 | MIT OR Apache-2.0 | [56](#text-56) |
-| [rustc-hash](https://crates.io/crates/rustc-hash/2.1.4) | 2.1.4 | Apache-2.0 OR MIT | [15](#text-15) |
-| [ryu-js](https://crates.io/crates/ryu-js/1.0.4) | 1.0.4 | Apache-2.0 OR BSL-1.0 | [57](#text-57) |
-| [scopeguard](https://crates.io/crates/scopeguard/1.2.0) | 1.2.0 | MIT OR Apache-2.0 | [58](#text-58) |
-| [serde](https://crates.io/crates/serde/1.0.229) | 1.0.229 | MIT OR Apache-2.0 | [15](#text-15) |
-| [serde_core](https://crates.io/crates/serde_core/1.0.229) | 1.0.229 | MIT OR Apache-2.0 | [15](#text-15) |
-| [serde_json](https://crates.io/crates/serde_json/1.0.157) | 1.0.157 | MIT OR Apache-2.0 | [15](#text-15) |
-| [sha1](https://crates.io/crates/sha1/0.11.0) | 0.11.0 | MIT OR Apache-2.0 | [47](#text-47) |
-| [sha2](https://crates.io/crates/sha2/0.11.3) | 0.11.3 | MIT OR Apache-2.0 | [47](#text-47) |
-| [siphasher](https://crates.io/crates/siphasher/1.0.4) | 1.0.4 | MIT OR Apache-2.0 | [15](#text-15) |
-| [slab](https://crates.io/crates/slab/0.4.12) | 0.4.12 | MIT | [59](#text-59) |
-| [smallvec](https://crates.io/crates/smallvec/1.16.6) | 1.16.6 | MIT OR Apache-2.0 | [60](#text-60) |
-| [spade](https://crates.io/crates/spade/2.15.1) | 2.15.1 | MIT OR Apache-2.0 | [61](#text-61) |
-| [stable_deref_trait](https://crates.io/crates/stable_deref_trait/1.2.1) | 1.2.1 | MIT OR Apache-2.0 | [62](#text-62) |
-| [thiserror](https://crates.io/crates/thiserror/1.0.69) | 1.0.69 | MIT OR Apache-2.0 | [15](#text-15) |
-| [thiserror](https://crates.io/crates/thiserror/2.0.21) | 2.0.21 | MIT OR Apache-2.0 | [15](#text-15) |
-| [tinyvec](https://crates.io/crates/tinyvec/1.13.3) | 1.13.3 | Zlib OR Apache-2.0 OR MIT | [15](#text-15) |
-| [tokio](https://crates.io/crates/tokio/1.54.1) | 1.54.1 | MIT | [63](#text-63) |
-| [typenum](https://crates.io/crates/typenum/1.20.1) | 1.20.1 | MIT OR Apache-2.0 | [64](#text-64) |
-| [unicode-ident](https://crates.io/crates/unicode-ident/1.0.27) | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | [15](#text-15), [65](#text-65) |
-| [wasm-bindgen](https://crates.io/crates/wasm-bindgen/0.2.130) | 0.2.130 | MIT OR Apache-2.0 | [19](#text-19) |
-| [wasm-bindgen-futures](https://crates.io/crates/wasm-bindgen-futures/0.4.80) | 0.4.80 | MIT OR Apache-2.0 | [19](#text-19) |
-| [wasm-bindgen-shared](https://crates.io/crates/wasm-bindgen-shared/0.2.130) | 0.2.130 | MIT OR Apache-2.0 | [19](#text-19) |
-| [wkt](https://crates.io/crates/wkt/0.15.0) | 0.15.0 | MIT OR Apache-2.0 | [33](#text-33) |
-| [zmij](https://crates.io/crates/zmij/1.0.23) | 1.0.23 | MIT | [15](#text-15) |
+| [parking_lot_core](https://crates.io/crates/parking_lot_core/0.9.12) | 0.9.12 | MIT OR Apache-2.0 | [46](#text-46) |
+| [peg](https://crates.io/crates/peg/0.8.6) | 0.8.6 | MIT | [50](#text-50) |
+| [peg-runtime](https://crates.io/crates/peg-runtime/0.8.6) | 0.8.6 | MIT | [50](#text-50) |
+| [pin-project-lite](https://crates.io/crates/pin-project-lite/0.2.19) | 0.2.19 | Apache-2.0 OR MIT | [16](#text-16) |
+| [quick-xml](https://crates.io/crates/quick-xml/0.42.0) | 0.42.0 | MIT | [51](#text-51) |
+| [rand](https://crates.io/crates/rand/0.10.4) | 0.10.4 | MIT OR Apache-2.0 | [52](#text-52) |
+| [rand_core](https://crates.io/crates/rand_core/0.10.1) | 0.10.1 | MIT OR Apache-2.0 | [53](#text-53) |
+| [rayon](https://crates.io/crates/rayon/1.12.0) | 1.12.0 | MIT OR Apache-2.0 | [36](#text-36) |
+| [rayon-core](https://crates.io/crates/rayon-core/1.13.0) | 1.13.0 | MIT OR Apache-2.0 | [36](#text-36) |
+| [regex](https://crates.io/crates/regex/1.13.2) | 1.13.2 | MIT OR Apache-2.0 | [47](#text-47) |
+| [regex-automata](https://crates.io/crates/regex-automata/0.4.19) | 0.4.19 | MIT OR Apache-2.0 | [47](#text-47) |
+| [regex-syntax](https://crates.io/crates/regex-syntax/0.8.12) | 0.8.12 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 | [47](#text-47), [54](#text-54) |
+| [robust](https://crates.io/crates/robust/1.2.0) | 1.2.0 | MIT OR Apache-2.0 | [55](#text-55) |
+| [rstar](https://crates.io/crates/rstar/0.12.2) | 0.12.2 | MIT OR Apache-2.0 | [56](#text-56) |
+| [Rust standard library](https://github.com/rust-lang/rust/tree/1.100.1) | 1.100.1 | MIT OR Apache-2.0 | [57](#text-57) |
+| [rustc-hash](https://crates.io/crates/rustc-hash/2.1.4) | 2.1.4 | Apache-2.0 OR MIT | [16](#text-16) |
+| [ryu-js](https://crates.io/crates/ryu-js/1.0.4) | 1.0.4 | Apache-2.0 OR BSL-1.0 | [58](#text-58) |
+| [scopeguard](https://crates.io/crates/scopeguard/1.2.0) | 1.2.0 | MIT OR Apache-2.0 | [59](#text-59) |
+| [serde](https://crates.io/crates/serde/1.0.229) | 1.0.229 | MIT OR Apache-2.0 | [16](#text-16) |
+| [serde_core](https://crates.io/crates/serde_core/1.0.229) | 1.0.229 | MIT OR Apache-2.0 | [16](#text-16) |
+| [serde_json](https://crates.io/crates/serde_json/1.0.157) | 1.0.157 | MIT OR Apache-2.0 | [16](#text-16) |
+| [sha1](https://crates.io/crates/sha1/0.11.0) | 0.11.0 | MIT OR Apache-2.0 | [48](#text-48) |
+| [sha2](https://crates.io/crates/sha2/0.11.3) | 0.11.3 | MIT OR Apache-2.0 | [48](#text-48) |
+| [siphasher](https://crates.io/crates/siphasher/1.0.4) | 1.0.4 | MIT OR Apache-2.0 | [16](#text-16) |
+| [slab](https://crates.io/crates/slab/0.4.12) | 0.4.12 | MIT | [60](#text-60) |
+| [smallvec](https://crates.io/crates/smallvec/1.16.6) | 1.16.6 | MIT OR Apache-2.0 | [61](#text-61) |
+| [spade](https://crates.io/crates/spade/2.15.1) | 2.15.1 | MIT OR Apache-2.0 | [62](#text-62) |
+| [stable_deref_trait](https://crates.io/crates/stable_deref_trait/1.2.1) | 1.2.1 | MIT OR Apache-2.0 | [63](#text-63) |
+| [thiserror](https://crates.io/crates/thiserror/1.0.69) | 1.0.69 | MIT OR Apache-2.0 | [16](#text-16) |
+| [thiserror](https://crates.io/crates/thiserror/2.0.21) | 2.0.21 | MIT OR Apache-2.0 | [16](#text-16) |
+| [tinyvec](https://crates.io/crates/tinyvec/1.13.3) | 1.13.3 | Zlib OR Apache-2.0 OR MIT | [16](#text-16) |
+| [tokio](https://crates.io/crates/tokio/1.54.1) | 1.54.1 | MIT | [64](#text-64) |
+| [typenum](https://crates.io/crates/typenum/1.20.1) | 1.20.1 | MIT OR Apache-2.0 | [65](#text-65) |
+| [unicode-ident](https://crates.io/crates/unicode-ident/1.0.27) | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | [16](#text-16), [66](#text-66) |
+| [wasm-bindgen](https://crates.io/crates/wasm-bindgen/0.2.130) | 0.2.130 | MIT OR Apache-2.0 | [20](#text-20) |
+| [wasm-bindgen-futures](https://crates.io/crates/wasm-bindgen-futures/0.4.80) | 0.4.80 | MIT OR Apache-2.0 | [20](#text-20) |
+| [wasm-bindgen-shared](https://crates.io/crates/wasm-bindgen-shared/0.2.130) | 0.2.130 | MIT OR Apache-2.0 | [20](#text-20) |
+| [wkt](https://crates.io/crates/wkt/0.15.0) | 0.15.0 | MIT OR Apache-2.0 | [34](#text-34) |
+| [zmij](https://crates.io/crates/zmij/1.0.23) | 1.0.23 | MIT | [16](#text-16) |
 
 - geo: The crate has no licence file. This is the one from its repository.
 - geo-traits: The crate has no licence file. This is the one from its repository.
@@ -149,18 +152,18 @@ These npm packages are built into `dist/`.
 
 | Name | Version | Licence | Texts |
 |---|---|---|---|
-| [html5rdf](https://github.com/RDFLib/html5rdf) | 1.2.1 | MIT | [66](#text-66), [67](#text-67) |
-| [importlib-metadata](https://github.com/python/importlib_metadata) | 9.0.1 | Apache-2.0 | [68](#text-68) |
-| [isodate](https://github.com/gweis/isodate/) | 0.7.2 | BSD-3-Clause | [69](#text-69) |
-| [owlrl](https://github.com/RDFLib/OWL-RL) | 7.6.2 | W3C-20150513 | [70](#text-70) |
-| [packaging](https://github.com/pypa/packaging) | 26.4 | Apache-2.0 OR BSD-2-Clause | [71](#text-71), [57](#text-57), [72](#text-72) |
-| [prettytable](https://github.com/prettytable/prettytable) | 3.18.0 | BSD-3-Clause | [73](#text-73) |
+| [html5rdf](https://github.com/RDFLib/html5rdf) | 1.2.1 | MIT | [67](#text-67), [68](#text-68) |
+| [importlib-metadata](https://github.com/python/importlib_metadata) | 9.0.1 | Apache-2.0 | [69](#text-69) |
+| [isodate](https://github.com/gweis/isodate/) | 0.7.2 | BSD-3-Clause | [70](#text-70) |
+| [owlrl](https://github.com/RDFLib/OWL-RL) | 7.6.2 | W3C-20150513 | [71](#text-71) |
+| [packaging](https://github.com/pypa/packaging) | 26.4 | Apache-2.0 OR BSD-2-Clause | [72](#text-72), [58](#text-58), [73](#text-73) |
+| [prettytable](https://github.com/prettytable/prettytable) | 3.18.0 | BSD-3-Clause | [74](#text-74) |
 | [pyoxigraph](https://github.com/oxigraph/oxigraph/tree/v0.5.14/python) | 0.5.14 | MIT OR Apache-2.0 | [6](#text-6) |
-| [pyparsing](https://github.com/pyparsing/pyparsing) | 3.3.4 | MIT | [74](#text-74) |
-| [pyshacl](https://github.com/RDFLib/pySHACL) | 0.40.2 | Apache-2.0 | [16](#text-16) |
-| [rdflib](https://github.com/RDFLib/rdflib) | 7.6.0 | BSD-3-Clause | [75](#text-75) |
-| [wcwidth](https://github.com/jquast/wcwidth) | 0.9.6 | MIT | [76](#text-76) |
-| [zipp](https://github.com/jaraco/zipp) | 4.1.2 | MIT | [77](#text-77) |
+| [pyparsing](https://github.com/pyparsing/pyparsing) | 3.3.4 | MIT | [75](#text-75) |
+| [pyshacl](https://github.com/RDFLib/pySHACL) | 0.40.2 | Apache-2.0 | [17](#text-17) |
+| [rdflib](https://github.com/RDFLib/rdflib) | 7.6.0 | BSD-3-Clause | [76](#text-76) |
+| [wcwidth](https://github.com/jquast/wcwidth) | 0.9.6 | MIT | [77](#text-77) |
+| [zipp](https://github.com/jaraco/zipp) | 4.1.2 | MIT | [78](#text-78) |
 
 ## Bun and the container
 
@@ -168,10 +171,10 @@ Bun runs the server and all development commands. The container recipe adds the 
 
 | Name | Version | Licence | Texts |
 |---|---|---|---|
-| [Bun](https://github.com/oven-sh/bun/tree/bun-v1.5.0) | 1.5.0 | MIT | [78](#text-78), [79](#text-79) |
-| [libgcc_s](https://github.com/alpinelinux/aports/tree/7fa6e7fd3465c5ff89cc33a56d20bf4d59105aaf/main/gcc) | 15.2.0-r2 | GPL-3.0-or-later WITH GCC-exception-3.1 (approved) | [80](#text-80), [81](#text-81), [82](#text-82), [83](#text-83) |
-| [libstdc++](https://github.com/alpinelinux/aports/tree/7fa6e7fd3465c5ff89cc33a56d20bf4d59105aaf/main/gcc) | 15.2.0-r2 | GPL-3.0-or-later WITH GCC-exception-3.1 (approved) | [80](#text-80), [81](#text-81), [82](#text-82), [83](#text-83) |
-| [musl](https://github.com/alpinelinux/aports/tree/0792e2389e1ab4afe2d114bcc3daabcafe0931c3/main/musl) | 1.2.5-r25 | MIT | [84](#text-84) |
+| [Bun](https://github.com/oven-sh/bun/tree/bun-v1.5.0) | 1.5.0 | MIT | [79](#text-79), [80](#text-80) |
+| [libgcc_s](https://github.com/alpinelinux/aports/tree/7fa6e7fd3465c5ff89cc33a56d20bf4d59105aaf/main/gcc) | 15.2.0-r2 | GPL-3.0-or-later WITH GCC-exception-3.1 (approved) | [81](#text-81), [82](#text-82), [83](#text-83), [84](#text-84) |
+| [libstdc++](https://github.com/alpinelinux/aports/tree/7fa6e7fd3465c5ff89cc33a56d20bf4d59105aaf/main/gcc) | 15.2.0-r2 | GPL-3.0-or-later WITH GCC-exception-3.1 (approved) | [81](#text-81), [82](#text-82), [83](#text-83), [84](#text-84) |
+| [musl](https://github.com/alpinelinux/aports/tree/0792e2389e1ab4afe2d114bcc3daabcafe0931c3/main/musl) | 1.2.5-r25 | MIT | [85](#text-85) |
 
 - Bun: Bun's repository says that Bun itself is MIT-licensed and holds no separate MIT text, so the standard terms are added here. The parts inside Bun are listed below.
 - libgcc_s: Container only. Built by Alpine Linux, unmodified.
@@ -182,72 +185,72 @@ Bun runs the server and all development commands. The container recipe adds the 
 
 | Name | Version | Licence | Texts |
 |---|---|---|---|
-| [base64](https://github.com/aklomp/base64) | as in Bun 1.5.0 | BSD-2-Clause | [85](#text-85) |
-| [base64 (crate)](https://crates.io/crates/base64/0.22.1) | 0.22.1 | MIT OR Apache-2.0 | [86](#text-86) |
-| [bcrypt](https://crates.io/crates/bcrypt/0.19.0) | 0.19.0 | MIT | [87](#text-87) |
-| [blake2](https://crates.io/crates/blake2/0.10.6) | 0.10.6 | MIT OR Apache-2.0 | [88](#text-88) |
-| [blake2b_simd](https://crates.io/crates/blake2b_simd/1.0.4) | 1.0.4 | MIT | [89](#text-89) |
-| [blowfish](https://crates.io/crates/blowfish/0.9.1) | 0.9.1 | MIT OR Apache-2.0 | [90](#text-90) |
-| [BoringSSL](https://github.com/oven-sh/boringssl/tree/3b0ec9f1c48faf732ff266a876053a503da3cb2d) | 3b0ec9f1c48f | Apache-2.0 | [91](#text-91) |
-| [Brotli](https://github.com/google/brotli) | as in Bun 1.5.0 | MIT | [92](#text-92) |
-| [bstr](https://crates.io/crates/bstr/1.12.1) | 1.12.1 | MIT OR Apache-2.0 | [93](#text-93), [94](#text-94) |
-| [c-ares](https://github.com/c-ares/c-ares) | as in Bun 1.5.0 | MIT | [95](#text-95) |
-| [constant_time_eq](https://crates.io/crates/constant_time_eq/0.4.2) | 0.4.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | [96](#text-96) |
-| [crossbeam-utils](https://crates.io/crates/crossbeam-utils/0.8.21) | 0.8.21 | MIT OR Apache-2.0 | [23](#text-23) |
-| [cssparser](https://crates.io/crates/cssparser/0.36.0) | 0.36.0 | MPL-2.0 (approved) | [97](#text-97) |
-| [cssparser-macros](https://crates.io/crates/cssparser-macros/0.6.1) | 0.6.1 | MPL-2.0 (approved) | [97](#text-97) |
-| [digest](https://crates.io/crates/digest/0.10.7) | 0.10.7 | MIT OR Apache-2.0 | [98](#text-98) |
-| [dtoa-short](https://crates.io/crates/dtoa-short/0.3.5) | 0.3.5 | MPL-2.0 (approved) | [97](#text-97) |
-| [encoding_rs](https://crates.io/crates/encoding_rs/0.8.35) | 0.8.35 | (Apache-2.0 OR MIT) AND BSD-3-Clause | [99](#text-99), [100](#text-100) |
-| [enum-map](https://crates.io/crates/enum-map/2.7.3) | 2.7.3 | MIT OR Apache-2.0 | [79](#text-79) |
-| [esbuild](https://github.com/evanw/esbuild) | as in Bun 1.5.0 | MIT | [101](#text-101) |
-| [foldhash](https://crates.io/crates/foldhash/0.1.5) | 0.1.5, 0.2.0 | Zlib | [31](#text-31) |
-| [generic-array](https://crates.io/crates/generic-array/0.14.7) | 0.14.7 | MIT | [102](#text-102) |
-| [getrandom](https://crates.io/crates/getrandom/0.4.2) | 0.4.2 | MIT OR Apache-2.0 | [36](#text-36) |
-| [hashbrown](https://crates.io/crates/hashbrown/0.15.5) | 0.15.5, 0.16.1, 0.17.0 | MIT OR Apache-2.0 | [38](#text-38) |
-| [Highway](https://github.com/google/highway/tree/2607d3b5b0113992fe84d3848859eae13b3b52c1) | 2607d3b5b011 | Apache-2.0 OR BSD-3-Clause | [103](#text-103) |
-| [ICU](https://github.com/unicode-org/icu/tree/release-79.1) | 79 | Unicode-3.0 | [104](#text-104) |
-| [itoa](https://crates.io/crates/itoa/1.0.18) | 1.0.18 | MIT OR Apache-2.0 | [15](#text-15) |
-| [keccak](https://crates.io/crates/keccak/0.1.6) | 0.1.6 | MIT OR Apache-2.0 | [105](#text-105) |
-| [libarchive](https://github.com/libarchive/libarchive) | as in Bun 1.5.0 | BSD-2-Clause | [106](#text-106) |
-| [libc](https://crates.io/crates/libc/0.2.186) | 0.2.186 | MIT OR Apache-2.0 | [107](#text-107) |
-| [libdeflate](https://github.com/ebiggers/libdeflate) | as in Bun 1.5.0 | MIT | [108](#text-108) |
-| [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) | as in Bun 1.5.0 | IJG AND BSD-3-Clause AND Zlib | [109](#text-109), [110](#text-110) |
-| [libspng](https://github.com/randy408/libspng) | as in Bun 1.5.0 | BSD-2-Clause | [111](#text-111) |
-| [libuv](https://github.com/libuv/libuv) | as in Bun 1.5.0 | MIT | [112](#text-112) |
-| [libwebp](https://github.com/webmproject/libwebp) | as in Bun 1.5.0 | BSD-3-Clause | [113](#text-113) |
-| [llhttp](https://github.com/nodejs/llhttp) | as in Bun 1.5.0 | MIT | [114](#text-114) |
-| [LLVM libc++abi](https://github.com/llvm/llvm-project) | as in Bun 1.5.0 | Apache-2.0 WITH LLVM-exception | [115](#text-115) |
-| [lol-html](https://github.com/oven-sh/lol-html/tree/725ce499aa9b71e38b7a2d0a9fbb6d7294a4079e) | 725ce499aa9b | BSD-3-Clause | [116](#text-116) |
-| [ls-hpack](https://github.com/litespeedtech/ls-hpack) | as in Bun 1.5.0 | MIT | [117](#text-117) |
-| [ls-qpack](https://github.com/litespeedtech/ls-qpack/tree/91567706c41c0d97ab8dc576873ecd472d7869fa) | 91567706c41c | MIT | [117](#text-117) |
-| [lsquic](https://github.com/litespeedtech/lsquic/tree/f52c00172e04f9b889ab9e28d21e5d1805133cfb) | f52c00172e04 | MIT AND BSD-3-Clause | [118](#text-118), [119](#text-119) |
-| [memchr](https://crates.io/crates/memchr/2.8.0) | 2.8.0 | Unlicense OR MIT | [14](#text-14) |
-| [mimalloc](https://github.com/microsoft/mimalloc) | as in Bun 1.5.0 | MIT | [120](#text-120) |
-| [mime](https://crates.io/crates/mime/0.3.17) | 0.3.17 | MIT OR Apache-2.0 | [121](#text-121) |
-| [Mozilla root certificates](https://github.com/oven-sh/bun/blob/bun-v1.5.0/packages/bun-usockets/certdata.txt) | as in Bun 1.5.0 | MPL-2.0 (approved) | [97](#text-97) |
-| [Node.js](https://github.com/nodejs/node) | as in Bun 1.5.0 | MIT | [122](#text-122) |
-| [phf, phf_shared](https://crates.io/crates/phf/0.13.1) | 0.13.1 | MIT | [123](#text-123) |
-| [picohttpparser](https://github.com/h2o/picohttpparser) | as in Bun 1.5.0 | MIT OR Artistic-1.0-Perl | [124](#text-124) |
-| [Rust standard library](https://github.com/rust-lang/rust) | as in Bun 1.5.0 | MIT OR Apache-2.0 | [56](#text-56) |
-| [rust-argon2](https://github.com/sru-systems/rust-argon2/tree/ed81866f163f0c7026aa6fd8388adf37242eb32a) | ed81866f163f | MIT OR Apache-2.0 | [125](#text-125) |
-| [rustc-demangle](https://github.com/rust-lang/rustc-demangle) | as in Bun 1.5.0 | MIT OR Apache-2.0 | [19](#text-19) |
-| [scopeguard](https://crates.io/crates/scopeguard/1.2.0) | 1.2.0 | MIT OR Apache-2.0 | [58](#text-58) |
-| [selectors](https://crates.io/crates/selectors/0.33.0) | 0.33.0 | MPL-2.0 (approved) | [97](#text-97) |
-| [servo_arc](https://crates.io/crates/servo_arc/0.4.3) | 0.4.3 | MIT OR Apache-2.0 | [15](#text-15) |
-| [sha3](https://crates.io/crates/sha3/0.10.9) | 0.10.9 | MIT OR Apache-2.0 | [126](#text-126) |
-| [simdutf](https://github.com/simdutf/simdutf) | as in Bun 1.5.0 | Apache-2.0 OR MIT | [127](#text-127) |
-| [smallvec](https://crates.io/crates/smallvec/1.15.1) | 1.15.1 | MIT OR Apache-2.0 | [60](#text-60) |
-| [SQLite](https://sqlite.org/copyright.html) | 3.54.1 | blessing | [128](#text-128) |
-| [stb_image](https://github.com/nothings/stb) | as in Bun 1.5.0 | MIT OR Unlicense | [129](#text-129) |
-| [subtle](https://crates.io/crates/subtle/2.6.1) | 2.6.1 | BSD-3-Clause | [130](#text-130) |
-| [TinyCC](https://github.com/oven-sh/tinycc/tree/05f0fafaa3be31e31d7b4b5c17dc60f62c991171) | 05f0fafaa3be | LGPL-2.0-or-later (approved) | [131](#text-131) |
-| [uSockets and uWebSockets](https://github.com/uNetworking/uWebSockets) | as in Bun 1.5.0 | Apache-2.0 | [16](#text-16) |
-| [uucode](https://github.com/jacobsandlund/uucode) | as in Bun 1.5.0 | MIT | [132](#text-132) |
-| [WebKit](https://github.com/oven-sh/WebKit/tree/98ba5155977261a0fdb17431816ab17b7fff031b) | 98ba51559772 | BSD-2-Clause AND LGPL-2.0-or-later AND LGPL-2.1-or-later (approved) | [133](#text-133), [134](#text-134), [135](#text-135) |
-| [zeroize](https://crates.io/crates/zeroize/1.8.2) | 1.8.2 | MIT OR Apache-2.0 | [136](#text-136) |
-| [zlib-ng](https://github.com/zlib-ng/zlib-ng) | as in Bun 1.5.0 | Zlib | [137](#text-137) |
-| [Zstandard](https://github.com/facebook/zstd) | as in Bun 1.5.0 | BSD-3-Clause OR GPL-2.0-only | [138](#text-138) |
+| [base64](https://github.com/aklomp/base64) | as in Bun 1.5.0 | BSD-2-Clause | [86](#text-86) |
+| [base64 (crate)](https://crates.io/crates/base64/0.22.1) | 0.22.1 | MIT OR Apache-2.0 | [87](#text-87) |
+| [bcrypt](https://crates.io/crates/bcrypt/0.19.0) | 0.19.0 | MIT | [88](#text-88) |
+| [blake2](https://crates.io/crates/blake2/0.10.6) | 0.10.6 | MIT OR Apache-2.0 | [89](#text-89) |
+| [blake2b_simd](https://crates.io/crates/blake2b_simd/1.0.4) | 1.0.4 | MIT | [90](#text-90) |
+| [blowfish](https://crates.io/crates/blowfish/0.9.1) | 0.9.1 | MIT OR Apache-2.0 | [91](#text-91) |
+| [BoringSSL](https://github.com/oven-sh/boringssl/tree/3b0ec9f1c48faf732ff266a876053a503da3cb2d) | 3b0ec9f1c48f | Apache-2.0 | [92](#text-92) |
+| [Brotli](https://github.com/google/brotli) | as in Bun 1.5.0 | MIT | [93](#text-93) |
+| [bstr](https://crates.io/crates/bstr/1.12.1) | 1.12.1 | MIT OR Apache-2.0 | [94](#text-94), [95](#text-95) |
+| [c-ares](https://github.com/c-ares/c-ares) | as in Bun 1.5.0 | MIT | [96](#text-96) |
+| [constant_time_eq](https://crates.io/crates/constant_time_eq/0.4.2) | 0.4.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | [97](#text-97) |
+| [crossbeam-utils](https://crates.io/crates/crossbeam-utils/0.8.21) | 0.8.21 | MIT OR Apache-2.0 | [24](#text-24) |
+| [cssparser](https://crates.io/crates/cssparser/0.36.0) | 0.36.0 | MPL-2.0 (approved) | [98](#text-98) |
+| [cssparser-macros](https://crates.io/crates/cssparser-macros/0.6.1) | 0.6.1 | MPL-2.0 (approved) | [98](#text-98) |
+| [digest](https://crates.io/crates/digest/0.10.7) | 0.10.7 | MIT OR Apache-2.0 | [99](#text-99) |
+| [dtoa-short](https://crates.io/crates/dtoa-short/0.3.5) | 0.3.5 | MPL-2.0 (approved) | [98](#text-98) |
+| [encoding_rs](https://crates.io/crates/encoding_rs/0.8.35) | 0.8.35 | (Apache-2.0 OR MIT) AND BSD-3-Clause | [100](#text-100), [101](#text-101) |
+| [enum-map](https://crates.io/crates/enum-map/2.7.3) | 2.7.3 | MIT OR Apache-2.0 | [80](#text-80) |
+| [esbuild](https://github.com/evanw/esbuild) | as in Bun 1.5.0 | MIT | [102](#text-102) |
+| [foldhash](https://crates.io/crates/foldhash/0.1.5) | 0.1.5, 0.2.0 | Zlib | [32](#text-32) |
+| [generic-array](https://crates.io/crates/generic-array/0.14.7) | 0.14.7 | MIT | [103](#text-103) |
+| [getrandom](https://crates.io/crates/getrandom/0.4.2) | 0.4.2 | MIT OR Apache-2.0 | [37](#text-37) |
+| [hashbrown](https://crates.io/crates/hashbrown/0.15.5) | 0.15.5, 0.16.1, 0.17.0 | MIT OR Apache-2.0 | [39](#text-39) |
+| [Highway](https://github.com/google/highway/tree/2607d3b5b0113992fe84d3848859eae13b3b52c1) | 2607d3b5b011 | Apache-2.0 OR BSD-3-Clause | [104](#text-104) |
+| [ICU](https://github.com/unicode-org/icu/tree/release-79.1) | 79 | Unicode-3.0 | [105](#text-105) |
+| [itoa](https://crates.io/crates/itoa/1.0.18) | 1.0.18 | MIT OR Apache-2.0 | [16](#text-16) |
+| [keccak](https://crates.io/crates/keccak/0.1.6) | 0.1.6 | MIT OR Apache-2.0 | [106](#text-106) |
+| [libarchive](https://github.com/libarchive/libarchive) | as in Bun 1.5.0 | BSD-2-Clause | [107](#text-107) |
+| [libc](https://crates.io/crates/libc/0.2.186) | 0.2.186 | MIT OR Apache-2.0 | [108](#text-108) |
+| [libdeflate](https://github.com/ebiggers/libdeflate) | as in Bun 1.5.0 | MIT | [109](#text-109) |
+| [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) | as in Bun 1.5.0 | IJG AND BSD-3-Clause AND Zlib | [110](#text-110), [111](#text-111) |
+| [libspng](https://github.com/randy408/libspng) | as in Bun 1.5.0 | BSD-2-Clause | [112](#text-112) |
+| [libuv](https://github.com/libuv/libuv) | as in Bun 1.5.0 | MIT | [113](#text-113) |
+| [libwebp](https://github.com/webmproject/libwebp) | as in Bun 1.5.0 | BSD-3-Clause | [114](#text-114) |
+| [llhttp](https://github.com/nodejs/llhttp) | as in Bun 1.5.0 | MIT | [115](#text-115) |
+| [LLVM libc++abi](https://github.com/llvm/llvm-project) | as in Bun 1.5.0 | Apache-2.0 WITH LLVM-exception | [116](#text-116) |
+| [lol-html](https://github.com/oven-sh/lol-html/tree/725ce499aa9b71e38b7a2d0a9fbb6d7294a4079e) | 725ce499aa9b | BSD-3-Clause | [117](#text-117) |
+| [ls-hpack](https://github.com/litespeedtech/ls-hpack) | as in Bun 1.5.0 | MIT | [118](#text-118) |
+| [ls-qpack](https://github.com/litespeedtech/ls-qpack/tree/91567706c41c0d97ab8dc576873ecd472d7869fa) | 91567706c41c | MIT | [118](#text-118) |
+| [lsquic](https://github.com/litespeedtech/lsquic/tree/f52c00172e04f9b889ab9e28d21e5d1805133cfb) | f52c00172e04 | MIT AND BSD-3-Clause | [119](#text-119), [120](#text-120) |
+| [memchr](https://crates.io/crates/memchr/2.8.0) | 2.8.0 | Unlicense OR MIT | [15](#text-15) |
+| [mimalloc](https://github.com/microsoft/mimalloc) | as in Bun 1.5.0 | MIT | [121](#text-121) |
+| [mime](https://crates.io/crates/mime/0.3.17) | 0.3.17 | MIT OR Apache-2.0 | [122](#text-122) |
+| [Mozilla root certificates](https://github.com/oven-sh/bun/blob/bun-v1.5.0/packages/bun-usockets/certdata.txt) | as in Bun 1.5.0 | MPL-2.0 (approved) | [98](#text-98) |
+| [Node.js](https://github.com/nodejs/node) | as in Bun 1.5.0 | MIT | [123](#text-123) |
+| [phf, phf_shared](https://crates.io/crates/phf/0.13.1) | 0.13.1 | MIT | [124](#text-124) |
+| [picohttpparser](https://github.com/h2o/picohttpparser) | as in Bun 1.5.0 | MIT OR Artistic-1.0-Perl | [125](#text-125) |
+| [Rust standard library](https://github.com/rust-lang/rust) | as in Bun 1.5.0 | MIT OR Apache-2.0 | [57](#text-57) |
+| [rust-argon2](https://github.com/sru-systems/rust-argon2/tree/ed81866f163f0c7026aa6fd8388adf37242eb32a) | ed81866f163f | MIT OR Apache-2.0 | [126](#text-126) |
+| [rustc-demangle](https://github.com/rust-lang/rustc-demangle) | as in Bun 1.5.0 | MIT OR Apache-2.0 | [20](#text-20) |
+| [scopeguard](https://crates.io/crates/scopeguard/1.2.0) | 1.2.0 | MIT OR Apache-2.0 | [59](#text-59) |
+| [selectors](https://crates.io/crates/selectors/0.33.0) | 0.33.0 | MPL-2.0 (approved) | [98](#text-98) |
+| [servo_arc](https://crates.io/crates/servo_arc/0.4.3) | 0.4.3 | MIT OR Apache-2.0 | [16](#text-16) |
+| [sha3](https://crates.io/crates/sha3/0.10.9) | 0.10.9 | MIT OR Apache-2.0 | [127](#text-127) |
+| [simdutf](https://github.com/simdutf/simdutf) | as in Bun 1.5.0 | Apache-2.0 OR MIT | [128](#text-128) |
+| [smallvec](https://crates.io/crates/smallvec/1.15.1) | 1.15.1 | MIT OR Apache-2.0 | [61](#text-61) |
+| [SQLite](https://sqlite.org/copyright.html) | 3.54.1 | blessing | [129](#text-129) |
+| [stb_image](https://github.com/nothings/stb) | as in Bun 1.5.0 | MIT OR Unlicense | [130](#text-130) |
+| [subtle](https://crates.io/crates/subtle/2.6.1) | 2.6.1 | BSD-3-Clause | [131](#text-131) |
+| [TinyCC](https://github.com/oven-sh/tinycc/tree/05f0fafaa3be31e31d7b4b5c17dc60f62c991171) | 05f0fafaa3be | LGPL-2.0-or-later (approved) | [132](#text-132) |
+| [uSockets and uWebSockets](https://github.com/uNetworking/uWebSockets) | as in Bun 1.5.0 | Apache-2.0 | [17](#text-17) |
+| [uucode](https://github.com/jacobsandlund/uucode) | as in Bun 1.5.0 | MIT | [133](#text-133) |
+| [WebKit](https://github.com/oven-sh/WebKit/tree/98ba5155977261a0fdb17431816ab17b7fff031b) | 98ba51559772 | BSD-2-Clause AND LGPL-2.0-or-later AND LGPL-2.1-or-later (approved) | [134](#text-134), [135](#text-135), [136](#text-136) |
+| [zeroize](https://crates.io/crates/zeroize/1.8.2) | 1.8.2 | MIT OR Apache-2.0 | [137](#text-137) |
+| [zlib-ng](https://github.com/zlib-ng/zlib-ng) | as in Bun 1.5.0 | Zlib | [138](#text-138) |
+| [Zstandard](https://github.com/facebook/zstd) | as in Bun 1.5.0 | BSD-3-Clause OR GPL-2.0-only | [139](#text-139) |
 
 - Brotli: Derived code.
 - c-ares: Derived code.
@@ -519,6 +522,26 @@ SOFTWARE.
 
 ### Text 8
 
+For World Atlas TopoJSON.
+
+```text
+Copyright 2013-2019 Michael Bostock
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+```
+
+### Text 9
+
 For Bezier curve generator.
 
 ```text
@@ -546,7 +569,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 9
+### Text 10
 
 For heap.
 
@@ -572,7 +595,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 10
+### Text 11
 
 For jQuery event object.
 
@@ -599,7 +622,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 11
+### Text 12
 
 For Lodash.
 
@@ -653,7 +676,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 ```
 
-### Text 12
+### Text 13
 
 For Runge-Kutta spring generator (Framer.js).
 
@@ -681,7 +704,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 13
+### Text 14
 
 For Thenable.
 
@@ -713,7 +736,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 14
+### Text 15
 
 For aho-corasick, byteorder, memchr.
 
@@ -741,7 +764,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 15
+### Text 16
 
 For allocator-api2, itoa, once_cell, pin-project-lite, rustc-hash, serde, serde_core, serde_json, siphasher, thiserror, tinyvec, unicode-ident, zmij, servo_arc.
 
@@ -771,7 +794,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 16
+### Text 17
 
 For approx, pyshacl, uSockets and uWebSockets.
 
@@ -979,7 +1002,7 @@ For approx, pyshacl, uSockets and uWebSockets.
    limitations under the License.
 ```
 
-### Text 17
+### Text 18
 
 For block-buffer.
 
@@ -1011,7 +1034,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 18
+### Text 19
 
 For bytes.
 
@@ -1043,7 +1066,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 19
+### Text 20
 
 For cfg-if, js-sys, wasm-bindgen, wasm-bindgen-futures, wasm-bindgen-shared, rustc-demangle.
 
@@ -1075,7 +1098,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 20
+### Text 21
 
 For chacha20.
 
@@ -1107,7 +1130,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 21
+### Text 22
 
 For console_error_panic_hook.
 
@@ -1139,7 +1162,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 22
+### Text 23
 
 For const-oid.
 
@@ -1171,7 +1194,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 23
+### Text 24
 
 For crossbeam-deque, crossbeam-epoch, crossbeam-utils.
 
@@ -1205,7 +1228,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 24
+### Text 25
 
 For crypto-common.
 
@@ -1237,7 +1260,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 25
+### Text 26
 
 For dashmap.
 
@@ -1265,7 +1288,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 26
+### Text 27
 
 For digest.
 
@@ -1298,7 +1321,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 27
+### Text 28
 
 For earcutr.
 
@@ -1321,7 +1344,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### Text 28
+### Text 29
 
 For either, itertools.
 
@@ -1353,7 +1376,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 29
+### Text 30
 
 For equivalent.
 
@@ -1385,7 +1408,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 30
+### Text 31
 
 For float_next_after.
 
@@ -1415,7 +1438,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 31
+### Text 32
 
 For foldhash.
 
@@ -1441,7 +1464,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Text 32
+### Text 33
 
 For futures-core, futures-task, futures-util.
 
@@ -1474,7 +1497,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 33
+### Text 34
 
 For geo, geo-traits, geo-types, wkt.
 
@@ -1506,7 +1529,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 34
+### Text 35
 
 For geographiclib-rs.
 
@@ -1534,7 +1557,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 35
+### Text 36
 
 For geojson, rayon, rayon-core.
 
@@ -1566,7 +1589,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 36
+### Text 37
 
 For getrandom.
 
@@ -1599,7 +1622,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 37
+### Text 38
 
 For hash32.
 
@@ -1631,7 +1654,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 38
+### Text 39
 
 For hashbrown.
 
@@ -1663,7 +1686,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 39
+### Text 40
 
 For heapless.
 
@@ -1695,7 +1718,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 40
+### Text 41
 
 For hex.
 
@@ -1722,7 +1745,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 41
+### Text 42
 
 For hybrid-array.
 
@@ -1754,7 +1777,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 42
+### Text 43
 
 For i_float, i_overlay, i_shape.
 
@@ -1782,7 +1805,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 43
+### Text 44
 
 For i_key_sort, i_tree.
 
@@ -1810,7 +1833,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 44
+### Text 45
 
 For libm.
 
@@ -2075,7 +2098,7 @@ have been licensed under extremely permissive terms.
 Copyright notices are retained in src/* files where relevant.
 ```
 
-### Text 45
+### Text 46
 
 For lock_api, parking_lot_core.
 
@@ -2107,7 +2130,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 46
+### Text 47
 
 For log, num-traits, regex, regex-automata, regex-syntax.
 
@@ -2139,7 +2162,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 47
+### Text 48
 
 For md-5, sha1, sha2.
 
@@ -2174,7 +2197,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 48
+### Text 49
 
 For oxilangtag.
 
@@ -2200,7 +2223,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 49
+### Text 50
 
 For peg, peg-runtime.
 
@@ -2232,7 +2255,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 50
+### Text 51
 
 For quick-xml.
 
@@ -2262,7 +2285,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 51
+### Text 52
 
 For rand.
 
@@ -2295,7 +2318,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 52
+### Text 53
 
 For rand_core.
 
@@ -2327,7 +2350,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 53
+### Text 54
 
 For regex-syntax.
 
@@ -2391,7 +2414,7 @@ use or other dealings in these Data Files or Software without prior
 written authorization of the copyright holder.
 ```
 
-### Text 54
+### Text 55
 
 For robust.
 
@@ -2424,7 +2447,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 55
+### Text 56
 
 For rstar.
 
@@ -2456,7 +2479,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 56
+### Text 57
 
 For Rust standard library.
 
@@ -2488,7 +2511,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 57
+### Text 58
 
 For ryu-js, packaging.
 
@@ -2671,7 +2694,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 ```
 
-### Text 58
+### Text 59
 
 For scopeguard.
 
@@ -2703,7 +2726,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 59
+### Text 60
 
 For slab.
 
@@ -2735,7 +2758,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 60
+### Text 61
 
 For smallvec.
 
@@ -2767,7 +2790,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 61
+### Text 62
 
 For spade.
 
@@ -2799,7 +2822,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 62
+### Text 63
 
 For stable_deref_trait.
 
@@ -2831,7 +2854,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 63
+### Text 64
 
 For tokio.
 
@@ -2859,7 +2882,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 64
+### Text 65
 
 For typenum.
 
@@ -2887,7 +2910,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 65
+### Text 66
 
 For unicode-ident.
 
@@ -2933,7 +2956,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
-### Text 66
+### Text 67
 
 For html5rdf.
 
@@ -3011,7 +3034,7 @@ HTML5Lib-modern
 - Ashley Sommer
 ```
 
-### Text 67
+### Text 68
 
 For html5rdf.
 
@@ -3038,7 +3061,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 68
+### Text 69
 
 For importlib-metadata.
 
@@ -3118,7 +3141,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 69
+### Text 70
 
 For isodate.
 
@@ -3151,7 +3174,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 70
+### Text 71
 
 For owlrl.
 
@@ -3178,7 +3201,7 @@ COPYRIGHT HOLDERS WILL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, SPECIAL OR CONSEQ
 The name and trademarks of copyright holders may NOT be used in advertising or publicity pertaining to the work without specific, written prior permission. Title to copyright in this work will at all times remain with copyright holders.
 ```
 
-### Text 71
+### Text 72
 
 For packaging.
 
@@ -3188,7 +3211,7 @@ found in LICENSE.APACHE or LICENSE.BSD. Contributions to this software is made
 under the terms of *both* these licenses.
 ```
 
-### Text 72
+### Text 73
 
 For packaging.
 
@@ -3218,7 +3241,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 73
+### Text 74
 
 For prettytable.
 
@@ -3255,7 +3278,7 @@ For prettytable.
 # POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 74
+### Text 75
 
 For pyparsing.
 
@@ -3282,7 +3305,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 75
+### Text 76
 
 For rdflib.
 
@@ -3318,7 +3341,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 76
+### Text 77
 
 For wcwidth.
 
@@ -3352,7 +3375,7 @@ for any purpose and without fee is hereby granted. The author
 disclaims all warranties with regard to this software.
 ```
 
-### Text 77
+### Text 78
 
 For zipp.
 
@@ -3377,7 +3400,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTI
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 78
+### Text 79
 
 For Bun.
 
@@ -3513,7 +3536,7 @@ The type declarations of these packages are embedded into Bun's binary. `bun bui
 - Credit to [@kipply](https://github.com/kipply) for the name "Bun"!
 ```
 
-### Text 79
+### Text 80
 
 For Bun, enum-map.
 
@@ -3538,7 +3561,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTI
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 80
+### Text 81
 
 For libgcc_s, libstdc++.
 
@@ -4219,7 +4242,7 @@ Public License instead of this License.  But first, please read
 <http://www.gnu.org/philosophy/why-not-lgpl.html>.
 ```
 
-### Text 81
+### Text 82
 
 For libgcc_s, libstdc++.
 
@@ -4298,7 +4321,7 @@ presumption that third-party software is unaffected by the copyleft
 requirements of the license of GCC.
 ```
 
-### Text 82
+### Text 83
 
 For libgcc_s, libstdc++.
 
@@ -4650,7 +4673,7 @@ library.  If this is what you want to do, use the GNU Library General
 Public License instead of this License.
 ```
 
-### Text 83
+### Text 84
 
 For libgcc_s, libstdc++.
 
@@ -5173,7 +5196,7 @@ if necessary.  Here is a sample; alter the names:
 That's all there is to it!
 ```
 
-### Text 84
+### Text 85
 
 For musl.
 
@@ -5373,7 +5396,7 @@ permissive licensing, and of not having licensing issues being an
 obstacle to adoption, that text has been removed.
 ```
 
-### Text 85
+### Text 86
 
 For base64.
 
@@ -5408,7 +5431,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 86
+### Text 87
 
 For base64 (crate).
 
@@ -5436,7 +5459,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 87
+### Text 88
 
 For bcrypt.
 
@@ -5464,7 +5487,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 88
+### Text 89
 
 For blake2.
 
@@ -5497,7 +5520,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 89
+### Text 90
 
 For blake2b_simd.
 
@@ -5525,7 +5548,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 90
+### Text 91
 
 For blowfish.
 
@@ -5558,7 +5581,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 91
+### Text 92
 
 For BoringSSL.
 
@@ -5802,7 +5825,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 92
+### Text 93
 
 For Brotli.
 
@@ -5828,7 +5851,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 93
+### Text 94
 
 For bstr.
 
@@ -5843,7 +5866,7 @@ This project is licensed under either of
 at your option.
 ```
 
-### Text 94
+### Text 95
 
 For bstr.
 
@@ -5871,7 +5894,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 95
+### Text 96
 
 For c-ares.
 
@@ -5902,7 +5925,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 96
+### Text 97
 
 For constant_time_eq.
 
@@ -5923,7 +5946,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 97
+### Text 98
 
 For cssparser, cssparser-macros, dtoa-short, Mozilla root certificates, selectors.
 
@@ -6303,7 +6326,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
-### Text 98
+### Text 99
 
 For digest.
 
@@ -6335,7 +6358,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 99
+### Text 100
 
 For encoding_rs.
 
@@ -6367,7 +6390,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 100
+### Text 101
 
 For encoding_rs.
 
@@ -6400,7 +6423,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 101
+### Text 102
 
 For esbuild.
 
@@ -6428,7 +6451,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 102
+### Text 103
 
 For generic-array.
 
@@ -6456,7 +6479,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 103
+### Text 104
 
 For Highway.
 
@@ -6834,7 +6857,7 @@ express Statement of Purpose.
     this CC0 or use of the Work.
 ```
 
-### Text 104
+### Text 105
 
 For ICU.
 
@@ -7409,7 +7432,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 105
+### Text 106
 
 For keccak.
 
@@ -7441,7 +7464,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 106
+### Text 107
 
 For libarchive.
 
@@ -7513,7 +7536,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 107
+### Text 108
 
 For libc.
 
@@ -7545,7 +7568,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 108
+### Text 109
 
 For libdeflate.
 
@@ -7574,7 +7597,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 109
+### Text 110
 
 For libjpeg-turbo.
 
@@ -7728,7 +7751,7 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 110
+### Text 111
 
 For libjpeg-turbo.
 
@@ -7995,7 +8018,7 @@ TO DO
 Please send bug reports, offers of help, etc. to jpeg-info@jpegclub.org.
 ```
 
-### Text 111
+### Text 112
 
 For libspng.
 
@@ -8027,7 +8050,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 112
+### Text 113
 
 For libuv.
 
@@ -8053,7 +8076,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ```
 
-### Text 113
+### Text 114
 
 For libwebp.
 
@@ -8089,7 +8112,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 114
+### Text 115
 
 For llhttp.
 
@@ -8118,7 +8141,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 115
+### Text 116
 
 For LLVM libc++abi.
 
@@ -8436,7 +8459,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 116
+### Text 117
 
 For lol-html.
 
@@ -8470,7 +8493,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 117
+### Text 118
 
 For ls-hpack, ls-qpack.
 
@@ -8498,7 +8521,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 118
+### Text 119
 
 For lsquic.
 
@@ -8526,7 +8549,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 119
+### Text 120
 
 For lsquic.
 
@@ -8565,7 +8588,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 120
+### Text 121
 
 For mimalloc.
 
@@ -8593,7 +8616,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 121
+### Text 122
 
 For mime.
 
@@ -8619,7 +8642,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 122
+### Text 123
 
 For Node.js.
 
@@ -8673,7 +8696,7 @@ IN THE SOFTWARE.
 """
 ```
 
-### Text 123
+### Text 124
 
 For phf, phf_shared.
 
@@ -8700,7 +8723,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 124
+### Text 125
 
 For picohttpparser.
 
@@ -8730,7 +8753,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ```
 
-### Text 125
+### Text 126
 
 For rust-argon2.
 
@@ -8759,7 +8782,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 126
+### Text 127
 
 For sha3.
 
@@ -8794,7 +8817,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 127
+### Text 128
 
 For simdutf.
 
@@ -8819,7 +8842,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 128
+### Text 129
 
 For SQLite.
 
@@ -8832,7 +8855,7 @@ a legal notice, here is a blessing:
    May you share freely, never taking more than you give.
 ```
 
-### Text 129
+### Text 130
 
 For stb_image.
 
@@ -8877,7 +8900,7 @@ ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 130
+### Text 131
 
 For subtle.
 
@@ -8913,7 +8936,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 131
+### Text 132
 
 For TinyCC.
 
@@ -9431,7 +9454,7 @@ necessary.  Here is a sample; alter the names:
 That's all there is to it!
 ```
 
-### Text 132
+### Text 133
 
 For uucode.
 
@@ -9468,7 +9491,7 @@ See [./licenses](./licenses) for licenses of code being used in the repo:
 * [LICENSE_unicode](./licenses/LICENSE_unicode)
 ```
 
-### Text 133
+### Text 134
 
 For WebKit.
 
@@ -9496,7 +9519,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 134
+### Text 135
 
 For WebKit.
 
@@ -9993,7 +10016,7 @@ necessary.  Here is a sample; alter the names:
 That's all there is to it!
 ```
 
-### Text 135
+### Text 136
 
 For WebKit.
 
@@ -10511,7 +10534,7 @@ necessary.  Here is a sample; alter the names:
 That's all there is to it!
 ```
 
-### Text 136
+### Text 137
 
 For zeroize.
 
@@ -10539,7 +10562,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 137
+### Text 138
 
 For zlib-ng.
 
@@ -10565,7 +10588,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Text 138
+### Text 139
 
 For Zstandard.
 

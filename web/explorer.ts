@@ -5,17 +5,17 @@ import { ask as askServer } from "./api";
 import { useData } from "./data";
 import { explain, number, plural } from "./words";
 import * as change from "./workspace";
-import { contents, isItem, opened, roomFor, toView, type Ask, type Plan, type Workspace } from "./workspace";
+import { contents, isItem, opened, roomFor, toView, type Ask, type Path, type Plan, type Shown, type Workspace } from "./workspace";
 import type { Position } from "./layout";
 
 export type Selection =
   | { kind: "item"; item: Item }
   | { kind: "fact"; fact: Fact }
   | { kind: "why"; fact: Fact }
-  | { kind: "path"; from: Item; to: Item; facts: Fact[] };
+  | { kind: "path"; path: Path };
 
-/** What just happened, and a way to try again if it failed for a reason that may pass. */
-export interface Message { text: string; retry?: () => void }
+/** What just happened, and what to do next when there is something to do. */
+export interface Message { text: string; action?: { label: string; act: () => void } }
 
 class Unanswered extends Error {
   constructor(readonly reply: Reply) {
@@ -29,7 +29,7 @@ export function useExplorerState() {
   const { snapshot, noticeOutdated, update: updateData } = useData();
   const [{ work, past, future }, setLine] = useState<{ work?: Workspace; past: Workspace[]; future: Workspace[] }>({ past: [], future: [] });
   const [{ selection, trail }, setSelected] = useState<{ selection?: Selection; trail: Selection[] }>({ trail: [] });
-  const [table, setTable] = useState(false);
+  const [shown, setShown] = useState<Shown>("graph");
   const [filters, setFilters] = useState<Filters>({});
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<Message>();
@@ -57,11 +57,17 @@ export function useExplorerState() {
     });
   }, []);
 
+  // The details follow when a path that they tell is undone, or another one comes back.
+  useEffect(() => {
+    if (work) setSelected(old => old.selection?.kind !== "path" || old.selection.path === work.path ? old
+      : { selection: work.path ? { kind: "path", path: work.path } : { kind: "item", item: work.seed }, trail: [] });
+  }, [work]);
+
   /**
    * One thing at a time. Starting another, or cancelling, ends the one before it. `what` is
    * asked for in words. An answer that never came is always said, never taken for "nothing".
    */
-  const run = useCallback(async (doing: string, what: string, work: (ask: Ask, signal: AbortSignal) => Promise<string | void>) => {
+  const run = useCallback(async (doing: string, what: string, work: (ask: Ask, signal: AbortSignal) => Promise<Message | string | void>) => {
     task.current?.abort();
     const current = task.current = new AbortController();
     setBusy(doing);
@@ -72,8 +78,8 @@ export function useExplorerState() {
       return reply;
     };
     try {
-      const text = await work(ask, current.signal);
-      if (text && !current.signal.aborted) setMessage({ text });
+      const said = await work(ask, current.signal);
+      if (said && !current.signal.aborted) setMessage(typeof said === "string" ? { text: said } : said);
     } catch (error) {
       if (current.signal.aborted) return;
       const reply = error instanceof Unanswered ? error.reply : undefined;
@@ -82,7 +88,7 @@ export function useExplorerState() {
       const lasting = reply?.reason === "budget" || reply?.reason === "invalid";
       setMessage({
         text: reply ? explain(reply, what) : "That didn't work. Check your connection.",
-        ...(lasting ? {} : { retry: () => void run(doing, what, work) }),
+        ...(lasting ? {} : { action: { label: "Try again", act: () => void run(doing, what, work) } }),
       });
     } finally {
       if (task.current === current) setBusy(undefined);
@@ -95,7 +101,7 @@ export function useExplorerState() {
     const result = await change.replay(view, ask);
     if (signal.aborted) return;
     if (!result) return "The record this graph starts from isn't available.";
-    setTable(view.table);
+    setShown(view.map ? "map" : view.table ? "table" : "graph");
     commit(result);
     show({ kind: "item", item: result.seed });
   }), [run, commit, show]);
@@ -112,6 +118,21 @@ export function useExplorerState() {
 
   const actions = useMemo(() => {
     const edit = (apply: (work: Workspace) => Workspace) => { if (work) commit(apply(work)); };
+    const findPath = (input: Inputs["path"]) => run("Looking for a path", "paths", async (ask, signal) => {
+      if (!work) return;
+      const reply = await ask("path", input);
+      if (signal.aborted) return;
+      const path = change.firstPath(input, reply);
+      if (!path) {
+        const text = `No path of ${plural(input.hops, "link")} or fewer connects these two records in the data you can see.`;
+        return input.hops === LIMITS.hops ? text
+          : { text, action: { label: `Look up to ${LIMITS.hops} links away`, act: () => void findPath({ ...input, hops: LIMITS.hops }) } };
+      }
+      commit(change.showPath(work, path));
+      show({ kind: "path", path });
+      const others = path.choices.length - 1;
+      return `Found a path of ${plural(path.facts.length, "link")}.${others ? ` ${others}${path.more ? " or more" : ""} ${others === 1 ? "other is" : "others are"} just as short. Details shows them one by one.` : ""}`;
+    });
     return {
       expand: (plan: Plan, most: number = LIMITS.page) => run("Loading links", "links", async (ask, signal) => {
         if (!work) return;
@@ -130,33 +151,27 @@ export function useExplorerState() {
       hide: (id: string) => { edit(old => change.hide(old, id)); if (work) show({ kind: "item", item: work.seed }); },
       move: (id: string, position: Position, same = false) => { if (work) commit(change.move(work, id, position), same); },
       relayout: (layout: Layout) => edit(old => change.relayout(old, layout)),
-      startFrom: (item: Item) => { commit(change.start(item, work?.layout)); show({ kind: "item", item }); },
+      startFrom: (item: Item) => {
+        commit(change.start(item, work?.layout));
+        setShown(old => old === "map" ? "graph" : old);
+        show({ kind: "item", item });
+      },
       showEvidence: (conclusion: Fact, proof: Proof, premise: Fact) => {
         edit(old => change.showEvidence(old, conclusion.id, proof.premises));
-        setTable(false);
+        setShown("graph");
         follow(isItem(premise.object) ? { kind: "fact", fact: premise } : { kind: "item", item: premise.subject });
       },
-      findPath: (input: Inputs["path"], pick = 0) => run("Looking for a path", "paths", async (ask, signal) => {
-        if (!work) return;
-        const reply = await ask("path", input);
-        if (signal.aborted) return;
-        const paths = reply.data?.paths ?? [], facts = paths[pick];
-        if (!facts) return `No path of ${plural(input.hops, "link")} or fewer connects these two records in the data you can see.`;
-        commit(change.showPath(work, input, facts));
-        const end = (id: string) => facts.flatMap(({ subject, object }) => [subject, object as Item]).find(item => item.id === id)!;
-        show({ kind: "path", from: end(input.from), to: end(input.to), facts });
-        const others = paths.length - 1;
-        return `Found a path of ${plural(facts.length, "link")}.${others ? ` ${others}${reply.truncated ? " or more" : ""} ${others === 1 ? "other is" : "others are"} just as short.` : ""}`;
-      }),
+      findPath,
+      pickPath: (path: Path) => { edit(old => change.showPath(old, path)); show({ kind: "path", path }); },
     };
   }, [work, commit, run, show, follow]);
 
   /** Moves to the newest data and repeats the same steps on it. */
   const [resuming, setResuming] = useState<View>();
   const update = useCallback(() => {
-    if (work) setResuming(toView(work, table));
+    if (work) setResuming(toView(work, shown));
     updateData();
-  }, [work, table, updateData]);
+  }, [work, shown, updateData]);
   const settled = useRef(snapshot);
   useEffect(() => {
     if (!snapshot || snapshot === settled.current) return;
@@ -168,8 +183,8 @@ export function useExplorerState() {
   }, [snapshot, resuming, openView]);
 
   return {
-    work, selection, canGoBack: trail.length > 0, table, filters, busy, message, canUndo: past.length > 0, canRedo: future.length > 0,
-    show, follow, back, setTable, setFilters, openItem, openView, cancel, update, dismiss,
+    work, selection, canGoBack: trail.length > 0, shown, filters, busy, message, canUndo: past.length > 0, canRedo: future.length > 0,
+    show, follow, back, setShown, setFilters, openItem, openView, cancel, update, dismiss,
     undo: () => travel(false), redo: () => travel(true), ...actions,
   };
 }

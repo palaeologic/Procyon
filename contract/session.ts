@@ -37,6 +37,8 @@ export interface View {
   steps: Step[];
   layout: Layout;
   table: boolean;
+  /** The map was on screen instead of the graph or the table. */
+  map?: true;
   path?: Inputs["path"];
   /** Calculated fact whose explanation was on the canvas. */
   evidence?: string;
