@@ -188,14 +188,15 @@ test("tables from a spreadsheet and a database open the same way, linked to each
 });
 
 test("a rule brings a table and an ontology together, and each fact still names its own source", async ({ page }) => {
-  writeFileSync(join(folder, "markers.csv"), "id,name,gene\n1,CD3 epsilon,CD3E\n2,CD4,CD4\n");
+  const markers = (more = "") => { writeFileSync(join(folder, "markers.csv"), "id,name,gene\n1,CD3 epsilon,CD3E\n2,CD4,CD4\n" + more); };
+  markers();
   writeFileSync(join(folder, "cells.ttl"), `@prefix : <https://example.org/cells#> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
     <https://example.org/cells> a owl:Ontology ; rdfs:label "Cells of a textbook" ; owl:versionInfo "3" . :expresses a owl:ObjectProperty ; rdfs:label "Expresses" .
     :T a :Cell ; rdfs:label "T cell" ; :expresses :Epsilon . :Epsilon a :Molecule ; rdfs:label "Epsilon chain" ; :symbol "CD3E" .`);
   writeFileSync(join(folder, "both.rules"), `PREFIX : <https://example.org/cells#> PREFIX table: <https://example.org/tables/terms#>
     RULE "Cells that carry a marker" "A cell that expresses a molecule carries each marker with the same gene."
     IF { ?cell :expresses ?molecule . ?molecule :symbol ?gene . ?marker table:markers_gene ?gene } THEN { ?cell :expresses ?marker }`);
-  const opened = new Opened(...["markers.csv", "cells.ttl", "both.rules"].map(name => join(folder, name)));
+  const opened = new Opened(...["markers.csv", "cells.ttl", "both.rules"].map(name => join(folder, name)), "--every", "1s");
   await page.goto(await opened.first());
   await expect(page.getByRole("banner")).toContainText("markers and 1 more");
 
@@ -219,6 +220,18 @@ test("a rule brings a table and an ontology together, and each fact still names 
   await expect(search.getByRole("status").first()).toHaveText("2 results");
   await page.getByTitle("About this data").click();
   await expect(page.getByRole("dialog").getByRole("heading", { level: 3 })).toHaveText(["Definitions", "Cells of a textbook", "markers", "Calculated by Procyon"]);
+  await page.keyboard.press("Escape");
+
+  // Only the table changes. The ontology keeps its version, and what follows from both is new.
+  markers("3,CD3 antigen,CD3E\n");
+  await expect.poll(() => opened.output, { timeout: 20_000 }).toContain("There is something new.");
+  await search.getByRole("button", { name: "Clear filters" }).click();
+  await find(page, "t cell", /^T cell/);
+  await page.getByRole("button", { name: "Update" }).click();
+  await find(page, "t cell ", /^T cell/);
+  await details(page).getByText("What changed since the last version").click();
+  await expect(details(page).locator(".changes").getByRole("listitem")).toHaveText("Added T cell → Expresses → CD3 antigen Calculated Calculated by Procyon");
+  await expect(details(page).locator(".changes .hint")).toHaveText(/^Compared with Cells of a textbook version 3, markers version [\d.-]+\.$/);
 });
 
 test("what is read again shows up by itself, and a mistake in a file changes nothing", async ({ page }) => {

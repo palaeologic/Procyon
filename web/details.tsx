@@ -261,7 +261,8 @@ export function ChangeList({ id }: { id?: string }) {
   const { graphs } = useData();
   const answer = useAnswer("changes", { id });
   const changes = answer.all.flatMap(page => page.data?.changes ?? []);
-  const before = answer.last?.data?.before ?? [];
+  // The version of conclusions is made from the others.
+  const before = (answer.last?.data?.before ?? []).filter(graph => graph.role !== "conclusions");
   return <>
     {answer.last?.data && !before.length && <p className="hint">There is no earlier version to compare with.</p>}
     {before.length > 0 && <p className="hint">Compared with {before.map(graph => `${graph.origin} version ${graph.version}`).join(", ")}.{!changes.length && " No link, class or attribute changed."}</p>}
