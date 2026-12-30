@@ -9,6 +9,8 @@ bun run open my-ontology.ttl my.rules   # with rules of your own
 
 Conclusions are calculated once, when data is released. [Release](release.md#reasoning) explains how that fits together with versions and access.
 
+Rules are about instances. An ontology with hardly any is shown with its classes as records, and then most rules have nothing to work with. `--show instances` shows the instances instead.
+
 ## What it looks like
 
 This ontology defines two classes. The records say that a cell expresses CD3 and CD4, and nothing else:
@@ -148,6 +150,12 @@ Name the file in the entry of the ontology, or give it to `bun run open` with th
 
 ```json
 { "id": "definitions", "role": "ontology", "ownRules": "own.rules", … }
+```
+
+Rules work on tables and databases too. The file that `bun run import` writes has the names to use. If a rule concludes a class that your data doesn't have, such as "Weak staining", declare the class in a small Turtle file and open that as well:
+
+```sh
+bun run open staining.csv extra.ttl my.rules
 ```
 
 Readers see the name and the sentence with every conclusion, so write them for people. The patterns look like those of SPARQL:
