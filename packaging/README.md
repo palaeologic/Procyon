@@ -65,13 +65,10 @@ Some files in the image are under licences that give you the right to change the
 git clone --branch bun-v1.5.0 https://github.com/oven-sh/bun
 cd bun
 git clone https://github.com/oven-sh/WebKit vendor/WebKit
-# Checks out the version that this Bun uses
 bun sync-webkit-source
-# change what you like in vendor/WebKit
-bun run build:local
 ```
 
-That makes a debug build. `bun run build:release:local` makes a release build. For TinyCC, clone the version in the table and run `bun scripts/build.ts --profile=release --local-deps=tinycc=PATH`. The result has to be a Linux build for musl. We have not tried these steps ourselves.
+The last command checks out the version that this Bun uses. Change what you like in `vendor/WebKit`, and then run `bun run build:local`. That makes a debug build. `bun run build:release:local` makes a release build. For TinyCC, clone the version in the table and run `bun scripts/build.ts --profile=release --local-deps=tinycc=PATH`. The result has to be a Linux build for musl. We have not tried these steps ourselves.
 
 **To change libgcc_s, libstdc++ or musl**, build the Alpine package from the links above with Alpine's `abuild`. Bun loads these libraries when it starts, so a compatible file with the same name is enough.
 
