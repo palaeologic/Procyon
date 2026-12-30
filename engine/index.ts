@@ -2,7 +2,7 @@ import {
   LIMITS, type Count, type Direction, type Filters, type Group, type Inputs, type Op,
   type Outputs, type Page, type Reply, type Request, type Status,
 } from "../contract/explorer.ts";
-import { ABOUT_TERMS, CHAIN, DOMAIN, RANGE, SUBCLASS, SUBPROPERTY, TYPE } from "../contract/release.ts";
+import { ABOUT_TERMS, CHAIN, DOMAIN, OTHER_NAME, RANGE, SUBCLASS, SUBPROPERTY, TYPE } from "../contract/release.ts";
 import { differences } from "./changes.ts";
 import { digest } from "./digest.ts";
 import { shortestPaths } from "./path.ts";
@@ -162,8 +162,11 @@ export class Engine {
       const byClass = [...counts].sort(([a, m], [b, n]) => n - m || at.rank[a] - at.rank[b]);
       return { items: Uint32Array.from(buckets.flat()), types: byClass.map(([i, count]): Count => ({ item: scope.item(i), count })) };
     });
-    return this.page<"search">(request, items.length, (from, to) =>
-      ({ items: Array.from(items.subarray(from, to), item => scope.item(item)), types }));
+    const wanted = fold(text.trim());
+    return this.page<"search">(request, items.length, (from, to) => {
+      const found = Array.from(items.subarray(from, to));
+      return { items: found.map(item => scope.item(item)), types, also: Object.fromEntries(found.flatMap(item => otherName(scope, item, wanted))) };
+    });
   }
 
   private describe(request: Request<"describe">) {
@@ -341,11 +344,22 @@ function fingerprint(scope: Scope, conclusion: number, known = new Map<number, s
 }
 
 /** 0 for the whole name, 1 for its start, 2 for the start of a word, 3 for anywhere, -1 for no match. */
-function position(text: string, wanted: string): number {
+export function position(text: string, wanted: string): number {
   const found = text.indexOf(wanted);
   if (found < 0) return -1;
   if (found === 0) return text.length === wanted.length || text[wanted.length] === "\n" ? 0 : 1;
   return text.includes(" " + wanted) || text.includes("\n" + wanted) ? 2 : 3;
+}
+
+/** The other name that a search found an item by, if its own name and code don't say why it is there. */
+function otherName(scope: Scope, item: number, wanted: string): [id: string, name: string][] {
+  const { at } = scope;
+  if (!wanted || fold(`${at.labels[item]}\n${at.codes.get(item) ?? ""}`).includes(wanted)) return [];
+  const predicate = scope.find(OTHER_NAME);
+  for (let i = at.firstValue[item]; i < at.firstValue[item + 1]; i++) {
+    if (at.valuePredicate[i] === predicate && fold(at.values[i]).includes(wanted)) return [[at.ids[item], at.values[i]]];
+  }
+  return [];
 }
 
 function size(value: unknown) {

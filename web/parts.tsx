@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Graph, Item, Kind, Op } from "../contract/explorer";
 import type { Pages } from "./pages";
-import { explain, from, number } from "./words";
+import { absent, explain, from, number } from "./words";
 
 /** Line icons drawn for Procyon, on a 24 by 24 grid. */
 export const ICONS = {
@@ -67,13 +67,15 @@ const LOOKS = [
 const UNKNOWN = look("#4c5d68", "#e9eef1", "#c3d0d8", "#2b3a43", "dot", "round-rectangle");
 const TERMS: Record<string, IconName> = { class: "class", relationship: "out", rule: "rule" };
 
-/** Looks for the classes a reader may see. The first ones in label order get the most distinct ones. */
+/** Looks for the classes a reader may see. The first ones in label order get the most distinct ones. Later ones pair a colour with another icon, so 49 classes can be told apart. */
 export function looks(classes: { item: Item; count?: number }[]) {
   const places = new Map(classes.filter(({ count }) => count !== 0).map(({ item }, i) => [item.id, i]));
   return (item: Item): Look => {
     if (item.category !== "entity") return { ...UNKNOWN, icon: TERMS[item.category] };
     const place = item.type === undefined ? undefined : places.get(item.type);
-    return place === undefined ? UNKNOWN : LOOKS[place % LOOKS.length];
+    if (place === undefined) return UNKNOWN;
+    const { icon, shape } = LOOKS[(place + Math.floor(place / LOOKS.length)) % LOOKS.length];
+    return { ...LOOKS[place % LOOKS.length], icon, shape };
   };
 }
 export type LookOf = ReturnType<typeof looks>;
@@ -101,10 +103,12 @@ export function ListState<K extends Op>({ pages, what }: { pages: Pages<K>; what
   if (loading) content = <span className="loading">Loading {what}…</span>;
   else if (failed || last && !last.data) {
     content = <><span>{last ? explain(last, what) : `Couldn't load ${what}.`}</span>
-      {!["not-found", "invalid", "expired"].includes(last?.reason ?? "") && <Button label="Try again" onClick={pages.retry}/>}</>;
+      {!["not-found", "invalid", "expired", "unsupported"].includes(last?.reason ?? "") && <Button label="Try again" onClick={pages.retry}/>}</>;
   } else if (last && !last.complete) {
-    content = <><span>Showing {number(shown)}{last.total !== undefined && ` of ${number(last.total)}`}</span>
-      {last.next && <Button label="Show more" onClick={pages.more}/>}</>;
+    const missing = absent(last.graphs);
+    content = <>{(last.next || !missing) && <span>Showing {number(shown)}{last.total !== undefined && ` of ${number(last.total)}`}</span>}
+      {last.next && <Button label="Show more" onClick={pages.more}/>}
+      {missing && <><span>{missing}</span><Button label="Try again" onClick={pages.retry}/></>}</>;
   }
   return <div className="list-state" role="status">{content}</div>;
 }

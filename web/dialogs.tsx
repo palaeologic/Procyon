@@ -16,15 +16,16 @@ export function AboutData({ close }: { close: () => void }) {
   return <Dialog title="About this data" onClose={close} wide>
     {!entries.length && catalog.last?.data && <p>There is no data you can see.</p>}
     {entries.map(({ graph, contents }) => <section key={graph.id} className="graph-entry">
-      <header><h3>{graph.origin}</h3><KindTag kind={graph.kind}/><span className={graph.stale ? "fresh stale" : "fresh"}>{graph.stale ? "Out of date" : "Up to date"}</span></header>
-      <p>{ROLES[graph.role]}. Version {graph.version}, {plural(graph.facts, "statement")}.</p>
+      <header><h3>{graph.origin}</h3><KindTag kind={graph.kind}/><span className={graph.stale || graph.missing ? "fresh stale" : "fresh"}>{graph.live ? graph.missing ? "No answer" : "Live" : graph.stale ? "Out of date" : "Up to date"}</span></header>
+      {graph.live ? <p>{graph.missing ? "This database doesn't answer at the moment, so its records are missing everywhere." : "Read from the database for each question. Nothing here has been checked or released, and it can change at any time. The numbers may be a minute old."}</p>
+        : <p>{ROLES[graph.role]}. Version {graph.version}{graph.facts !== undefined && `, ${plural(graph.facts, "statement")}`}.</p>}
       {contents.length > 0 && <p className="contents">{contents.map(({ item, count }) => <span key={item.id}>{item.label} {number(count)}</span>)}</p>}
-      <dl className="versions"><div><dt>Read from the source</dt><dd>{moment(graph.sourceAt)}</dd></div><div><dt>Released</dt><dd>{moment(graph.releasedAt)}</dd></div>
-        {session.mode !== "local" && <div><dt>{graph.stale ? "Was due by" : "Next version due by"}</dt><dd>{moment(graph.staleAt)}</dd></div>}</dl>
+      {!graph.live && <dl className="versions"><div><dt>Read from the source</dt><dd>{moment(graph.sourceAt)}</dd></div><div><dt>Released</dt><dd>{moment(graph.releasedAt)}</dd></div>
+        {session.mode !== "local" && <div><dt>{graph.stale ? "Was due by" : "Next version due by"}</dt><dd>{moment(graph.staleAt)}</dd></div>}</dl>}
       {graph.stale && <p className="note uncertain"><span>A newer version is late. This is the last one that passed every check.</span></p>}
     </section>)}
     <ListState pages={catalog} what="sources"/>
-    {can("history") && entries.length > 0 && <details className="changes" onToggle={event => setChanges(event.currentTarget.open)}><summary>What changed since the last versions</summary>{changes && <ChangeList/>}</details>}
+    {can("history") && entries.some(({ graph }) => !graph.live) && <details className="changes" onToggle={event => setChanges(event.currentTarget.open)}><summary>What changed since the last versions</summary>{changes && <ChangeList/>}</details>}
   </Dialog>;
 }
 

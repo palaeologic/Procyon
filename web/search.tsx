@@ -23,6 +23,7 @@ export function Search({ state, change, focusRequest }: {
   if (found.last?.data) kept.current = found;
   const shown = found.last?.data || found.failed || found.last ? found : kept.current;
   const items = shown.all.flatMap(page => page.data?.items ?? []);
+  const also = Object.assign({}, ...shown.all.map(page => page.data?.also)) as Record<string, string>;
   const types = shown.last?.data?.types ?? [];
   const chosen = types.find(({ item }) => item.id === type);
   const filters = Number(!!origin) + Number(!!category);
@@ -55,9 +56,9 @@ export function Search({ state, change, focusRequest }: {
         {item.label} <small>{number(count)}</small></button>)}
     </div>}
     <div className="search-list" ref={list}>
-      <p className="count" role="status">{shown.last?.data && (shown.last.total ? plural(shown.last.total, "result")
+      <p className="count" role="status">{shown.last?.data && (shown.last.total ? plural(shown.last.total, "result") : items.length ? "Results found"
         : graphs.length ? "Nothing found. Check the spelling, or try part of the name." : "There is nothing to search yet.")}</p>
-      {items.map((item: Item) => <ItemRow key={item.id} item={item} lookOf={lookOf} onClick={() => openItem(item)}
+      {items.map((item: Item) => <ItemRow key={item.id} item={item} lookOf={lookOf} detail={also[item.id] && ` · also called ${also[item.id]}`} onClick={() => openItem(item)}
         current={selection?.kind === "item" && selection.item.id === item.id}/>)}
       <ListState pages={found} what="results"/>
     </div>

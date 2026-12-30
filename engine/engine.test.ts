@@ -39,7 +39,9 @@ describe("search", () => {
       drafts[3].values!.push(["r2", "skos_altLabel", "Internal nickname"]);
     });
     const [standard, extended] = [STANDARD, EXTENDED].map(graphs => new Engine(open(release, graphs), "secret"));
-    expect(names(data(ask("search", { text: "target", category: "entity" }, standard)).items)).toEqual(["Target 1", "Target 2", "Receptor 2"]);
+    const found = data(ask("search", { text: "target", category: "entity" }, standard));
+    expect(names(found.items)).toEqual(["Target 1", "Target 2", "Receptor 2"]);
+    expect(found.also).toEqual({ r2: "Target binder" });
     expect(names(data(ask("search", { text: "nickname" }, extended)).items)).toEqual(["Receptor 2"]);
     expect(ask("search", { text: "nickname" }, standard).total).toBe(0);
   });

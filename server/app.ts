@@ -7,7 +7,7 @@ import { digest } from "../engine/digest.ts";
 import { keyOf, NOTHING, type AccessProvider, type Decision } from "./access.ts";
 import { body, cookies, empty, json, missing } from "./http.ts";
 import { whereabouts, type Report } from "./log.ts";
-import { Refused, type Plan, type Pool } from "./pool.ts";
+import { Refused, type Answers, type Plan } from "./pool.ts";
 import type { Live, ReleaseSource } from "./releases.ts";
 import type { Sessions, SignedIn } from "./sessions.ts";
 import type { SignIn } from "./signin.ts";
@@ -19,8 +19,9 @@ export interface Options {
   origins: string[];
   signIn: SignIn;
   access: AccessProvider;
-  releases: ReleaseSource;
-  pool: Pool;
+  /** What there is to read, and who answers. Live databases take the place of both. */
+  releases: Pick<ReleaseSource, "live">;
+  pool: Answers;
   sessions: Sessions;
   views?: ViewStore;
   assets: Map<string, Response>;

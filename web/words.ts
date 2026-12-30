@@ -1,8 +1,8 @@
 /** How Procyon says things. Plain words, and the same words everywhere. */
-import type { Fact, Graph, Note, Status } from "../contract/explorer";
+import { UNCOUNTED, type Fact, type Graph, type Note, type Status } from "../contract/explorer";
 import { nameOf } from "./workspace";
 
-export const number = (value: number) => value.toLocaleString("en-GB");
+export const number = (value: number) => value === UNCOUNTED ? "uncounted" : value.toLocaleString("en-GB");
 export const plural = (count: number, one: string, many = one + "s") => `${number(count)} ${count === 1 ? one : many}`;
 export const day = (time: string) => new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 export const moment = (time: string) =>
@@ -10,7 +10,12 @@ export const moment = (time: string) =>
 export const sentence = ({ subject, predicate, object }: Fact) => `${subject.label} → ${predicate.label} → ${nameOf(object)}`;
 export const from = (graphs: Graph[], id: string) => {
   const graph = graphs.find(one => one.id === id);
-  return graph ? `${graph.origin}, version ${graph.version}` : "Unknown source";
+  return !graph ? "Unknown source" : graph.live ? `${graph.origin}, live` : `${graph.origin}, version ${graph.version}`;
+};
+/** Which live sources are missing from an answer, or nothing when all of them are in it. */
+export const absent = (graphs: Graph[]) => {
+  const names = graphs.filter(graph => graph.missing).map(graph => graph.origin);
+  return names.length ? `${names.join(" and ")} didn't answer, so what ${names.length > 1 ? "they hold" : "it holds"} is missing here.` : "";
 };
 export const shorten = (text: string, length: number) => text.length > length ? text.slice(0, length - 1).trimEnd() + "…" : text;
 
@@ -27,6 +32,7 @@ export function explain({ reason }: Pick<Status, "reason">, what: string): strin
     case "expired": return "Your data has been updated since you opened it.";
     case "invalid": return "That request isn't possible.";
     case "not-found": return "Nothing found.";
+    case "unsupported": return "That can't be asked of a live source. A released snapshot of the same data can answer it.";
     default: return `Couldn't load ${what}.`;
   }
 }

@@ -80,9 +80,8 @@ MOST_CLASSES = 1500
 UNFIT = "other statements that don't fit"
 UNNAMED = "The source gives this record no name. This one comes from its address."
 MENTIONED = "The source only mentions this record and says nothing about it."
-SEQUENCES = {"v": 1, "prohibited": {"predicates": [], "patterns": [
-    # Runs of letters that could be an amino-acid or a nucleotide sequence.
-    "[ACDEFGHIKLMNPQRSTVWY]{8,}", "[acgtun]{12,}"]}}
+# Refuses runs of letters that could be an amino-acid or a nucleotide sequence.
+SEQUENCES = Path(__file__).with_name("sequences.json")
 SHAPES = """\
 # What every record must look like. Release refuses data that breaks a rule here, so this is the
 # place for your own. docs/release.md explains shapes and shows more of them.
@@ -168,11 +167,14 @@ class Draft:
         # An ontology often names its authors as instances. They aren't what it is about.
         few = len(instances) * 10 < len(self._classes)
         self._shows_classes = show == "classes" or show is None and few
+        self._chose = show is None
         self._records = self._current(self._classes if self._shows_classes else
                                       instances | self._concepts(instances))
         if not self._shows_classes:
             self._defined = self._definitions() - self._records
         self._classify(self._records & self._classes)
+        self._unnamed = {record for record in self._records
+                         if not self._choose(self._about.get(record, {}), NAMES)}
         for record in sorted(self._records):
             self._record(record)
         for record in sorted(self._mentioned):
@@ -325,7 +327,8 @@ class Draft:
         self._state(record, RDFS + "label", Literal(name))
         self._left[UNFIT] += sum(isinstance(target, str) for predicate in said
                                  if predicate in WORDY for target in said[predicate])
-        if not self._choose(said, NAMES):
+        # If hardly any record has a name, a note on each of them says nothing new.
+        if record in self._unnamed and len(self._unnamed) * 2 <= len(self._records):
             self._state(record, PROCYON + "note", Literal(UNNAMED))
         for order, first, further in ((NAMES, RDFS + "label", ALSO_CALLED),
                                       (TEXTS, DCTERMS + "description", NOTE),
@@ -580,8 +583,7 @@ class Draft:
 
     # Files
 
-    def write(self, folder: Path, policy: bytes | None,
-              own_rules: Path | None = None) -> dict[str, str]:
+    def write(self, folder: Path, policy: Path, own_rules: Path | None = None) -> dict[str, str]:
         """Write the sources of a release. Returns the title and the record to start from."""
         if folder.exists() and any(folder.iterdir()):
             raise ReleaseError(f"{folder.name}: this folder isn't empty")
@@ -590,8 +592,7 @@ class Draft:
                     "skos": SKOS, "xsd": XSD}
         for name, statements in (("ontology.ttl", self.ontology), ("records.ttl", self.records)):
             serialize(statements, str(folder / name), RdfFormat.TURTLE, prefixes=prefixes)
-        (folder / "policy.json").write_bytes(
-            policy or json.dumps(SEQUENCES, indent=2).encode() + b"\n")
+        (folder / "policy.json").write_bytes(policy.read_bytes())
         (folder / "shapes.ttl").write_text(SHAPES, encoding="utf-8")
         title, version = self._title()
         namespaces = self._namespaces()
@@ -669,12 +670,15 @@ class Draft:
                f"{_many(len(self._files), 'file')}: {_many(classes, 'class', 'classes')}, "
                f"{_many(properties, 'relationship or attribute', 'relationships and attributes')} "
                f"and {_many(instances, 'instance')}.")
-        if classes and instances:
+        if classes and instances and self._chose:
             shown, other = (("classes", "instances") if self._shows_classes
                             else ("instances", "classes"))
             yield f"Showing the {shown}. To see the {other} instead, add: --show {other}"
         else:
             yield f"Showing the {'classes' if self._shows_classes else 'instances'}."
+        if self._unnamed:
+            yield (f"{_many(len(self._unnamed), 'record')} without a name in the source got one "
+                   "from the address.")
         if self._imports:
             yield (f"It asks for {_many(len(self._imports), 'other ontology', 'other ontologies')} "
                    "(owl:imports). Procyon downloads nothing. To include them, download them "
@@ -688,12 +692,7 @@ class Draft:
 def draft(files: Iterable[Path], folder: Path, show: str | None = None,
           policy: Path | None = None) -> tuple[dict[str, str], list[str]]:
     """Write the sources of a release into `folder`. Returns its title and start, and a report."""
-    folder_policy = policy.read_bytes() if policy else None
-    if policy:
-        rules = Policy.load(policy)
-    else:
-        rules = Policy(SEQUENCES["prohibited"]["predicates"], SEQUENCES["prohibited"]["patterns"])
-    result = Draft(rules)
+    result = Draft(Policy.load(policy or SEQUENCES))
     own_rules = []
     for file in files:
         if file.suffix.lower() == ".rules":
@@ -703,7 +702,7 @@ def draft(files: Iterable[Path], folder: Path, show: str | None = None,
     if len(own_rules) > 1:
         raise ReleaseError(f"{own_rules[1].name}: put all your rules into one file")
     result.arrange(show)
-    return result.write(folder, folder_policy, *own_rules), list(result.report())
+    return result.write(folder, policy or SEQUENCES, *own_rules), list(result.report())
 
 
 def _plain(term: object, file: int) -> Term | None:
