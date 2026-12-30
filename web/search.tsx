@@ -32,11 +32,10 @@ export function Search({ state, change, focusRequest }: {
 
   return <aside className="search" aria-label="Search">
     <div className="search-top">
-      <label className="search-box">
-        <span className="unseen">Search records, classes and relationships</span>
-        <input ref={input} type="search" value={text} maxLength={96} autoComplete="off" spellCheck={false}
+      <div className="search-box">
+        <input ref={input} type="search" aria-label="Search records, classes and relationships" value={text} maxLength={96} autoComplete="off" spellCheck={false}
           placeholder="Search" onChange={event => change({ text: event.target.value })}/>
-      </label>
+      </div>
       <Button icon="filter" label={filters ? `Filters: ${filters}` : "Filters"} hideLabel={!filters} kind="quiet" pressed={open} onClick={() => setOpen(!open)}/>
     </div>
     {open && <div className="search-filters">

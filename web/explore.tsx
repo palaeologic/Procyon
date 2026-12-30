@@ -61,10 +61,10 @@ function Toolbar() {
     <Button icon="undo" label="Undo" hideLabel kind="quiet" disabled={!canUndo || !!busy} onClick={undo}/><Button icon="redo" label="Redo" hideLabel kind="quiet" disabled={!canRedo || !!busy} onClick={redo}/><span className="spacer"/>
     <Button icon="path" label="Find a path" kind="quiet" onClick={() => setDialog("path")}/>
     {can("save") && <Button icon="saved" label="Save view" kind="quiet" onClick={() => setDialog("save")}/>}
-    {can("export") && drawn.facts.length > 0 && <label className="compact"><span className="unseen">Export</span><select value="" onChange={event => {
+    {can("export") && drawn.facts.length > 0 && <span className="compact"><select aria-label="Export" value="" onChange={event => {
       if (event.target.value === "csv") save("procyon-links.csv", "text/csv", linksAsCsv(drawn, graphs, notice));
       if (event.target.value === "json") save("procyon-graph.json", "application/json", contentsAsJson(drawn, graphs, snapshot, notice));
-    }}><option value="" disabled>Export…</option><option value="csv">Links as CSV</option><option value="json">Everything as JSON</option></select></label>}
+    }}><option value="" disabled>Export…</option><option value="csv">Links as CSV</option><option value="json">Everything as JSON</option></select></span>}
     {dialog === "path" && <PathDialog from={from} close={() => setDialog(undefined)}/>}
     {dialog === "save" && <SaveView view={toView(work!, table)} close={() => setDialog(undefined)}/>}
   </div>;
