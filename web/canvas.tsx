@@ -1,0 +1,319 @@
+import cytoscape, { type Core, type ElementDefinition, type StylesheetJson } from "cytoscape";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { Fact, Graph, Item } from "../contract/explorer";
+import { useData } from "./data";
+import { useExplorer, type Selection } from "./explorer";
+import { ITEM, type Position } from "./layout";
+import { Button, ICONS, Icon, type LookOf } from "./parts";
+import { from, number, plural, sentence, shorten } from "./words";
+import { contents, type Contents, type Workspace } from "./workspace";
+
+/** Colours for relationships. Calculated ones are always violet and dashed, and the key says so in words. */
+const LINES = {
+  Original: [["#4f7480", "#9dbbc6"], ["#b0661a", "#eeb273"], ["#2a78b0", "#86c3ee"], ["#5f7d23", "#b5d57a"], ["#a8456c", "#f0a1bf"]],
+  Calculated: [["#6d4fb3", "#bfa9ff"], ["#a0449f", "#eda3ec"], ["#4a5ac4", "#a5b1ff"]],
+};
+
+export interface Line { key: string; predicate: Item; kind: Fact["kind"]; colors: string[] }
+/** One entry in the key for each relationship on the canvas, in the order they appeared. */
+export function linesOf({ facts }: Contents): Map<string, Line> {
+  const lines = new Map<string, Line>();
+  const used = { Original: 0, Calculated: 0 };
+  for (const { predicate, kind } of facts) {
+    const key = kind + " " + predicate.id;
+    if (!lines.has(key)) lines.set(key, { key, predicate, kind, colors: LINES[kind][used[kind]++ % LINES[kind].length] });
+  }
+  return lines;
+}
+
+export function sheet(dark: boolean): StylesheetJson {
+  const [accent, paper, ink] = dark ? ["#7fe3d3", "#10222b", "#e8f1f4"] : ["#0b6f65", "#ffffff", "#1b2f3a"];
+  const font = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+  return [
+    { selector: "node", style: {
+      "width": ITEM.width, "height": ITEM.height, "shape": "data(shape)" as cytoscape.Css.NodeShape, "background-color": "data(fill)",
+      "border-width": 1.5, "border-color": "data(ink)", "label": "data(label)", "color": "data(ink)", "font-family": font,
+      "font-size": "data(size)", "font-weight": 600, "text-valign": "center", "text-halign": "center", "text-margin-y": 10,
+      "text-wrap": "wrap", "text-max-width": "82px", "text-overflow-wrap": "anywhere", "min-zoomed-font-size": 5,
+      "background-image": "data(icon)", "background-width": 17, "background-height": 17, "background-position-x": "50%", "background-position-y": "7px",
+      "background-image-containment": "over", "overlay-opacity": 0,
+    } },
+    { selector: "node.seed", style: { "border-width": 3.5 } },
+    { selector: "node.more", style: {
+      "shape": "round-rectangle", "height": 34, "background-opacity": 0, "border-style": "dashed", "border-color": accent, "color": accent,
+      "text-margin-y": 0, "font-size": 11.5,
+    } },
+    { selector: "edge", style: {
+      "width": 1.6, "line-color": "data(color)", "target-arrow-color": "data(color)", "target-arrow-shape": "triangle", "arrow-scale": 0.85,
+      "curve-style": "bezier", "control-point-step-size": 34, "overlay-opacity": 0,
+    } },
+    { selector: "edge.calculated", style: { "line-style": "dashed", "line-dash-pattern": [7, 4] } },
+    { selector: "edge.more", style: { "line-style": "dotted", "line-color": accent, "target-arrow-shape": "none", "opacity": 0.6 } },
+    { selector: "node.selected, node.pointed, node.focused", style: {
+      "outline-width": 3, "outline-color": accent, "outline-offset": 3, "z-index": 20,
+    } },
+    { selector: "node.focused", style: { "outline-width": 4, "outline-color": ink } },
+    { selector: "edge.selected, edge.pointed, edge.focused", style: {
+      "width": 3.4, "z-index": 30, "label": "data(label)", "font-family": font, "font-size": 12, "font-weight": 600, "color": ink,
+      "text-background-color": paper, "text-background-opacity": 0.95, "text-background-padding": "4px", "text-background-shape": "roundrectangle",
+      "text-wrap": "wrap", "text-max-width": "150px",
+    } },
+    { selector: "edge.focused", style: { "line-color": ink, "target-arrow-color": ink } },
+  ];
+}
+
+const icons = new Map<string, string>();
+/** Icons come from a fixed set drawn for Procyon. Nothing from the data ever reaches this markup. */
+export function iconImage(name: keyof typeof ICONS, color: string): string {
+  const key = name + color;
+  let image = icons.get(key);
+  if (!image) {
+    image = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`);
+    icons.set(key, image);
+  }
+  return image;
+}
+
+function elements(work: Workspace, lines: Map<string, Line>, lookOf: LookOf, dark: boolean): (ElementDefinition & { position?: Position })[] {
+  const { items, facts, more } = contents(work);
+  return [
+    ...items.map(item => {
+      const look = lookOf(item);
+      const [ink, fill] = dark ? [look.darkInk, look.darkFill] : [look.ink, look.fill];
+      return {
+        group: "nodes" as const, classes: item.id === work.seed.id ? "seed" : "", position: work.positions.get(item.id),
+        data: { id: "n:" + item.id, label: shorten(item.label, 36), size: item.label.length > 24 ? 10 : 11.5, ink, fill, shape: look.shape, icon: iconImage(look.icon, ink) },
+      };
+    }),
+    ...more.map(({ id, left }) => ({
+      group: "nodes" as const, classes: "more", position: work.positions.get(id),
+      data: { id: "n:" + id, label: left === undefined ? "Show more" : `+${number(left)} more`, size: 11.5, ink: "", fill: "", shape: "round-rectangle", icon: "none" },
+    })),
+    ...facts.map(({ id, subject, predicate, object, kind }) => ({
+      group: "edges" as const, classes: kind === "Calculated" ? "calculated" : "",
+      data: {
+        id: "f:" + id, source: "n:" + subject.id, target: "n:" + (object as Item).id,
+        label: shorten(predicate.label, 60) + (kind === "Calculated" ? " · Calculated" : ""), color: lines.get(kind + " " + predicate.id)!.colors[dark ? 1 : 0],
+      },
+    })),
+    ...more.map(({ id, expansion }) => ({
+      group: "edges" as const, classes: "more", data: { id: "f:" + id, source: "n:" + expansion.plan.id, target: "n:" + id },
+    })),
+  ];
+}
+
+/** Changes only what is different, so a large canvas stays quick and nothing jumps. */
+function draw(cy: Core, next: ReturnType<typeof elements>, animate: boolean) {
+  const wanted = new Set(next.map(({ data }) => data.id));
+  cy.batch(() => {
+    cy.elements().filter(element => !wanted.has(element.id())).remove();
+    cy.add(next.filter(({ data }) => cy.getElementById(data.id!).empty()));
+    for (const { data, classes, position } of next) {
+      const element = cy.getElementById(data.id!);
+      element.data(data);
+      for (const name of ["seed", "more", "calculated"]) element.toggleClass(name, classes === name);
+      if (!position || !element.isNode()) continue;
+      const at = element.position();
+      if (at.x === position.x && at.y === position.y) continue;
+      if (animate) element.animate({ position: { ...position }, duration: 220 });
+      else element.position({ ...position });
+    }
+  });
+}
+
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function fitGraph(cy: Core, animate = !calm()) {
+  const { w, h, x1, y1 } = cy.elements().boundingBox({ includeOverlays: false });
+  if (!w || !cy.width()) return;
+  const space = 34;
+  const zoom = Math.min((cy.width() - 2 * space) / w, (cy.height() - 2 * space) / h, 1.12);
+  const pan = { x: cy.width() / 2 - (x1 + w / 2) * zoom, y: cy.height() / 2 - (y1 + h / 2) * zoom };
+  cy.stop();
+  if (animate) cy.animate({ zoom, pan, duration: 220 });
+  else cy.viewport({ zoom, pan });
+}
+
+function describeAt(id: string | undefined, { items, facts, more }: Contents, graphs: Graph[]): { selection?: Selection; text: string } | undefined {
+  if (!id) return undefined;
+  const name = id.slice(2);
+  const item = id.startsWith("n:") && items.find(one => one.id === name);
+  if (item) {
+    const count = facts.filter(({ subject, object }) => subject.id === name || (object as Item).id === name).length;
+    return { selection: { kind: "item", item }, text: `${item.label} · ${item.typeLabel} · ${plural(count, "link")} here · ${from(graphs, item.graph)}` };
+  }
+  const fact = id.startsWith("f:") && facts.find(one => one.id === name);
+  if (fact) return { selection: { kind: "fact", fact }, text: `${fact.kind} · ${sentence(fact)} · ${from(graphs, fact.graph)}` };
+  const rest = more.find(one => one.id === name);
+  if (!rest) return undefined;
+  const { shown, total } = rest.expansion;
+  return { text: `Showing ${number(shown)}${total === undefined ? "" : ` of ${number(total)}`}. Select to add the next ones.` };
+}
+
+const idOf = (selection?: Selection) => !selection ? undefined
+  : selection.kind === "item" ? "n:" + selection.item.id : "f:" + selection.fact.id;
+
+export function Canvas({ dark }: { dark: boolean }) {
+  const explorer = useExplorer();
+  const { graphs, lookOf } = useData();
+  const work = explorer.work!;
+  const drawn = contents(work);
+  const lines = useMemo(() => linesOf(drawn), [drawn]);
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const [pointed, setPointed] = useState<string>();
+  const [focused, setFocused] = useState<string>();
+  const [help, setHelp] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const graph = useRef<Core | undefined>(undefined);
+  const selected = idOf(explorer.selection);
+
+  // Cytoscape calls back long after a render, so it always looks up the latest one here.
+  const latest = useRef({ explorer, drawn });
+  latest.current = { explorer, drawn };
+  const activate = (id: string | undefined) => {
+    const { explorer, drawn } = latest.current;
+    const rest = drawn.more.find(one => "n:" + one.id === id || "f:" + one.id === id);
+    if (rest) return void explorer.expand(rest.expansion.plan);
+    const target = describeAt(id, drawn, [])?.selection;
+    if (target) explorer.show(target);
+  };
+
+  useEffect(() => {
+    const cy = graph.current = cytoscape({
+      container: box.current, elements: [], layout: { name: "preset" }, minZoom: 0.04, maxZoom: 2.5, boxSelectionEnabled: false, autounselectify: true,
+    });
+    cy.on("tap", "node, edge", event => { setFocused(undefined); activate(event.target.id()); });
+    cy.on("mouseover", "node, edge", event => setPointed(event.target.id()));
+    cy.on("mouseout", "node, edge", () => setPointed(undefined));
+    cy.on("dragfree", "node", event => latest.current.explorer.move(event.target.id().slice(2), { ...event.target.position() }));
+    const watch = new ResizeObserver(() => { cy.resize(); fitGraph(cy, false); });
+    watch.observe(box.current!);
+    return () => { watch.disconnect(); cy.destroy(); graph.current = undefined; };
+  }, []);
+
+  const shape = useRef("");
+  useEffect(() => {
+    const cy = graph.current!;
+    cy.style(sheet(dark));
+    const first = cy.elements().empty();
+    draw(cy, elements(work, lines, lookOf, dark), !first && !calm());
+    // Look again at the whole when its extent changed, but not when someone only moved an item.
+    const extent = [work.seed.id, work.layout, drawn.items.length, drawn.more.length].join();
+    if (extent !== shape.current) {
+      shape.current = extent;
+      setFocused(undefined);
+      // Fit to where things are going, not to where they are while they move.
+      const timer = setTimeout(() => fitGraph(cy, !first && !calm()), first || calm() ? 0 : 240);
+      return () => clearTimeout(timer);
+    }
+  }, [work, drawn, lines, lookOf, dark]);
+
+  useEffect(() => {
+    const cy = graph.current!;
+    cy.batch(() => {
+      for (const [name, id] of [["selected", selected], ["pointed", pointed], ["focused", focused]] as const) {
+        cy.elements("." + name).removeClass(name);
+        if (id) cy.getElementById(id).addClass(name);
+      }
+      cy.nodes().forEach(node => {
+        const item = drawn.items.find(({ id }) => "n:" + id === node.id());
+        node.style("opacity", item && off.has("class " + (item.type ?? item.category)) ? 0.12 : 1);
+      });
+      cy.edges().forEach(edge => {
+        const fact = drawn.facts.find(({ id }) => "f:" + id === edge.id());
+        if (fact) edge.style("display", off.has(fact.kind + " " + fact.predicate.id) ? "none" : "element");
+      });
+    });
+  }, [selected, pointed, focused, off, drawn, dark]);
+
+  const zoom = (factor: number) => {
+    const cy = graph.current!;
+    cy.zoom({ level: cy.zoom() * factor, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+  };
+  const pan = (x: number, y: number) => graph.current!.panBy({ x, y });
+  const focus = (id: string) => {
+    const cy = graph.current!;
+    setFocused(id);
+    const element = cy.getElementById(id);
+    const { x1, x2, y1, y2 } = element.renderedBoundingBox();
+    if (x1 < 20 || y1 < 20 || x2 > cy.width() - 20 || y2 > cy.height() - 20) cy.center(element);
+  };
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const cy = graph.current!;
+    const current = focused ?? selected;
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (step && event.shiftKey) {
+      // Walk round the links of the current item.
+      const origin = current?.startsWith("f:") ? cy.getElementById(current).source() : cy.getElementById(current ?? "");
+      const links = origin.nonempty() ? origin.connectedEdges(":visible").map(edge => edge.id()) : [];
+      const next = links[(links.indexOf(current ?? "") + (step[0] + step[1]) + links.length + (links.includes(current ?? "") ? 0 : +(step[0] + step[1] < 0))) % links.length];
+      if (next) focus(next);
+    } else if (step) {
+      const here = cy.getElementById(current ?? "");
+      const start = current?.startsWith("f:") ? here.source() : here;
+      const next = start.nonempty() ? toward(cy, start.position(), step) : "n:" + work.seed.id;
+      if (next) focus(next);
+    } else if (event.key === "Enter" || event.key === " ") activate(current ?? "n:" + work.seed.id);
+    else if (event.key === "+" || event.key === "=") zoom(1.25);
+    else if (event.key === "-") zoom(0.8);
+    else if (event.key === "0" || event.key === "Home") fitGraph(cy);
+    else if (event.key === "Escape") setFocused(undefined);
+    else return;
+    event.preventDefault();
+  }
+
+  const spoken = describeAt(focused, drawn, graphs)?.text;
+  const line = describeAt(pointed ?? focused ?? selected, drawn, graphs)?.text;
+  const { items, facts } = drawn;
+  const classes = [...new Map(items.map(item => [item.type ?? item.category, item])).values()];
+  const toggle = (key: string) => setOff(old => {
+    const next = new Set(old);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  });
+
+  return <div className="canvas">
+    <div ref={box} className="drawing __________cytoscape_container" tabIndex={0} role="application" aria-roledescription="graph" onKeyDown={onKeyDown}
+      aria-label={`Graph of ${plural(items.length, "record")} and ${plural(facts.length, "link")}`} aria-describedby="canvas-help" onBlur={() => setFocused(undefined)}/>
+    <div className="canvas-tools" role="group" aria-label="View">
+      <Button icon="add" label="Zoom in" hideLabel kind="quiet" onClick={() => zoom(1.25)}/>
+      <Button icon="remove" label="Zoom out" hideLabel kind="quiet" onClick={() => zoom(0.8)}/>
+      <Button icon="fit" label="Show everything" hideLabel kind="quiet" onClick={() => fitGraph(graph.current!)}/>
+      <Button icon="keyboard" label="Moving around" hideLabel kind="quiet" pressed={help} onClick={() => setHelp(!help)}/>
+    </div>
+    <div className={help ? "canvas-help" : "unseen"} id="canvas-help">
+      <p>Arrow keys move between records. With Shift, they move between the links of a record. Enter shows the details. Plus and minus zoom, and 0 shows everything. The table holds the same records and links.</p>
+      {help && <div className="pan" role="group" aria-label="Move the view">
+        <Button icon="back" label="Left" hideLabel onClick={() => pan(80, 0)}/><Button label="Up" onClick={() => pan(0, 80)}/>
+        <Button label="Down" onClick={() => pan(0, -80)}/><Button icon="out" label="Right" hideLabel onClick={() => pan(-80, 0)}/>
+      </div>}
+    </div>
+    <div className="key" role="group" aria-label="Key. Select an entry to fade it on the graph.">
+      {classes.map(item => {
+        const look = lookOf(item), key = "class " + (item.type ?? item.category);
+        return <button key={key} type="button" aria-pressed={!off.has(key)} onClick={() => toggle(key)}>
+          <span className="key-mark" style={{ color: dark ? look.darkInk : look.ink }}><Icon name={look.icon} size={15}/></span>{item.typeLabel}</button>;
+      })}
+      {[...lines.values()].map(({ key, predicate, kind, colors }) => <button key={key} type="button" aria-pressed={!off.has(key)} onClick={() => toggle(key)}>
+        <span className={`key-line ${kind.toLowerCase()}`} style={{ borderColor: colors[dark ? 1 : 0] }}/>{predicate.label} · {kind}</button>)}
+    </div>
+    <p className="detail-line">{line ?? "Point at a record or link to read it here."}</p>
+    <p className="unseen" aria-live="polite">{spoken}</p>
+  </div>;
+}
+
+/** The closest item in the direction of an arrow key. */
+function toward(cy: Core, { x, y }: Position, [dx, dy]: number[]): string | undefined {
+  let best: { id: string; cost: number } | undefined;
+  cy.nodes().forEach(node => {
+    const at = node.position();
+    const [along, aside] = [(at.x - x) * dx + (at.y - y) * dy, Math.abs((at.x - x) * dy) + Math.abs((at.y - y) * dx)];
+    if (along <= 1) return;
+    const cost = along + aside * 2;
+    if (!best || cost < best.cost) best = { id: node.id(), cost };
+  });
+  return best?.id;
+}
+

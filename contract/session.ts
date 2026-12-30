@@ -33,7 +33,7 @@ export interface View {
   /** Calculated fact whose explanation was on the canvas. */
   evidence?: string;
   /** Where the reader dragged items to. */
-  positions?: Record<string, [x: number, y: number]>;
+  positions?: Record<string, readonly [x: number, y: number]>;
   /** Items the reader took off the canvas. */
   hidden?: string[];
 }

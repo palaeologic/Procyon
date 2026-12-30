@@ -1,0 +1,78 @@
+import { describe, expect, test } from "bun:test";
+import type { Reply } from "../contract/explorer";
+import { valid } from "../engine/request";
+import { Engine } from "../engine/index";
+import { open, STANDARD, twoAudiences } from "../engine/fixture";
+import { interpret, inWords, options, type Question } from "./question";
+
+const engine = new Engine(open(twoAudiences(), STANDARD), "test");
+const schema = (engine.answer({ v: 1, op: "schema", input: {} }) as Reply<"schema">).data!;
+const read = (text: string) => {
+  const reading = interpret(text, schema);
+  return "question" in reading ? reading.question : reading;
+};
+const recorded = { predicate: "recorded", direction: "out" } as const;
+
+describe("a question in words", () => {
+  test("becomes a typed one, however it is put", () => {
+    const wanted: Question = { type: "Target", where: [{ ...recorded, count: 2 }] };
+    for (const text of ["Which targets have at least 2 recorded links?", "find Target records with 2 or more Recorded link links",
+      "Show me all targets that have more than 1 recorded link", "TARGETS WITH AT LEAST 2 RECORDED LINKS"]) expect(read(text)).toEqual(wanted);
+  });
+
+  test("can combine links, exclusions and values", () => {
+    expect(read("Which targets have at least 2 recorded links to receptors, no association and status is recorded?")).toEqual({
+      type: "Target", where: [{ ...recorded, type: "Receptor", count: 2 }, { predicate: "associated", direction: "out", count: "none" },
+        { predicate: "status", test: "is", value: "recorded" }],
+    });
+    expect(read("targets with recorded on from 2026-12-01")).toEqual({ type: "Target", where: [{ predicate: "recordedOn", test: "from", value: "2026-12-01" }] });
+    for (const text of ["targets without status", "targets with no status", "targets whose status has no value"]) {
+      expect(read(text)).toEqual({ type: "Target", where: [{ predicate: "status", test: "absent" }] });
+    }
+    expect(read("targets with a status")).toEqual({ type: "Target", where: [{ predicate: "status", test: "present" }] });
+    expect(read("list targets")).toEqual({ type: "Target", where: [] });
+  });
+
+  test("uses the direction the definitions allow", () => {
+    expect(read("receptors with a recorded link from a target")).toEqual({ type: "Receptor", where: [{ predicate: "recorded", direction: "in", type: "Target" }] });
+    expect(read("receptors with a recorded link to a target")).toHaveProperty("problem");
+  });
+
+  test("never picks a winner when several links fit, and says what would settle it", () => {
+    const reading = interpret("Targets with at least 2 receptors, and status is archived", schema);
+    expect(reading).toEqual({
+      problem: "Several links fit “at least 2 Receptor”. Which one do you mean?",
+      suggestions: ["Association", "Next to", "Recorded link"].map(name => `Target with at least 2 Receptor through ${name}, and Status is archived`),
+    });
+    for (const suggestion of (reading as { suggestions: string[] }).suggestions) expect(interpret(suggestion, schema)).toHaveProperty("question");
+    expect(read("targets with at least 2 receptors through recorded link")).toEqual({ type: "Target", where: [{ ...recorded, type: "Receptor", count: 2 }] });
+  });
+
+  test("says what it doesn't understand, and never sends the words themselves", () => {
+    for (const text of ["", "hello", "which unicorns have links", "targets with exactly 2 recorded links", "targets with 0 or more recorded links",
+      "SELECT * WHERE { ?s ?p ?o }", "targets with recorded link; drop table"]) expect(read(text)).toHaveProperty("problem");
+  });
+
+  test("and back again means the same, and is always a valid request", () => {
+    for (const question of [
+      { type: "Target", where: [] }, { type: "Target", where: [{ ...recorded, count: 3 }] },
+      { type: "Target", where: [{ ...recorded, type: "Receptor", count: 3 }, { predicate: "status", test: "absent" }] },
+    ] satisfies Question[]) {
+      expect(valid({ v: 1, op: "pattern", input: question })).toBe(true);
+      expect(inWords(question, schema)).toStartWith("Target records");
+    }
+    expect(inWords({ type: "Target", where: [{ ...recorded, type: "Receptor", count: 3 }, { predicate: "associated", direction: "out", count: "none" },
+      { predicate: "status", test: "is", value: "Recorded" }] }, schema))
+      .toBe("Target records with at least 3 Recorded link links to Receptor records, and no Association link, and Status is “Recorded”");
+    expect(inWords({ type: "Target", where: [{ ...recorded, where: [{ predicate: "near", direction: "out", item: "x" }] }] }, schema, new Map([["x", "Receptor 7"]])))
+      .toBe("Target records with a Recorded link link with a Next to link to Receptor 7");
+  });
+});
+
+test("the builder offers only links that can start from or lead to the class", () => {
+  const names = (type: string) => options(schema, type).map(({ term, direction }) => `${direction} ${term.item.id}`);
+  expect(names("Target")).toContain("out recorded");
+  expect(names("Target")).not.toContain("in recorded");
+  expect(names("Receptor")).toContain("in recorded");
+  expect(names("Target").some(name => name.includes("status"))).toBe(false);
+});

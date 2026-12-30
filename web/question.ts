@@ -1,0 +1,131 @@
+/** Turns a question in plain words into an approved, typed one, and back. Nothing is guessed: what isn't understood is said. */
+import type { Condition, Inputs, Item, LinkCondition, Outputs, RelationshipTerm, ValueCondition } from "../contract/explorer";
+
+export type Schema = Outputs["schema"];
+export type Question = Pick<Inputs["pattern"], "type" | "where">;
+export type Reading = { question: Question } | { problem: string; suggestions?: string[] };
+
+const TESTS: Record<ValueCondition["test"], string> = {
+  present: "has a value", absent: "has no value", is: "is", contains: "contains", from: "is at least", to: "is at most",
+};
+export const VALUE_TESTS = Object.entries(TESTS) as [ValueCondition["test"], string][];
+
+export const isLink = (condition: Condition): condition is LinkCondition => "direction" in condition;
+
+/** Relationships that could start from, or lead to, records of a class. One the ontology is silent about could do both. */
+export function options(schema: Schema, type?: string): { term: RelationshipTerm; direction: "out" | "in" }[] {
+  const family = type === undefined ? [] : broader(schema, type);
+  const fits = (classes: string[]) => type === undefined || !classes.length || classes.some(one => family.includes(one));
+  return schema.relationships.filter(term => !term.literal && term.links > 0).flatMap(term => [
+    ...fits(term.from) ? [{ term, direction: "out" as const }] : [], ...fits(term.to) ? [{ term, direction: "in" as const }] : [],
+  ]);
+}
+export const attributes = (schema: Schema) => schema.relationships.filter(term => term.literal);
+
+function broader(schema: Schema, type: string): string[] {
+  const found = [type];
+  for (const id of found) for (const next of schema.classes.find(({ item }) => item.id === id)?.broader ?? []) if (!found.includes(next)) found.push(next);
+  return found;
+}
+
+/** The class at the other end of a relationship, when the ontology names exactly one. */
+export const farClass = (term: RelationshipTerm, direction: "in" | "out") => {
+  const classes = direction === "out" ? term.to : term.from;
+  return classes.length === 1 ? classes[0] : undefined;
+};
+
+/** One sentence that means exactly what the question asks. */
+export function inWords({ type, where }: Question, schema: Schema, names: ReadonlyMap<string, string> = new Map()): string {
+  const label = (id: string) => [...schema.classes, ...schema.relationships].find(({ item }) => item.id === id)?.item.label ?? names.get(id) ?? id;
+  const condition = (one: Condition): string => {
+    if (!isLink(one)) return `${label(one.predicate)} ${TESTS[one.test]}${one.value === undefined ? "" : ` “${one.value}”`}`;
+    const { predicate, direction, type, item, count = 1, where = [] } = one;
+    const amount = count === "none" ? "no" : count === 1 ? "a" : `at least ${count}`;
+    const end = item ? label(item) : type ? `${count === 1 || count === "none" ? "a" : ""} ${label(type)}`.trim() + (typeof count === "number" && count > 1 ? " records" : "") : "";
+    const link = `${amount} ${label(predicate)}${typeof count === "number" && count > 1 ? " links" : " link"}`;
+    return `${link}${end ? ` ${direction === "out" ? "to" : "from"} ${end}` : direction === "in" ? " from another record" : ""}${where.length ? ` with ${where.map(condition).join(" and ")}` : ""}`;
+  };
+  return `${label(type)} records${where.length ? ` with ${where.map(condition).join(", and ")}` : ""}`;
+}
+
+const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Replaces every known name with a mark, longest first, so names can hold any words. */
+function markNames(text: string, schema: Schema) {
+  const marks: { sign: string; item: Item; term?: RelationshipTerm }[] = [];
+  const names = [
+    ...schema.classes.map(({ item }) => ({ sign: "c", item, term: undefined })),
+    ...schema.relationships.map(term => ({ sign: term.literal ? "a" : "r", item: term.item, term })),
+  ].sort((a, b) => b.item.label.length - a.item.label.length);
+  for (const { sign, item, term } of names) {
+    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(fold(item.label))}(?:e?s)?(?![\\p{L}\\p{N}])`, "gu"), () => `<${sign}${marks.push({ sign, item, term }) - 1}>`);
+  }
+  // "Target records" means targets, also when there is a class that is itself called Record.
+  return { text: text.replace(/(<c\d+>) (<c\d+>)/g, (both, first: string, second: string) =>
+    /^records?$/.test(fold(marks[Number(second.slice(2, -1))].item.label)) ? first : both), marks };
+}
+
+const COUNT = "(?:(no|without(?: any| a| an)?|not any)|(?:at least|minimum(?: of)?) (\\d+)|(\\d+) or more|(?:more than|over) (\\d+)|an?|any|some)";
+const LINK = new RegExp(`^(?:${COUNT} )?(?:links? |connections? )?(?:(to|from) (?:an? )?)?(<[cr]\\d+>)?(?: links?| connections?| records?)?(?: (to|from) (?:an? )?)?(<[c]\\d+>)?(?: records?)?(?: (?:via|through|using|by) (<r\\d+>)(?: links?)?)?$`);
+const VALUE = /^(?:(no|without(?: any| an?)?) )?(<a\d+>)(?: (?:(has no value|is missing)|(has (?:a|any) value|exists)|(contains?|containing|includes)|(from|since|after|at least|above|is at least|starting)|(until|before|up to|at most|below|is at most)|(?:is|=|equals|of|being))(?: (.+))?)?$/;
+
+export function interpret(input: string, schema: Schema): Reading {
+  const folded = fold(input).replace(/[?.!]+$/, "").replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
+  const { text, marks } = markNames(folded, schema);
+  const [, start, rest] = /^(?:which|what|find|show(?: me)?|list|all|every)?(?: all| every| the)? ?(<c\d+>)(?: records?)?(?: (?:that |which |who )?(?:(?:have|has|with|having|where|whose)\b)?(.*))?$/.exec(text) ?? [];
+  if (!start) return { problem: "Start with the class you are looking for.", suggestions: schema.classes.filter(term => term.records > 0).slice(0, 4).map(({ item }) => `Which ${item.label} records have `) };
+  const at = (mark?: string) => mark === undefined ? undefined : marks[Number(mark.slice(2, -1))];
+  const type = at(start)!.item.id;
+  const where: Condition[] = [];
+  const clauses = (rest ?? "").trim().split(/\s*(?:,\s*and\s|,|\sand\s|\sbut\s)\s*/).map(clause => clause.replace(/^(?:that |which )?(?:have|has|with|having|whose|where)\b/, "").trim()).filter(Boolean);
+  for (const clause of clauses) {
+    const reading = value(clause, at) ?? link(clause, at, type, schema);
+    if ("problem" in reading) {
+      // Each suggestion is the whole question again, with the unclear part settled.
+      return { problem: unmark(reading.problem, at), suggestions: reading.choices?.map(name => unmark(text.replace(clause, `${clause} through ${name}`), at)) };
+    }
+    where.push(reading);
+  }
+  return { question: { type, where } };
+}
+type At = (mark?: string) => { item: Item; term?: RelationshipTerm } | undefined;
+const unmark = (text: string, at: At) => text.replace(/<[car]\d+>/g, mark => at(mark)!.item.label);
+
+function value(clause: string, at: At): ValueCondition | { problem: string; choices?: string[] } | undefined {
+  const parts = VALUE.exec(clause.replace(/^an? /, ""));
+  if (!parts) return undefined;
+  const [, none, mark, missing, present, contains, from, to, text] = parts;
+  const predicate = at(mark)!.item.id;
+  if (none || missing) return { predicate, test: "absent" };
+  if (present || clause.endsWith(">")) return { predicate, test: "present" };
+  if (!text) return { problem: `Say which value ${mark} should have.` };
+  return { predicate, test: contains ? "contains" : from ? "from" : to ? "to" : "is", value: unmark(text, at) };
+}
+
+function link(clause: string, at: At, type: string, schema: Schema): LinkCondition | { problem: string; choices?: string[] } {
+  const parts = LINK.exec(clause);
+  const unknown = { problem: `“${clause}” wasn't understood. Use the names of links and classes from Definitions.` };
+  if (!parts) return unknown;
+  const [, none, least, orMore, moreThan, way, first, secondWay, second, via] = parts;
+  const count = none ? "none" as const : least || orMore ? Number(least ?? orMore) : moreThan ? Number(moreThan) + 1 : 1;
+  if (count !== "none" && (count < 1 || count > 1_000_000)) return { problem: "Use a number from 1 to 1,000,000." };
+  const relationship = at(via) ?? (first?.startsWith("<r") ? at(first) : undefined);
+  const target = at(second) ?? (first?.startsWith("<c") ? at(first) : undefined);
+  const said = secondWay ?? way;
+  const wanted = said === undefined ? undefined : said === "to" ? "out" : "in";
+  if (!relationship && !target) return unknown;
+  const inFamily = (classes: string[]) => !classes.length || classes.some(one => broader(schema, target!.item.id).includes(one));
+  const fitting = options(schema, type).filter(({ term, direction }) =>
+    (!relationship || term.item.id === relationship.item.id) && (!wanted || direction === wanted) &&
+    (!target || inFamily(direction === "out" ? term.to : term.from)));
+  const terms = [...new Set(fitting.map(({ term }) => term.item.label))];
+  if (!fitting.length) return { problem: `No link in the definitions fits “${clause}”.` };
+  if (terms.length > 1) {
+    return { problem: `Several links fit “${clause}”. Which one do you mean?`, choices: terms };
+  }
+  return {
+    predicate: fitting[0].term.item.id, direction: fitting[0].direction, ...(target ? { type: target.item.id } : {}),
+    ...(count === 1 ? {} : { count }),
+  };
+}
