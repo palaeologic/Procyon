@@ -47,7 +47,7 @@ export function Statement({ fact, plain = false }: { fact: Fact; plain?: boolean
   return <span className="statement"><ItemLink item={subject}/> <Icon name="out" size={14}/> <ItemLink item={predicate}/> <Icon name="out" size={14}/> {isItem(object) ? <ItemLink item={object}/> : object.value}</span>;
 }
 
-const NOTE_ICONS: Record<Note["reason"], IconName> = { missing: "info", repeated: "info", uncertain: "warning", limit: "info", other: "info" };
+const NOTE_ICONS: Record<Note["reason"], IconName> = { missing: "info", repeated: "info", uncertain: "warning", limit: "info", contradiction: "warning", other: "info" };
 
 function Notes({ notes }: { notes: Note[] }) {
   const { graphs } = useData();
@@ -180,17 +180,20 @@ function Why({ fact }: { fact: Fact }) {
   const used = proof ? [...new Set(proof.premises.map(premise => premise.graph))].flatMap(id => graphs.find(graph => graph.id === id) ?? []) : [];
   const result = graphs.find(({ id }) => id === fact.graph);
   const role = (premise: Fact): Graph["role"] | undefined => graphs.find(({ id }) => id === premise.graph)?.role;
+  const goesOn = proof?.premises.some(({ kind }) => kind === "Calculated");
   return <>
     <h2>Why is this here?</h2>
     <p className="big"><Statement fact={fact}/></p>
-    <p><KindTag kind={fact.kind}/> Nobody recorded this. It follows from the original facts below.</p>
+    <p><KindTag kind={fact.kind}/> Nobody recorded this. {proof && (goesOn ? "It follows from the facts below. Some of them are calculated too, and explain themselves."
+      : proof.premises.length ? "It follows from the original facts below." : "The rule below says it directly.")}</p>
     {proof && <>
-      <Section title="Because"><ol className="premises">{proof.premises.map(premise => <li key={premise.id}>
+      {proof.premises.length > 0 && <Section title="Because"><ol className="premises">{proof.premises.map((premise, i) => <li key={i + premise.id}>
         <Statement fact={premise}/><Source graphs={graphs} id={premise.graph} kind={premise.kind}/>
-        {role(premise) === "records"
-          ? <Button icon="explore" label="Show on the graph" kind="text" disabled={!work} onClick={() => showEvidence(fact, proof, premise)}/>
-          : <Button icon="book" label="Read the definition" kind="text" onClick={() => follow({ kind: "item", item: premise.subject })}/>}
-      </li>)}</ol></Section>
+        {premise.kind === "Calculated" && <Button icon="info" label="Why?" kind="text" onClick={() => follow({ kind: "why", fact: premise })}/>}
+        {role(premise) === "ontology"
+          ? <Button icon="book" label="Read the definition" kind="text" onClick={() => follow({ kind: "item", item: premise.subject })}/>
+          : <Button icon="explore" label="Show on the graph" kind="text" disabled={!work} onClick={() => showEvidence(fact, proof, premise)}/>}
+      </li>)}</ol></Section>}
       <Section title="By this rule"><p><ItemLink item={proof.rule}/></p>{proof.rule.description && <p>{proof.rule.description}</p>}</Section>
       <Section title="Calculated from"><dl className="versions">
         {used.map(graph => <div key={graph.id}><dt>{graph.origin}</dt><dd>version {graph.version}</dd></div>)}

@@ -45,7 +45,10 @@ export interface Columns {
 
   notes: Map<number, { graph: number; reason: Note["reason"]; text: string }[]>;
 
-  /** Proofs of the facts from `firstProof` on: a rule, and a run of positions in `premises`. */
+  /**
+   * Proofs of the facts from `firstProof` on: a rule, and a run in `premises`. A premise is the
+   * position of a fact, or that of a value as a negative number, from -1 down.
+   */
   firstProof: number;
   rules: Int32Array;
   premises: Int32Array;
@@ -146,6 +149,19 @@ export class Scope {
       id: [graph, at.ids[s], at.ids[p], at.ids[o]].join("/"), graph, kind,
       subject: this.item(s), predicate: this.item(p), object: this.item(o),
     };
+  }
+
+  premise(place: number): Fact {
+    if (place >= 0) return this.fact(place);
+    // Whose value it is: the last item whose values start at or before it.
+    const { firstValue } = this.at;
+    let low = 0, high = firstValue.length - 1;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (firstValue[middle + 1] <= -1 - place) low = middle + 1;
+      else high = middle;
+    }
+    return this.attribute(low, -1 - place);
   }
 
   /** The statement a reference names, if this reader can see it. */

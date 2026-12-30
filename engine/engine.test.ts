@@ -127,6 +127,28 @@ describe("explanations", () => {
     ].join("\n")));
   });
 
+  test("lead from a conclusion to the ones it rests on, and to attributes", () => {
+    const stepwise = new Engine(open(twoAudiences(drafts => {
+      drafts[0].items!.rule_own = { label: "Own rule", category: "rule" };
+      drafts[2].facts!.push(["r1", "near", "r2"], ["r2", "near", "r1"]);
+      drafts[2].proofs!.push(["rule_own", [["t1", "associated", "r1"], ["t1", "size", "12"], ["t1", "associated", "r2"]], [], 3], ["rule_own", [], []]);
+    }), STANDARD), "secret");
+    const { proof } = data(ask("explain", { id: "a-calculated/r1/near/r2" }, stepwise));
+    expect(proof.premises.map(({ id, kind }) => [id.replace(/~.*/, "~"), kind])).toEqual([
+      ["a-calculated/t1/associated/r1", "Calculated"], ["a/t1/size/~", "Original"], ["a-calculated/t1/associated/r2", "Calculated"],
+    ]);
+    expect(proof.premises[1]).toMatchObject({ subject: { id: "t1" }, object: { value: "12", datatype: "integer" } });
+    const below = (id: string) => data(ask("explain", { id }, stepwise)).proof.fingerprint;
+    expect(proof.fingerprint).toBe(digest([
+      "procyon-proof 1", "reasoner 1.0", "mapping 1.0", "rule rule_own", "conclusion r1 near r2",
+      `premise a-calculated@1 t1 associated r1 ${below("a-calculated/t1/associated/r1")}`,
+      'premise a@1 t1 size ["12","integer",""]',
+      `premise a-calculated@1 t1 associated r2 ${below("a-calculated/t1/associated/r2")}`,
+    ].join("\n")));
+    // A rule can say something directly. Then there is nothing else to show.
+    expect(data(ask("explain", { id: "a-calculated/r2/near/r1" }, stepwise)).proof).toMatchObject({ premises: [], rule: { id: "rule_own" } });
+  });
+
   test("an original fact, a hidden one and an invented one all have nothing to explain", () => {
     for (const id of ["a/t1/recorded/r1", "b-calculated/t1/associated/secret", "a/x/y/z"]) {
       expect(ask("explain", { id }, narrow)).toEqual(ask("explain", { id: "none/none/none/none" }, narrow));

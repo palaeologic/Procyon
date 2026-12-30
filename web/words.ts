@@ -32,5 +32,6 @@ export function explain({ reason }: Pick<Status, "reason">, what: string): strin
 }
 
 export const NOTES: Record<Note["reason"], string> = {
-  missing: "Missing in the source", repeated: "Repeated in the source", uncertain: "Uncertain", limit: "Calculation limit", other: "Note",
+  missing: "Missing in the source", repeated: "Repeated in the source", uncertain: "Uncertain", limit: "Calculation limit",
+  contradiction: "Contradiction", other: "Note",
 };
