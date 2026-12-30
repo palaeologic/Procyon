@@ -53,7 +53,7 @@ describe("a question in words", () => {
       expect(read(text)).toEqual({ type: "Target", where: [{ predicate: "status", test: "absent" }] });
     }
     expect(read("targets with a status")).toEqual({ type: "Target", where: [{ predicate: "status", test: "present" }] });
-    expect(read("list targets")).toEqual({ type: "Target", where: [] });
+    for (const text of ["list targets", "Which targets are there?", "What targets do we have?"]) expect(read(text)).toEqual({ type: "Target", where: [] });
   });
 
   test("uses the direction the definitions allow", () => {

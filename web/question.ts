@@ -95,7 +95,7 @@ const LINK = new RegExp(`^(?:${COUNT} )?(?:links? |connections? )?(?:(to|from) (
 const VALUE = /^(?:(no|without(?: any| an?)?) )?(<a\d+>)(?: (?:(has no value|is missing)|(has (?:a|any) value|exists)|(contains?|containing|includes)|(from|since|after|at least|above|is at least|starting)|(until|before|up to|at most|below|is at most)|(?:is|=|equals|of|being))(?: (.+))?)?$/;
 
 export function interpret(input: string, schema: Schema): Reading {
-  const folded = fold(input).replace(/[?.!]+$/, "").replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
+  const folded = fold(input).replace(/[?.!]+$/, "").replace(/[“”"]/g, "").replace(/\s+/g, " ").trim().replace(/ (?:are there|do we have|exist)$/, "");
   const { text, marks } = markNames(folded, schema);
   const [, start, rest] = /^(?:which|what|find|show(?: me)?|list|all|every)?(?: all| every| the)? ?(<c\d+>)(?: records?)?(?: (?:that |which |who )?(?:(?:have|has|with|having|where|whose)\b)?(.*))?$/.exec(text) ?? [];
   if (!start) return { problem: "Start with the class you are looking for.", starts: schema.classes.filter(term => term.records > 0).slice(0, 4).map(({ item }) => `Which ${withNoun(item.label, "record", true)} have `) };

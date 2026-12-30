@@ -96,7 +96,7 @@ export function readCount(input: string, schema: Schema): CountReading | undefin
   const [, counts, word, about, rest = text] = HEAD.exec(text) ?? [];
   const [, before, ...groups] = TAIL.exec(rest) ?? [undefined, rest];
   if (!counts && !word && !groups.length) return undefined;
-  const main = (before ?? "").replace(/ (?:are there|do we have|exist)$/, "").trim();
+  const main = (before ?? "").trim();
   const measure = word ? MEASURES[word] : "records";
 
   const attribute = at(about);
