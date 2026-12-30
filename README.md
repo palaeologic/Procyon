@@ -43,6 +43,7 @@ Nothing of your own at hand? Try a small ontology about the immune system with `
 
 - **Explore.** Start at any record and follow one relationship at a time. You see how many links there are before you load them, and always when something is left out. The same records and links are also there as a table.
 - **Ask why.** Procyon works out what follows from your data and your ontology, with [most of what OWL 2 can say](docs/reasoning.md) and [rules of your own](docs/reasoning.md#your-own-rules). Every calculated fact shows the facts and the rule behind it, step by step down to what somebody recorded. It also points out contradictions.
+- **Bring sources together.** A database, a spreadsheet and an ontology become one graph, and [a rule can connect](docs/reasoning.md#rules-across-sources) what means the same. Every fact still names the source it comes from.
 - **Ask questions**, from menus or in plain words, such as "How many samples per cell type?". Procyon shows how it understood you before you trust the answer. You can [count, add up and compare](docs/ask.md#count-and-compare), and open the records behind every number.
 - **Connect two records** by the shortest path, up to 20 links long.
 - **See where things are.** Records with coordinates appear on a [map](docs/ask.md#the-map) that loads nothing from outside.
