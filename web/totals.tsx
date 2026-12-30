@@ -30,19 +30,21 @@ export function Compare(props: Props) {
         {of && <span>of</span>}
         {of && <select aria-label="Attribute to compare" value={of} onChange={event => change({ ...counting, of: event.target.value, keep: undefined })}>
           {fits(measure).map(({ item }) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>}</div>
-      {by.map((one, i) => <div className="fields removable" key={i}><span>{i ? "and for each" : "for each"}</span>
-        <GroupPicker schema={schema} question={question} value={one} place={i + 1} change={next => regroup(by.map((other, at) => at === i ? next : other))}/>
-        <Button icon="close" label={`Don't group by ${groupName(one, schema, question)}`} hideLabel kind="quiet" onClick={() => regroup(by.filter((_, at) => at !== i))}/></div>)}
-      {keep && <div className="fields removable"><span>only groups with</span>
-        <select aria-label="At least or at most" value={keep.test} onChange={event => change({ ...counting, keep: { ...keep, test: event.target.value as "from" | "to" } })}>
-          <option value="from">at least</option><option value="to">at most</option></select>
-        <input aria-label="Limit for a group" type={dates && keep.measure !== "records" ? "date" : "number"} step="any" value={keep.value} onChange={event => change({ ...counting, keep: { ...keep, value: event.target.value } })}/>
-        {of ? <select aria-label="Number to compare" value={keep.measure} onChange={event => change({ ...counting, keep: { ...keep, measure: event.target.value as Measure, value: "" } })}>
-          <option value="records">records</option><option value={measure}>{measureName(measure, dates).toLowerCase()}</option></select> : <span>records</span>}
-        <Button icon="close" label="Show every group" hideLabel kind="quiet" onClick={() => change({ ...counting, keep: undefined })}/></div>}
-      <div className="row">
-        {by.length < LIMITS.groupings && <Button icon="add" label={by.length ? "And for each…" : "For each…"} kind="text" onClick={() => regroup([...by, usualGroup(schema, question.type, by)])}/>}
-        {by.length > 0 && !keep && <Button icon="filter" label="Leave out some groups" kind="text" onClick={() => change({ ...counting, keep: { measure: "records", test: "from", value: "" } })}/>}
+      <div className="conditions">
+        {by.map((one, i) => <div className="condition" key={i}><div className="fields"><span>{i ? "and for each" : "for each"}</span>
+          <GroupPicker schema={schema} question={question} value={one} place={i + 1} change={next => regroup(by.map((other, at) => at === i ? next : other))}/></div>
+          <Button icon="close" label={`Don't group by ${groupName(one, schema, question)}`} hideLabel kind="quiet" onClick={() => regroup(by.filter((_, at) => at !== i))}/></div>)}
+        {keep && <div className="condition"><div className="fields"><span>only groups with</span>
+          <select aria-label="At least or at most" value={keep.test} onChange={event => change({ ...counting, keep: { ...keep, test: event.target.value as "from" | "to" } })}>
+            <option value="from">at least</option><option value="to">at most</option></select>
+          <input aria-label="Limit for a group" type={dates && keep.measure !== "records" ? "date" : "number"} step="any" value={keep.value} onChange={event => change({ ...counting, keep: { ...keep, value: event.target.value } })}/>
+          {of ? <select aria-label="Number to compare" value={keep.measure} onChange={event => change({ ...counting, keep: { ...keep, measure: event.target.value as Measure, value: "" } })}>
+            <option value="records">records</option><option value={measure}>{measureName(measure, dates).toLowerCase()}</option></select> : <span>records</span>}</div>
+          <Button icon="close" label="Show every group" hideLabel kind="quiet" onClick={() => change({ ...counting, keep: undefined })}/></div>}
+        <div className="row">
+          {by.length < LIMITS.groupings && <Button icon="add" label={by.length ? "And for each…" : "For each…"} kind="text" onClick={() => regroup([...by, usualGroup(schema, question.type, by)])}/>}
+          {by.length > 0 && !keep && <Button icon="filter" label="Leave out some groups" kind="text" onClick={() => change({ ...counting, keep: { measure: "records", test: "from", value: "" } })}/>}
+        </div>
       </div>
       <p className="meaning"><Icon name="bars"/><span>{countInWords({ question, counting: { ...counting, keep: keep?.value ? keep : undefined } }, schema, names)}</span></p>
       <details><summary>Show the request</summary><pre>{JSON.stringify({ v: 1, op: "totals", input: toInput({ question, counting }, schema) }, null, 2)}</pre></details>
@@ -115,17 +117,17 @@ function Numbers({ question, counting, schema, names, change, open }: Props) {
   const records = (row: Row) => <button type="button" className="link" onClick={() => setBehind(row)} aria-label={`${plural(row.totals.records, "record")}, ${row.key.map((key, i) => keyInWords(key, shown.by[i], schema)).join(", ")}`}>{number(row.totals.records)}</button>;
   return <div className={last === answer.last ? "numbers" : "numbers old"} aria-busy={answer.loading}>
     {data && <Whole data={data} attribute={attribute} shown={rows.length ? last!.total : undefined} open={() => setBehind({ key: [], totals: data.whole })}/>}
-    {rows.length > 0 && <table>
+    {rows.length > 0 && <div className="scroll"><table>
       <caption className="unseen">{countInWords({ question, counting: shown }, schema, names)}</caption>
       <thead><tr>{shown.by.map((one, i) => i ? <th key={i} scope="col">{groupName(one, schema, question)}</th> : heading("name", groupName(one, schema, question)))}
         {heading(shown.measure, measureName(shown.measure, dates, attribute?.label), "measure")}
-        {shown.of && heading("records", "Records", "count")}{some("missing") && <th scope="col" className="count">No value</th>}{some("unreadable") && <th scope="col" className="count">Not a {dates ? "date" : "number"}</th>}</tr></thead>
+        {shown.of && heading("records", "Records", "beside")}{some("missing") && <th scope="col" className="beside">No value</th>}{some("unreadable") && <th scope="col" className="beside">Not a {dates ? "date" : "number"}</th>}</tr></thead>
       <tbody>{rows.map((row, i) => <tr key={i}>
         {row.key.map((key, at) => <th key={at} scope="row">{"item" in key ? <span className="named"><Mark look={lookOf(key.item)} size={24}/>{key.item.label}</span> : "none" in key ? <em>{keyInWords(key, shown.by[at], schema)}</em> : keyInWords(key, shown.by[at], schema)}</th>)}
         <td className="measure"><div><span title={String(row.totals[shown.measure] ?? "")}>{shown.of ? inFigures(row.totals, shown.measure, dates) || <em>{row.totals.unreadable ? `Not a ${dates ? "date" : "number"}` : "No value"}</em> : records(row)}</span>
           {!(dates && shown.of) && isGroup(row) && row.totals[shown.measure] !== undefined && <span className="bar" aria-hidden="true"><i className={sizes[i] < 0 ? "below" : undefined} style={{ left: `${100 * (Math.min(sizes[i], 0) - low) / (high - low || 1)}%`, width: `${100 * Math.abs(sizes[i]) / (high - low || 1)}%` }}/></span>}</div></td>
-        {shown.of && <td className="count">{records(row)}</td>}{some("missing") && <td className="count">{number(row.totals.missing ?? 0)}</td>}{some("unreadable") && <td className="count">{number(row.totals.unreadable ?? 0)}</td>}
-      </tr>)}</tbody></table>}
+        {shown.of && <td className="beside">{records(row)}</td>}{some("missing") && <td className="beside">{number(row.totals.missing ?? 0)}</td>}{some("unreadable") && <td className="beside">{number(row.totals.unreadable ?? 0)}</td>}
+      </tr>)}</tbody></table></div>}
     {data && by.length > 0 && !rows.length && data.groups > 0 && <p className="hint">None of the {plural(data.groups, "group")} meets that condition.</p>}
     <ListState pages={answer} what="groups"/>
     {can("export") && rows.length > 0 && <Export input={input} attribute={attribute?.label} name={countInWords({ question, counting }, schema, names)} heads={by.map(one => groupName(one, schema, question))} words={(key, i) => keyInWords(key, by[i], schema)}
@@ -165,10 +167,10 @@ function Behind({ question, counting: { of, by }, row: { key, totals }, schema, 
     <p>{key.length ? key.map((one, i) => `${groupName(by[i], schema, question)}: ${keyInWords(one, by[i], schema)}`).join(". ") + "." : "All records that answer the question."}
       {figures.length > 0 && <> {title}: {figures.join(", ").toLowerCase()}.</>}</p>
     <p className="hint">Select a record to see it on the graph. The question stays here until you come back.</p>
-    <table><thead><tr><th scope="col">Record</th>{title && <th scope="col">{title}</th>}<th scope="col">Source</th></tr></thead>
+    <div className="scroll"><table><thead><tr><th scope="col">Record</th>{title && <th scope="col">{title}</th>}<th scope="col">Source</th></tr></thead>
       <tbody>{answer.all.flatMap(page => page.data?.matches ?? []).map(({ item, values }) => <tr key={item.id}>
         <td><span className="named"><Mark look={lookOf(item)} size={24}/><button type="button" className="cell" onClick={() => open(item)}>{item.label}</button></span></td>
-        {title && <td>{values?.length ? values.join(", ") : <em>No value</em>}</td>}<td>{from(graphs, item.graph)}</td></tr>)}</tbody></table>
+        {title && <td>{values?.length ? values.join(", ") : <em>No value</em>}</td>}<td>{from(graphs, item.graph)}</td></tr>)}</tbody></table></div>
     <ListState pages={answer} what="records"/>
   </Dialog>;
 }

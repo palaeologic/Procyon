@@ -27,6 +27,20 @@ describe("the map", () => {
     expect(fit([], size).scale).toBeLessThanOrEqual(size.width);
   });
 
+  test("starts with room for the buttons and for the names of places", () => {
+    const europe = [place(47.56, 7.59), place(38.72, -9.14), place(59.91, 10.75)];
+    for (const [size, left, top] of [[{ width: 760, height: 420 }, 60, 40], [{ width: 284, height: 308 }, 20, 60]] as const) {
+      const view = fit(europe, size);
+      for (const { x, y } of europe) {
+        const [across, down] = [(x - view.x) * view.scale + size.width / 2, (y - view.y) * view.scale + size.height / 2];
+        expect(across).toBeGreaterThan(left);
+        expect(across).toBeLessThan(size.width - 80);
+        expect(down).toBeGreaterThan(top);
+        expect(down).toBeLessThan(size.height - 40);
+      }
+    }
+  });
+
   test("goes no closer than the outline is worth, and says when it is there", () => {
     const start = fit([place(47.6, 7.6)], size);
     let view = start;

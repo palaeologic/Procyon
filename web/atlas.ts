@@ -29,13 +29,22 @@ export function within({ x, y, scale }: View, { width, height }: Size): View {
 }
 export const isNearest = ({ scale }: View) => scale >= NEAREST;
 
+/** Pixels to leave free: for the buttons, which lie along the top of a narrow map, and for a name to the right of its mark. */
+const roomIn = ({ width }: Size) => width > 600 ? { left: 68, right: 96, top: 44, bottom: 44 } : { left: 24, right: 88, top: 68, bottom: 44 };
+
 /** Shows all the points with some room around them, but never closer than helps. */
 export function fit(points: Point[], size: Size, closest = COMFORTABLE): View {
   const range = (values: number[]) => values.reduce(([low, high], value) => [Math.min(low, value), Math.max(high, value)], [Infinity, -Infinity]);
-  const [[left, right], [top, bottom]] = points.length ? [range(points.map(({ x }) => x)), range(points.map(({ y }) => y))] : [[0, 1], [0.12, 0.7]];
-  const room = Math.min(56, size.width / 6, size.height / 6);
-  const scale = Math.min((size.width - 2 * room) / (right - left || 1e-9), (size.height - 2 * room) / (bottom - top || 1e-9), closest);
-  return within({ x: (left + right) / 2, y: (top + bottom) / 2, scale }, size);
+  const [across, down] = points.length ? [range(points.map(({ x }) => x)), range(points.map(({ y }) => y))] : [[0, 1], [0.12, 0.7]];
+  const { left, right, top, bottom } = roomIn(size), span = ([low, high]: number[]) => high - low || 1e-9;
+  const { scale } = within({ x: 0, y: 0, scale: Math.min((size.width - left - right) / span(across), (size.height - top - bottom) / span(down), closest) }, size);
+  /** The middle of the view. Where there is less room than wanted, both sides give up a part of it. */
+  const middle = (points: number[], space: number, before: number, after: number) => {
+    const free = space - span(points) * scale, wanted = before + after;
+    const margin = free > wanted ? before + (free - wanted) / 2 : free > 0 ? free * before / wanted : free / 2;
+    return points[0] + (space / 2 - margin) / scale;
+  };
+  return within({ x: middle(across, size.width, left, right), y: middle(down, size.height, top, bottom), scale }, size);
 }
 
 /** Zooms while the point under the pointer, given in pixels from the middle of the map, stays where it is. */

@@ -237,7 +237,12 @@ tr[aria-current] { background: var(--accent-soft); }
 /* The map, with its table below, or beside it where there is room */
 .map-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .map { flex: 3 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.map-frame { position: relative; flex: 1; min-height: 0; }
+.map-frame { position: relative; flex: 1; min-height: 0; container-type: inline-size; }
+/* `fit` in web/atlas.ts leaves room for the buttons here. */
+@container (max-width: 600px) {
+  .map-frame .canvas-tools { grid-auto-flow: column; }
+  .map-frame .canvas-help { left: 12px; top: 60px; width: min(330px, calc(100% - 24px)); }
+}
 .map-area { position: relative; height: 100%; overflow: hidden; background: var(--water); cursor: grab; touch-action: none; user-select: none; }
 .map-area:active { cursor: grabbing; }
 .map-area:focus-visible { outline-offset: -3px; }
@@ -286,8 +291,9 @@ tr[aria-current] { background: var(--accent-soft); }
 .builder { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
 .fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fields input[type="number"] { width: 84px; }
-.conditions { margin-top: 12px; display: grid; gap: 9px; }
+.conditions { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
 .condition { display: flex; align-items: start; justify-content: space-between; gap: 6px; padding: 10px 6px 10px 12px; border-radius: 11px; background: var(--raised); }
+.condition > .fields { min-width: 0; }
 .link-row { flex: 1; min-width: 0; }
 .link-row .conditions { margin-left: 14px; padding-left: 12px; border-left: 2px solid var(--line); }
 .link-row .condition { background: var(--paper); }
@@ -300,8 +306,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
 .answer .switch { width: fit-content; max-width: 100%; flex-wrap: wrap; margin-top: 14px; background: var(--paper); border: 1px solid var(--line); }
 .answer .switch .button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: none; }
 .answer .builder { margin-top: 12px; }
-.builder .fields + .fields { margin-top: 9px; }
-.fields + .row { margin-top: 9px; gap: 4px 18px; }
 .numbers { margin-top: 16px; transition: opacity .15s; }
 .numbers.old { opacity: .45; }
 .numbers > .row { margin-top: 14px; }
@@ -309,7 +313,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
 .whole div { flex: 1 1 120px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
 .whole dt { color: var(--muted); font-size: .87rem; }
 .whole dd { font-size: 1.22rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-.numbers .count { text-align: right; font-variant-numeric: tabular-nums; }
+.numbers .beside { text-align: right; color: var(--muted); font-size: .87rem; font-variant-numeric: tabular-nums; }
 .numbers td .link, .whole .link { min-width: 32px; min-height: 28px; text-align: right; }
 .whole .link { text-align: left; }
 .numbers th { vertical-align: bottom; }
@@ -366,6 +370,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
   .person { display: none; }
   input, select, textarea { font-size: 16px; }
   .page table { display: block; position: relative; overflow-x: auto; }
+  /* These fill the line, and scroll only when they need more than that. */
+  .scroll { position: relative; overflow-x: auto; }
+  :is(.scroll, .map-table) > table { display: table; }
   /* A phone shows the map first, and scrolls on to the table. */
   .map-view, .embedded { display: block; height: auto; overflow-y: auto; }
   .map { height: 380px; }
@@ -377,11 +384,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
   .words .row { flex-wrap: wrap; }
 }
 @media (max-width: 460px) {
-  .removable > span:first-child { flex: 1; }
-  .removable > .button { order: 1; }
-  .removable > select, .removable > input { order: 2; }
-  .removable > select { flex: 1 1 100%; }
+  .brand b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* The number has to be in view beside two groups, so the bar gives way. */
+  .numbers th[scope="row"] { min-width: 0; }
+  .numbers .measure { min-width: 100px; padding-left: 4px; }
+  .measure > div { gap: 7px; }
+  .measure > div > span:first-child { min-width: 30px; }
 }
-@media (max-width: 460px) { .brand b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (forced-colors: active) { .bar i { background: CanvasText; } .button, .chips button, .kind { border: 1px solid; } .mark { forced-color-adjust: none; } }

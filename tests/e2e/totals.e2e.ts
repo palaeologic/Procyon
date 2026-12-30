@@ -123,6 +123,9 @@ test("the numbers fit a 320 pixel wide screen", async ({ page, as }) => {
     await ask(page, text);
     await expect(answer(page).getByRole("row").nth(1)).toBeVisible();
     expect(await wide()).toBeLessThanOrEqual(320);
+    // Nobody should have to swipe for the number.
+    const { x, width } = (await answer(page).locator(".measure span").first().boundingBox())!;
+    expect(x + width).toBeLessThanOrEqual(320);
   }
   const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".answer button, .answer select, .answer input, .answer summary")]
     .map(element => ({ name: element.innerText, box: element.getBoundingClientRect() })).filter(({ box }) => box.width > 0 && (box.width < 24 || box.height < 24)).map(({ name, box }) => `${name} ${box.width}x${box.height}`));

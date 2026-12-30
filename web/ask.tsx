@@ -140,10 +140,10 @@ function Records({ question, schema, answer, open }: { question: Question; schem
   const links = question.where.filter(isLink);
   const label = (id: string) => schema.relationships.find(({ item }) => item.id === id)?.item.label ?? id;
   return <>
-    {matches.length > 0 && <table><thead><tr><th scope="col">Record</th>{links.map((one, i) => <th scope="col" key={i}>{label(one.predicate)}</th>)}<th scope="col">Source</th></tr></thead>
+    {matches.length > 0 && <div className="scroll"><table><thead><tr><th scope="col">Record</th>{links.map((one, i) => <th scope="col" key={i}>{label(one.predicate)}</th>)}<th scope="col">Source</th></tr></thead>
       <tbody>{matches.map(({ item, counts }) => <tr key={item.id}><td><span className="named"><Mark look={lookOf(item)} size={24}/>
         <button type="button" className="cell" onClick={() => open(item)}>{item.label}</button></span></td>
-        {counts.map((count, i) => <td key={i}>{number(count)}</td>)}<td>{from(graphs, item.graph)}</td></tr>)}</tbody></table>}
+        {counts.map((count, i) => <td key={i}>{number(count)}</td>)}<td>{from(graphs, item.graph)}</td></tr>)}</tbody></table></div>}
     <ListState pages={answer} what="matches"/>
   </>;
 }
