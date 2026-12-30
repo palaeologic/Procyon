@@ -285,7 +285,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
   .freshness { order: 9; width: 100%; margin: 0; justify-content: center; }
   .person { display: none; }
   input, select, textarea { font-size: 16px; }
-  .page table { display: block; overflow-x: auto; }
+  /* Positioned, or its hidden labels would stretch the page instead of scrolling with it. */
+  .page table { display: block; position: relative; overflow-x: auto; }
   .words .row { flex-wrap: wrap; }
 }
 @media (max-width: 460px) { .brand b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
