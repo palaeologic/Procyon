@@ -2,11 +2,11 @@
 
 from typing import Any
 
-from .build import conclude
+from .build import conclude, references
 from .content import Content, project
 from .errors import Problems, ReleaseError
 from .ontology import Ontology, enabled_rules, read_ontology, released_rules
-from .rdf import Evidence, References, export, read_released
+from .rdf import Evidence, export, read_released
 from .reasoner import VERSION
 from .records import RecordReader
 from .store import Store, measure
@@ -46,13 +46,14 @@ class _Rebuild:
             by_role[entry["role"]].append(entry)
         for entry in by_role["ontology"]:
             self._rebuild_ontology(entry)
-        inferred = {entry["requires"][0]["id"]: entry for entry in by_role["conclusions"]}
-        for entry in by_role["records"]:
-            content = self._rebuild_records(entry)
-            if conclusions := inferred.pop(entry["id"], None):
-                self._rebuild_conclusions(conclusions, entry, content)
-        if inferred:
-            raise ReleaseError("manifest: conclusions without their record graph")
+        alone = {entry["id"]: entry for entry in by_role["records"]}
+        for entry in by_role["conclusions"]:
+            *records, ontology = self._sources(entry)
+            self._rebuild_conclusions(entry, records, ontology)
+            for source in records:
+                alone.pop(source["id"], None)
+        for entry in alone.values():
+            self._rebuild_records(entry)
 
     def _rebuild_ontology(self, entry: Entry) -> None:
         name = f"rdf/{entry['rdf']}.nq"
@@ -68,7 +69,7 @@ class _Rebuild:
 
     def _rebuild_records(self, entry: Entry) -> Content:
         name = f"rdf/{entry['rdf']}.nq"
-        source = self._source(entry, "ontology")
+        source, = self._sources(entry)
         ontology = self._ontologies[source["id"]]
         quads, notes = read_released(name, self._store.read("rdf", entry["rdf"]), entry["iri"])
         reader = RecordReader(entry["id"], self._names, ontology,
@@ -80,22 +81,28 @@ class _Rebuild:
         self._compare(entry, content, [source])
         return content
 
-    def _rebuild_conclusions(self, entry: Entry, records: Entry, content: Content) -> None:
+    def _rebuild_conclusions(self, entry: Entry, records: list[Entry], ontology: Entry) -> None:
         if entry.get("reasoner") != VERSION:
             raise ReleaseError(f"{entry['id']}: made by another version of the reasoner")
-        source = self._source(records, "ontology")
+        if any(source["audience"] != entry["audience"] for source in records):
+            raise ReleaseError(f"{entry['id']}: rests on another audience")
+        sources = [*records, ontology]
         conclusions, evidence = conclude(
-            content, self._ontologies[source["id"]],
-            References(*(f"{each['id']}@{each['version']}"
-                         for each in (entry, records, source))), entry["mapping"])
-        self._compare(entry, conclusions, [records, source], evidence)
+            [self._rebuild_records(source) for source in records],
+            self._ontologies[ontology["id"]],
+            references(entry["id"], entry["version"], sources), entry["mapping"])
+        self._compare(entry, conclusions, sources, evidence)
 
-    def _source(self, entry: Entry, role: str) -> Entry:
-        for required in entry["requires"]:
-            source = self._entries.get(required["id"])
-            if source and source["role"] == role:
-                return source
-        raise ReleaseError(f"{entry['id']}: requires a graph that is not in its manifest")
+    def _sources(self, entry: Entry) -> list[Entry]:
+        """What a graph rests on, in order: record graphs under conclusions, then the ontology."""
+        found = [self._entries.get(required["id"]) for required in entry["requires"]]
+        if None in found:
+            raise ReleaseError(f"{entry['id']}: requires a graph that is not in its manifest")
+        records = len(found) - 1 if entry["role"] == "conclusions" else 0
+        if [source["role"] for source in found] != ["records"] * records + ["ontology"] or (
+                entry["role"] == "conclusions" and not records):
+            raise ReleaseError(f"{entry['id']}: requires graphs that it can't rest on")
+        return found
 
     def _compare(self, entry: Entry, content: Content, sources: list[Entry],
                  evidence: Evidence | None = None) -> None:

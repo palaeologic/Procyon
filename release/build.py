@@ -1,8 +1,10 @@
 """Turn a configuration into files and a manifest. Activating them is up to the caller."""
 
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections import ChainMap, defaultdict
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from hashlib import sha256
 from itertools import chain
 import re
 from typing import Any
@@ -17,7 +19,7 @@ from .ontology import Ontology, read_ontology
 from .policy import Policy
 from .rdf import Evidence, References, export
 from .read import read
-from .reasoner import VERSION, Proof, TooMany, fingerprint, infer
+from .reasoner import VERSION, Fact, Proof, TooMany, Value, fingerprint, infer
 from .records import RecordReader
 from .rules import Reader, WrittenRule, text_of
 from .sentences import contradiction, shorten, why_not
@@ -63,8 +65,21 @@ class Build:
         reserved = set(chain.from_iterable(
             each.ontology.content.labels for each in ontologies.values()))
         graphs = [each.entry for each in ontologies.values()]
+        joined = {name: graph for graph in self._config.conclusions for name in graph.sources}
+        waiting: dict[str, dict[str, tuple[Entry, Content]]] = defaultdict(dict)
         for graph in self._config.records:
-            graphs += self._records(graph, ontologies[graph.ontology], reserved)
+            definitions = ontologies[graph.ontology]
+            entry, content = self._records(graph, definitions, reserved)
+            graphs.append(entry)
+            if inferred := joined.get(graph.id):
+                waiting[inferred.id][graph.id] = entry, content
+                if len(waiting[inferred.id]) == len(inferred.sources):
+                    parts = waiting.pop(inferred.id)
+                    graphs.append(self._conclusions(
+                        inferred, [parts[name] for name in inferred.sources], definitions))
+                    del parts
+            # The next graph needs the memory.
+            del content
         return {
             "v": 1, "release": self._config.release, "validation": "passed",
             "shapes": self._shapes.sha256, "namespaces": self._config.namespaces,
@@ -98,7 +113,7 @@ class Build:
         return Definitions(ontology, statements, self._release(graph, content, []))
 
     def _records(self, graph: GraphConfig, definitions: Definitions,
-                 reserved: set[str]) -> list[Entry]:
+                 reserved: set[str]) -> tuple[Entry, Content]:
         problems = Problems()
         reader = RecordReader(graph.id, self._names, definitions.ontology, reserved, problems)
         dataset = _dataset(definitions.statements)
@@ -116,19 +131,19 @@ class Build:
         del dataset, reader
         content.arrange()
         self._policy.check_texts(graph.id, _texts(content))
-        records = self._release(graph, content, [definitions.entry])
-        if graph.conclusions is None:
-            return [records]
-        sources = [records, definitions.entry]
-        # Conclusions change with each of their sources, so their version names all of them.
-        inferred = replace(graph.conclusions, source_at=records["sourceAt"],
-                           version="+".join(source["version"] for source in sources))
-        names = References(f"{inferred.id}@{inferred.version}",
-                           *(f"{source['id']}@{source['version']}" for source in sources))
+        return self._release(graph, content, [definitions.entry]), content
+
+    def _conclusions(self, graph: GraphConfig, records: list[tuple[Entry, Content]],
+                     definitions: Definitions) -> Entry:
+        entries, contents = zip(*records)
+        sources = [*entries, definitions.entry]
+        graph = replace(graph, source_at=max(entry["sourceAt"] for entry in entries),
+                        version=joint_version(source["version"] for source in sources))
         conclusions, evidence = conclude(
-            content, definitions.ontology, names, self._config.mapping)
-        self._policy.check_texts(inferred.id, _texts(conclusions))
-        return [records, self._release(inferred, conclusions, sources, evidence)]
+            contents, definitions.ontology, references(graph.id, graph.version, sources),
+            self._config.mapping)
+        self._policy.check_texts(graph.id, _texts(conclusions))
+        return self._release(graph, conclusions, sources, evidence)
 
     def _screened(self, graph: GraphConfig,
                   problems: Problems) -> Iterator[tuple[str, Iterator[Quad]]]:
@@ -193,41 +208,79 @@ def _new_version(wanted: str, live: Entry) -> str:
     return f"{wanted}-{max(numbers) + 1}" if numbers else wanted
 
 
-def conclude(records: Content, ontology: Ontology, names: References,
+def joint_version(versions: Iterable[str]) -> str:
+    """Conclusions change with each of their sources, so their version names all of them."""
+    version = "+".join(versions)
+    return version if len(version) <= 64 else sha256(version.encode()).hexdigest()[:16]
+
+
+def references(key: str, version: str, sources: Sequence[Entry]) -> References:
+    """`sources` are the record graphs in order, and then the ontology."""
+    *records, ontology = (f"{source['id']}@{source['version']}" for source in sources)
+    return References(f"{key}@{version}", tuple(records), ontology)
+
+
+def conclude(records: Sequence[Content], ontology: Ontology, names: References,
              mapping: str) -> tuple[Content, Evidence]:
-    """Conclusions as content, with the evidence for their RDF."""
+    """Conclusions from record graphs of one audience, as content with the evidence for its RDF."""
+    facts, values, numbers = _together(records)
+    labels = ChainMap(*(content.labels for content in records))
     try:
-        found = infer(records.facts, ontology.content.facts, ontology.rules, records.values,
-                      ontology.own_rules, records.labels)
+        found = infer(facts, ontology.content.facts, ontology.rules, values,
+                      ontology.own_rules, labels)
     except TooMany as error:
         graph = names.graph.partition("@")[0]
         raise ReleaseError(f"{graph}: {error}. Look at {_origin(ontology, error.rule)}") from None
-    proofs = list(found.conclusions.values())
+    proofs = list(map(numbers, found.conclusions.values()))
     content = Content(
         facts=list(found.conclusions), proofs=proofs,
         notes=[*((key, "limit", UNFINISHED) for key in found.unfinished),
                *((key, "limit", CUT_SHORT) for key in found.cut_short)])
-    contradictions = found.contradictions
+    contradictions = [(record, numbers(proof)) for record, proof in found.contradictions]
     del found, proofs
     content.arrange()
     proofs = content.proofs or []
-    evidence = Evidence(names, records.facts, records.values, content.facts,
-                        ontology.content.facts)
+    evidence = Evidence(names, records, content.facts, ontology.content.facts)
     # A fingerprint covers those of the conclusions it rests on, which all have fewer steps.
     for i in sorted(range(len(proofs)), key=[proof.steps for proof in proofs].__getitem__):
         evidence.fingerprints[i] = fingerprint(
             content.facts[i], proofs[i].rule, evidence.told(proofs[i]), mapping)
     if contradictions:
-        notes = _contradictions(contradictions, records, ontology.content, evidence)
+        notes = _contradictions(contradictions, labels, ontology.content, evidence)
         content.notes += sorted(set(notes))
         content.arrange()
     return content, evidence
 
 
-def _contradictions(found: list[tuple[str, Proof]], records: Content, ontology: Content,
+def _together(records: Sequence[Content]) -> tuple[
+        Sequence[Fact], Sequence[Value], Callable[[Proof], Proof]]:
+    """The statements of all these graphs, and what gives a proof about them its real numbers.
+
+    What two graphs say counts once, and a proof names the first of them.
+    """
+    if len(records) == 1:
+        return records[0].facts, records[0].values, lambda proof: proof
+    number: dict[Any, int] = {}
+    first = 0
+    for content in records:
+        for i, statement in enumerate(chain(content.facts, content.values), first):
+            number.setdefault(statement, i)
+        first += len(content.facts) + len(content.values)
+    facts, values = ([one for one in number if len(one) == size] for size in (3, 5))
+    numbers = [*map(number.__getitem__, facts), *map(number.__getitem__, values)]
+    later = first - len(numbers)
+
+    def renumber(proof: Proof) -> Proof:
+        return proof._replace(records=tuple(
+            [numbers[i] if i < len(numbers) else i + later for i in proof.records]))
+
+    return facts, values, renumber
+
+
+def _contradictions(found: list[tuple[str, Proof]], labels: Mapping[str, str], ontology: Content,
                     evidence: Evidence) -> Iterator[tuple[str, str, str]]:
     def name(key: str) -> str:
-        return shorten(records.labels.get(key) or ontology.labels[key])
+        return shorten(labels.get(key) or ontology.labels[key])
 
     for record, proof in found:
         premises = [statement for _, statement in evidence.about_records(proof)]
