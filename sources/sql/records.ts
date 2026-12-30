@@ -7,7 +7,7 @@ import { byCharacter, inOrder, like, starting, whole } from "./dialect.ts";
 import { Family, not, number, type Guard } from "./family.ts";
 import type { Class, Model } from "./mapping.ts";
 import { at, select, valueFor } from "./query.ts";
-import { all, any, join, name, NOTHING, sql, type Kind, type Sql, type Value } from "./statement.ts";
+import { all, any, join, list, name, Sql, sql, type Kind, type Value } from "./statement.ts";
 import type { Column } from "./structure.ts";
 import { asText, identify, nameless, parseId, type Ref } from "./values.ts";
 
@@ -162,8 +162,7 @@ export class Records {
         const keys = root.key.map((column, i): [Sql, Value] => [at(family.place(root), column), after?.selection === place ? valueFor(column, after.key[i], kind)! : null]);
         const conditions = [where, ...shown ? [isNamed ? shown : not(shown)] : []];
         // Where names are equal, the records of an earlier selection come first.
-        const tie = !after || place > after.selection ? sql`1 = 1` : place < after.selection ? NOTHING : behind(keys, NOTHING);
-        if (after?.isNamed === isNamed) conditions.push(behind(order, tie));
+        if (after?.isNamed === isNamed) conditions.push(behind(place === after.selection ? [...order, ...keys] : order, place > after.selection));
         const extra = isNamed ? [wanted ? order[0][0] : number(0), sql`lower(${title!})`] : [number(wanted ? 3 : 0), sql`''`];
         return sql`SELECT * FROM (SELECT ${select([...columns, asText(extra[0], { type: "big" }, kind), extra[1]])} FROM ${family.from} WHERE ${all(conditions)} ORDER BY ${join([...order, ...keys].map(([one]) => one), ", ")} LIMIT ${limit}) AS ${name("s" + place)}`;
       });
@@ -242,6 +241,6 @@ function bySource(selections: readonly Selection[]): Map<string, number[]> {
   return sources;
 }
 
-/** Behind a row in the order of some expressions. The first comparison looks superfluous, but it is the one an index can use. */
-const behind = (order: readonly [Sql, Value][], tie: Sql) =>
-  order.reduceRight((rest, [one, value]) => sql`(${one} >= ${value} AND (${one} > ${value} OR ${rest}))`, tie);
+/** Behind a row in the order of some expressions, or at it. The first comparison looks superfluous, but SQLite needs it to use an index. */
+const behind = (order: readonly [Sql, Value][], orAt: boolean) => !order.length ? sql`1 = 1`
+  : all([sql`${order[0][0]} >= ${order[0][1]}`, sql`(${join(order.map(([one]) => one), ", ")}) ${new Sql([orAt ? ">=" : ">"])} (${list(order.map(([, value]) => value))})`]);
