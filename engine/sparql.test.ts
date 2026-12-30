@@ -100,6 +100,9 @@ describe("what a reader may not see", () => {
     for (const name of ["b", "b-calculated"]) {
       queries(name).slice(0, 4).forEach((query, i) => expect(ask(reader, query, "*/*")).toEqual(ask(reader, invented[i], "*/*")));
     }
+    const named = (id: string) => ["from", "named"].map(where =>
+      ask(reader, "SELECT * { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } }", "*/*", { [where]: [`urn:procyon:graph:${id}:1`] }));
+    expect(named("b")).toEqual(named("ghost1"));
     const iris = ["https://example.org/id/t1", "https://example.org/id/secret", "https://example.org/id/ghost1", "https://example.org/terms#Target", "not an address", ""];
     expect(reader.known(iris)).toEqual([iris[0], iris[3]]);
   });

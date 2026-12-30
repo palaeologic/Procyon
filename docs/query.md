@@ -48,7 +48,7 @@ Target 022,14
 | Classes | `?x a rdfs:Class` |
 | Attributes and links | `?x a rdf:Property` |
 | Notes that the release step made | `?note a procyon:Note ; dcterms:subject ?record ; rdfs:comment ?text` |
-| Notes from the publisher | `?record procyon:uncertain ?text` |
+| Notes from the publisher | `?record procyon:note ?text`, or `procyon:uncertain` for an open question |
 
 `dcterms:` stands for `http://purl.org/dc/terms/` and `procyon:` for `https://w3id.org/procyon/vocab#`. [Released RDF](release.md#released-rdf) describes the rest.
 
