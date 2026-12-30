@@ -138,4 +138,12 @@ python -m release publish lab-release/release.json
 | Links are missing | The other model isn't exported, or the record at the other end is missing or hidden. The command lists both |
 | `lab.rules line 6: a relationship that the ontology doesn't declare` | The rule uses a field that isn't in the export. Check its spelling, and the address after `PREFIX` |
 
-If you can't run commands in the project, but it has a GraphQL API, Procyon can [read that instead](graphql-import.md). It gets less that way.
+## Other ways to the same data
+
+If you can't run commands in the project, or want to see every change at once, Procyon can read the data from elsewhere. It gets less that way.
+
+| Read | With | What you get |
+|---|---|---|
+| The database | `bun run open postgres://localhost/lab` | The same records, but with the words of the tables. A record is called by one of its columns, and an isotype is `igg2a` and not "IgG2a" |
+| The database, live | `bun run open --live postgres://localhost/lab` | The same, without a copy. Procyon asks the database for every answer, so a change is there at once. Rules don't apply |
+| The GraphQL API | `bun run open https://lab.example.org/graphql` | What the API shows. [More about this](graphql-import.md) |

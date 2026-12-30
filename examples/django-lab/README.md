@@ -107,6 +107,16 @@ bun run open http://127.0.0.1:8000/graphql
 
 [docs/graphql-import.md](../../docs/graphql-import.md) explains what it reads and how to sign in.
 
+## 7. See a change at once
+
+Procyon can also look into the database itself. With `--live` it keeps no copy and asks the database for every answer:
+
+```sh
+bun run open --live sqlite:examples/django-lab/lab.sqlite3
+```
+
+Send the mutation from step 3 again, now with the catalogue number `LAB-5`, and search for that. It is there without another export. In return, you see the words of the tables, such as `igg1`, and not those of your models, and rules don't apply.
+
 ## With PostgreSQL
 
 Create an empty database, and put its address into the environment before you run `migrate`, `load_example` and the other commands:
@@ -115,6 +125,8 @@ Create an empty database, and put its address into the environment before you ru
 createdb lab
 export LAB_DATABASE_URL=postgres://localhost/lab
 ```
+
+In step 7, use this address in place of the one that starts with `sqlite:`. If the server wants a password, Procyon takes it from the environment variable `PGPASSWORD`.
 
 In general the address is `postgres://user:password@host:5432/name`. Leave the password out if it is in your [`~/.pgpass`](https://www.postgresql.org/docs/current/libpq-pgpass.html). For a server on another computer, add `?sslmode=verify-full`.
 
