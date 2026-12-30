@@ -1,16 +1,21 @@
 """Conclusions with several steps in a published release: files, RDF, fingerprints and verify."""
 
 from hashlib import sha256
+from pathlib import Path
+import re
 import unittest
 from unittest.mock import patch
 
 import pyoxigraph
 
+from release import owl
+from release.derive import MOST_CONCLUSIONS, MOST_STEPS, MOST_TRIED
 from release.errors import ReleaseError
 from release.terms import OWL, PROV, RDF, SWITCHES
 from release.tests.support import ReleaseCase
 from release.verify import verify
 
+ROOT = Path(__file__).resolve().parents[2]
 ONTOLOGY = """
 :Thing a owl:Class ; rdfs:label "Thing" .
 :Box a owl:Class ; rdfs:label "Box" ; rdfs:subClassOf :Thing .
@@ -248,6 +253,25 @@ class OwnRuleTests(ReasoningCase):
             with self.assertRaisesRegex(ReleaseError, (
                     "^one-c: more than 40 conclusions. Look at own.rules line 3$")):
                 self.publish()
+
+
+class DocumentTests(unittest.TestCase):
+    """docs/reasoning.md promises that its examples work. The browser test uses the same files."""
+
+    text = (ROOT / "docs/reasoning.md").read_text(encoding="utf-8")
+
+    def test_the_rules_in_the_document_are_the_tested_ones(self) -> None:
+        blocks = re.findall(r"^```\w*\n(.*?)^```$", self.text, re.DOTALL | re.MULTILINE)
+        example = next(block for block in blocks if "RULE" in block)
+        self.assertIn(example, (ROOT / "release/tests/cells.rules").read_text(encoding="utf-8"))
+
+    def test_every_switch_and_every_kind_that_is_counted_is_explained(self) -> None:
+        table = self.text.partition("## Switch rules on")[2].partition("\n## ")[0]
+        self.assertLessEqual(set(SWITCHES), set(re.findall(r"`(\w+)`", table)))
+        for limit in (f"{MOST_STEPS} steps", f"{MOST_CONCLUSIONS // 10 ** 6} million conclusions",
+                      f"{MOST_TRIED // 10 ** 6} million combinations", f"{owl.MOST_WAYS} alter"):
+            self.assertIn(f"| {limit}", self.text)
+        self.assertIn(owl.EXISTS, self.text)
 
 
 class SummaryTests(ReasoningCase):
