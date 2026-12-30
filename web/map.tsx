@@ -117,10 +117,10 @@ function Atlas({ spots, chosen, dark, embedded, open, listOnly }: {
     watch.observe(box.current!);
     return () => watch.disconnect();
   }, []);
-  // Look at everything again when other places arrive, but not when someone only moved the map.
-  const extent = useMemo(() => spots.map(({ key }) => key).join(), [spots]);
-  const wide = size?.width, tall = size?.height;
-  useEffect(() => { if (wide && tall) setView(fit(spots, { width: wide, height: tall })); }, [extent, wide, tall]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Look at everything again when other places arrive, but not when the same ones come with more records.
+  const keys = spots.map(({ key }) => key).join();
+  const everywhere = useMemo(() => keys ? keys.split(",").map(key => { const [latitude, longitude] = key.split(" ").map(Number); return project(latitude, longitude); }) : [], [keys]);
+  useEffect(() => { if (size) setView(fit(everywhere, size)); }, [everywhere, size]);
   useEffect(() => {
     if (!size || !outline) return;
     const context = canvas.current!.getContext("2d")!, sharp = window.devicePixelRatio || 1, style = getComputedStyle(box.current!);
@@ -202,7 +202,7 @@ function Atlas({ spots, chosen, dark, embedded, open, listOnly }: {
       if (left < 24 || top < 24 || left > width - 24 || top > height - 24) setView(old => within({ ...old, x: next.x, y: next.y }, size!));
     } else if (event.key === "Enter" || event.key === " ") { if (here) activate(here, true); } else if (event.key === "+" || event.key === "=") zoom(1.5);
     else if (event.key === "-") zoom(1 / 1.5);
-    else if (event.key === "0" || event.key === "Home") setView(fit(spots, size!));
+    else if (event.key === "0" || event.key === "Home") setView(fit(everywhere, size!));
     else if (event.key === "Escape") setFocused(undefined);
     else return;
     event.preventDefault();
@@ -239,7 +239,7 @@ function Atlas({ spots, chosen, dark, embedded, open, listOnly }: {
     <div className="canvas-tools" role="group" aria-label="View">
       <Button icon="add" label="Zoom in" hideLabel kind="quiet" onClick={() => zoom(1.6)}/>
       <Button icon="remove" label="Zoom out" hideLabel kind="quiet" onClick={() => zoom(1 / 1.6)}/>
-      <Button icon="fit" label="Show every place" hideLabel kind="quiet" onClick={() => setView(fit(spots, size!))}/>
+      <Button icon="fit" label="Show every place" hideLabel kind="quiet" onClick={() => setView(fit(everywhere, size!))}/>
       <Button icon="keyboard" label="Moving around" hideLabel kind="quiet" pressed={help} onClick={() => setHelp(!help)}/>
     </div>
     <div className={help ? "canvas-help" : "unseen"} id={helpId}>

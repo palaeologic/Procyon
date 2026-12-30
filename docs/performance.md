@@ -13,13 +13,45 @@ Fifty people ask at the same time, without pauses. Half of them may see more tha
 | Search while typing | | 5 ms | 31 ms | 84 ms |
 | Open a record | | 4 ms | 22 ms | 39 ms |
 | Count its links | | 4 ms | 21 ms | 37 ms |
-| Find a path of up to four links | | 5 ms | 25 ms | 69 ms |
+| Find a path of up to 20 links | | 9 ms | 44 ms | 94 ms |
+| Count by the class of linked records | | 8 ms | 56 ms | 377 ms |
 
-14,000 requests took 2.6 seconds, and none failed. After the start, both indexes were ready in 2.2 seconds. Repeated runs differed by up to a third.
+None of the 16,000 requests failed. After the start, both indexes were ready in 2.2 seconds. Repeated runs differed by up to a third. We measured the last two rows later, while the computer also did other work. The other rows took up to twice as long then.
+
+Procyon remembers an answer for a minute, so most of these questions had been asked before. Counting is the most work of all. When 50 people had 50 different sets of 125,000 records counted at the same moment, by the class of what they link to, half waited up to 1.4 seconds and the last one 2.7. An answer may take 3 seconds. After that, Procyon stops and says so.
 
 ```sh
 bun bench/server.ts     # records, links, people and rounds can be given as numbers
 bun bench/engine.ts     # the engine alone, with the more unusual operations
+```
+
+## Numbers, long paths and the map
+
+The engine alone, without a server and without remembered answers. The records are the same 500,000, with a number and a date for each and a place for every fourth, which makes 3,537,707 facts. The computer also did other work.
+
+| Request | Half within | 95% within |
+|---|---|---|
+| Count 125,000 records and average an attribute | 67 ms | 73 ms |
+| The same for each of 120 months | 105 ms | 115 ms |
+| The same by class of the linked records and year | 217 ms | 224 ms |
+| The same for 85,928 linked records, sorted by average | 376 ms | 462 ms |
+| List the records behind one month | 46 ms | 50 ms |
+| Map 125,000 records, each with a place of its own | 48 ms | 69 ms |
+| Map 125,000 records at the places they link to | 88 ms | 104 ms |
+| Map the 500 records on a graph | 0.8 ms | 1 ms |
+| Find a path of up to 20 links | 1.3 ms | 2 ms |
+
+The search for a path starts from both ends and goes along each link at most twice. It stops after ten million such steps, which is enough for every link in a graph of five million. These are the hardest cases we thought of:
+
+| Path of up to 20 links | Half within | 95% within |
+|---|---|---|
+| None, between two unconnected halves of 250,000 records and 500,000 links each | 98 ms | 115 ms |
+| Five of 300<sup>19</sup> equally short ones, through 19 layers of 300 records that are all joined | 43 ms | 47 ms |
+| One of 11 links, along ten records with 50,000 neighbours each | 30 ms | 34 ms |
+
+```sh
+bun bench/engine.ts
+bun bench/paths.ts
 ```
 
 ## Memory
@@ -47,6 +79,8 @@ The budget, for 2,000 records on one graph: at least 30 frames a second while mo
 | Drag the record that all links start from | 60 frames/s | 57 frames/s | 60 frames/s |
 | Key press to screen, 95% | 24 ms | 24 ms | 56 ms |
 | Click to screen, 95% | 24 ms | 40 ms | 80 ms |
+
+The map with 2,000 places opens in 0.6 seconds. It moves and zooms with 60 frames a second, and a key press shows within 32 ms in 95% of cases. The outline of the world is one file of 240 kB, or 97 kB compressed, that the browser loads when someone opens the first map.
 
 ```sh
 bun run build && bun bench/canvas.ts     # needs Google Chrome

@@ -14,7 +14,7 @@ import { CATEGORIES, CLASS, ENTITY, RELATIONSHIP, RULE, type Scope } from "./sco
 import { fold } from "./text.ts";
 import { contentsOf, membersOf, totals, valuesOf } from "./totals.ts";
 
-/** Looks at every link once, in a graph of five million facts. */
+/** Enough to go along every link from both of its ends in a graph of five million. */
 const PATH_STEPS = 10_000_000;
 const PATTERN_STEPS = 50_000_000;
 /** Rows of large answers kept for the next page. Together they stay smaller than the index. */
