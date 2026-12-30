@@ -92,6 +92,27 @@ test("an ontology with instances opens with one command, for one person, and lea
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
 });
 
+test("your own files can be asked in SPARQL and GraphQL, and no process stays behind", async ({ page }) => {
+  const opened = new Opened("examples/immunology.ttl");
+  await page.goto(await opened.first());
+  await page.getByRole("button", { name: "Query" }).click();
+  for (const language of ["SPARQL", "GraphQL"]) {
+    await page.getByRole("group", { name: "Language" }).getByRole("button", { name: language }).click();
+    const examples = page.locator(".starts").getByRole("button");
+    await expect(examples).toHaveCount(3);
+    for (const example of await examples.all()) {
+      await example.click();
+      await page.getByRole("button", { name: "Run" }).click();
+      await expect(page.getByRole("region", { name: "Answer" }).getByRole("heading", { name: language === "SPARQL" ? /^[1-9]\d* rows?$/ : "Answer" })).toBeVisible();
+    }
+  }
+  const children = spawnSync("pgrep", ["-P", String(opened.process.pid)], { encoding: "utf8" }).stdout.trim().split("\n");
+  expect(children).toEqual([expect.stringMatching(/^\d+$/)]);
+  expect(await opened.stop()).toBe(0);
+  await expect.poll(() => spawnSync("ps", ["-p", children[0]]).status).toBe(1);
+  expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
+});
+
 /** Runs SQL on a database file in the test's folder, as another program would. */
 function write(sql: string) {
   const { status, stderr } = spawnSync("bun", ["-e", `new (require("bun:sqlite").Database)(process.argv[1]).run(process.argv[2])`, join(folder, "lab.db"), sql], { encoding: "utf8" });
@@ -104,6 +125,8 @@ test("a live database is asked for every answer, so a new row is there at once",
   const opened = new Opened("--live", "sqlite:" + join(folder, "lab.db"));
   await page.goto(await opened.first());
   await expect(page.getByRole("button", { name: /^Live/ })).toBeVisible();
+  // Query languages need released data, so nobody is offered them here.
+  await expect(page.getByRole("button", { name: "Query" })).toHaveCount(0);
   await find(page, "anti-cd3", /^Anti-CD3/);
   await page.getByRole("main").getByRole("button", { name: /Target/ }).click();
   await expect(page.locator(".detail-line")).toContainText("2 records, 1 link");
