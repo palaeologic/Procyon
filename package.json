@@ -10,12 +10,12 @@
   },
   "scripts": {
     "build": "bun scripts/build.ts",
-    "demo": "bun server/demo.ts",
+    "demo": "bun server/demo.ts --local",
     "start": "bun server/host.ts",
     "check": "tsc --noEmit",
     "lint": "bun lint contract.ts snapshot.ts engine extras server web scripts tests",
     "notices": "bun scripts/notices.ts",
-    "test": "bun test engine tests"
+    "test": "bun test engine tests web extras"
   },
   "dependencies": {
     "cytoscape": "3.33.4",
