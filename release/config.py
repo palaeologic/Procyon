@@ -1,7 +1,7 @@
 """Read and check the JSON file that describes a release. Anything unexpected is refused."""
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 import json
 from pathlib import Path
@@ -37,6 +37,7 @@ class SourceFile:
 @dataclass(frozen=True)
 class GraphConfig:
     id: str
+    # Left empty, it follows from the id and the version.
     iri: str
     role: str
     origin: str
@@ -191,7 +192,7 @@ def _graph(where: str, value: Any, folder: Path) -> GraphConfig:
         if not files:
             raise ReleaseError(f"{where}: files is empty")
         origin = fields.text("origin", is_origin)
-        iri = _graph_iri(fields) or default_iri(key, version)
+        iri = _graph_iri(fields)
         ontology, conclusions, own_rules = "", None, None
         if role == "ontology" and fields.has("ownRules"):
             own_rules = folder / fields.text("ownRules", bool)
@@ -199,11 +200,11 @@ def _graph(where: str, value: Any, folder: Path) -> GraphConfig:
             ontology = fields.text("ontology", IDENTIFIER.fullmatch)
             if fields.has("conclusions"):
                 with Fields(f"{where}.conclusions", fields.take("conclusions", dict)) as inner:
-                    # The version needs the ontology's, which may not have been read yet.
+                    # Its version and time follow from those of its sources.
                     conclusions = GraphConfig(
                         id=inner.text("id", IDENTIFIER.fullmatch), iri=_graph_iri(inner),
                         role="conclusions", origin=inner.text("origin", is_origin),
-                        audience=audience, version="", source_at=source_at)
+                        audience=audience, version="", source_at="")
     return GraphConfig(key, iri, role, origin, audience, version, source_at, files, own_rules,
                        ontology, conclusions)
 
@@ -235,23 +236,12 @@ def _file(where: str, value: Any, folder: Path) -> SourceFile:
 
 def _join(name: str, graphs: list[GraphConfig],
           ontologies: dict[str, GraphConfig]) -> tuple[GraphConfig, ...]:
-    """Connect record graphs to their ontologies, and give conclusions a version."""
-    records = []
-    for graph in graphs:
-        if graph.role != "records":
-            continue
-        if graph.ontology not in ontologies:
-            raise ReleaseError(f"{name}: ontology of a record graph is not in this release")
-        inferred = graph.conclusions
-        if inferred:
-            # Conclusions change with either source, so their version names both.
-            version = f"{graph.version}+{ontologies[graph.ontology].version}"
-            inferred = replace(inferred, version=version,
-                               iri=inferred.iri or default_iri(inferred.id, version))
-        records.append(replace(graph, conclusions=inferred))
-    every = [*ontologies.values(), *records, *(g.conclusions for g in records if g.conclusions)]
-    if (len({graph.id for graph in every}) != len(every)
-            or len({graph.iri for graph in every}) != len(every)
-            or len(ontologies) + len(records) != len(graphs)):
+    """Every record graph, once it is clear that the graphs fit together."""
+    records = tuple(graph for graph in graphs if graph.role == "records")
+    if not ontologies.keys() >= {graph.ontology for graph in records}:
+        raise ReleaseError(f"{name}: ontology of a record graph is not in this release")
+    every = [*graphs, *(graph.conclusions for graph in records if graph.conclusions)]
+    iris = [graph.iri for graph in every if graph.iri]
+    if len({graph.id for graph in every}) != len(every) or len(set(iris)) != len(iris):
         raise ReleaseError(f"{name}: two graphs share an id or iri")
-    return tuple(records)
+    return records
