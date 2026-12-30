@@ -7,6 +7,7 @@ import { readable } from "./readable.ts";
 
 const HIDDEN = ["secret", "Receptor 99", "Hidden status", "Origin of b", "extended"];
 
+const recorded = { by: "record", along: [{ predicate: "recorded", direction: "out" }] };
 /** One request per operation, written with a placeholder where an identifier goes. */
 const requests = (id: string) => [
   { op: "catalog", input: {} }, { op: "schema", input: {} }, { op: "search", input: { text: "" } },
@@ -19,6 +20,9 @@ const requests = (id: string) => [
   { op: "path", input: { from: "t1", to: id, hops: 20 } }, { op: "path", input: { from: id, to: "r1", hops: 1 } },
   { op: "pattern", input: { type: "Target", where: [{ predicate: "recorded", direction: "out", item: id }] } },
   { op: "changes", input: { id } },
+  { op: "totals", input: { type: "Target", where: [], of: "size", by: [recorded] } }, { op: "totals", input: { type: id, where: [], by: [] } },
+  { op: "totals", input: { type: "Target", where: [], of: id, by: [{ by: "class", along: [{ predicate: id, direction: "in" }] }] } },
+  { op: "pattern", input: { type: "Target", where: [], within: { by: [recorded], key: [{ item: id }], of: "status" } } },
 ].map(request => ({ v: 1, ...request }));
 
 const reader = (fixture: Fixture, granted = STANDARD) => new Engine(open(fixture, granted), "secret of this process");

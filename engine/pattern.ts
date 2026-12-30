@@ -7,13 +7,12 @@ import { fold } from "./text.ts";
 type Test = (item: number) => { pass: boolean; count: number };
 
 /** Records of a class that meet every condition, in label order, with the count behind each link condition. */
-export function matchPattern(scope: Scope, type: string, where: Condition[], budget: Budget) {
+export function* matchPattern(scope: Scope, type: string, where: Condition[], budget: Budget): Generator<{ item: number; counts: number[] }> {
   const { at } = scope;
   const accepted = scope.within(type);
   if (!accepted.length) throw new Stopped("not-found");
   const tests = where.map(condition => compile(scope, condition, budget));
   const links = where.map(isLink);
-  const matches: { item: number; counts: number[] }[] = [];
   for (const item of at.byRank) {
     budget.spend();
     if (at.category[item] !== ENTITY || !accepted[at.type[item]]) continue;
@@ -23,14 +22,13 @@ export function matchPattern(scope: Scope, type: string, where: Condition[], bud
       if (links[i]) counts.push(result.count);
       return result.pass;
     });
-    if (pass) matches.push({ item, counts });
+    if (pass) yield { item, counts };
   }
-  return matches;
 }
 
 const isLink = (condition: Condition): condition is LinkCondition => "direction" in condition;
 
-function known(scope: Scope, id: string, category: number): number {
+export function known(scope: Scope, id: string, category: number): number {
   const item = scope.find(id);
   if (item === undefined || scope.at.category[item] !== category) throw new Stopped("not-found");
   return item;
@@ -90,7 +88,7 @@ function valueTest(scope: Scope, { predicate, test, value = "" }: ValueCondition
 }
 
 /** Numbers by size and ISO dates by time. Undefined when the two can't be compared. */
-function compare(a: string, b: string): number | undefined {
+export function compare(a: string, b: string): number | undefined {
   if (a !== "" && b !== "" && Number.isFinite(Number(a)) && Number.isFinite(Number(b))) return Number(a) - Number(b);
   const date = /^\d{4}-\d{2}-\d{2}/;
   if (!date.test(a) || !date.test(b)) return undefined;

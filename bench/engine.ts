@@ -6,7 +6,7 @@ import { load } from "../engine/load.ts";
 import { HUB, synthetic } from "./synthetic.ts";
 
 const [records, links] = [Number(process.argv[2] ?? 500_000), Number(process.argv[3] ?? 1_000_000)];
-const files = synthetic(records, links).map(({ entry, file }) => ({ entry, text: JSON.stringify(file) }));
+const files = synthetic(records, links, 5000, true).map(({ entry, file }) => ({ entry, text: JSON.stringify(file) }));
 const bytes = files.reduce((sum, { text }) => sum + text.length, 0);
 let start = performance.now();
 const parsed = files.map(({ entry, text }) => ({ entry, file: JSON.parse(text) }));
@@ -27,7 +27,8 @@ console.log(`Load: ${parse.toFixed(0)} ms to parse, ${index.toFixed(0)} ms to in
 
 const engine = new Engine(scope, "bench", () => [{ scope: earlier, compare: ["a"] }]);
 const hub = { id: HUB, predicate: "recorded", direction: "out" } as const;
-const far = "e" + String(records - 1).padStart(7, "0");
+const [some, far] = [records >> 1, records - 1].map(n => "e" + String(n).padStart(7, "0"));
+const receptor = [{ predicate: "recorded", direction: "out" }] as const;
 const cases: [string, Request][] = [
   ["Search, everything", { v: 1, op: "search", input: { text: "" } }],
   ["Search, common word", { v: 1, op: "search", input: { text: "receptor 00" } }],
@@ -36,11 +37,17 @@ const cases: [string, Request][] = [
   ["Expand 25", { v: 1, op: "expand", input: hub }],
   ["Expand 500", { v: 1, op: "expand", input: { ...hub, limit: LIMITS.maxPage } }],
   ["Expand 500, filtered", { v: 1, op: "expand", input: { ...hub, limit: LIMITS.maxPage, type: "Receptor" } }],
-  ["Path, up to 4 links", { v: 1, op: "path", input: { from: HUB, to: far, hops: 4 } }],
+  ["Path, up to 6 links", { v: 1, op: "path", input: { from: HUB, to: far, hops: 6 } }],
+  ["Path, up to 20 links", { v: 1, op: "path", input: { from: some, to: far, hops: 20 } }],
   ["Question, one condition", { v: 1, op: "pattern", input: { type: "Target", where: [{ predicate: "recorded", direction: "out", count: 3 }] } }],
   ["Question, nested", { v: 1, op: "pattern", input: { type: "Target", where: [
     { predicate: "recorded", direction: "out", where: [{ predicate: "near", direction: "out" }] },
     { predicate: "status", test: "is", value: "recorded" }] } }],
+  ["Count and average", { v: 1, op: "totals", input: { type: "Target", where: [], of: "size", by: [] } }],
+  ["By month", { v: 1, op: "totals", input: { type: "Target", where: [], of: "size", by: [{ by: "value", predicate: "recordedOn", per: "month" }] } }],
+  ["By a linked record", { v: 1, op: "totals", input: { type: "Target", where: [{ predicate: "status", test: "is", value: "draft" }], of: "size", by: [{ by: "record", along: [...receptor] }], order: "average", down: true } }],
+  ["By class, one link away", { v: 1, op: "totals", input: { type: "Target", where: [], of: "size", by: [{ by: "class", along: [...receptor] }, { by: "value", predicate: "recordedOn", per: "year" }] } }],
+  ["Behind one group", { v: 1, op: "pattern", input: { type: "Target", where: [], within: { by: [{ by: "value", predicate: "recordedOn", per: "month" }], key: [{ value: "2020-02" }], of: "size" } } }],
   ["Schema", { v: 1, op: "schema", input: {} }],
   ["Compare every record", { v: 1, op: "changes", input: {} }],
 ];

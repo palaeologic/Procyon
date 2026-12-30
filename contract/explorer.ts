@@ -19,6 +19,10 @@ export const LIMITS = {
   /** Conditions in one question, and how deeply they may nest. */
   conditions: 8,
   nesting: 3,
+  /** Things to group by in one table of totals, links that may lead to each, and groups before it stops. */
+  groupings: 2,
+  along: 3,
+  groups: 100_000,
   /** Characters in a search or a compared value. */
   text: 96,
   /** Bytes in one reply, evidence included. */
@@ -119,6 +123,8 @@ export interface RelationshipTerm {
   links: number;
   /** Its objects are values, such as a date, instead of records. */
   literal: boolean;
+  /** What most of its values are, judged by the first hundred. Absent when it has none. */
+  holds?: "numbers" | "dates" | "text";
 }
 
 export interface Change { change: "Added" | "Removed"; fact: Fact }
@@ -149,6 +155,48 @@ export interface ValueCondition {
   value?: string;
 }
 
+/** One link to follow, from each record to the next. */
+export interface Hop { predicate: string; direction: Direction }
+
+/**
+ * What to group records by: the class they are shown with, a linked record, or an attribute.
+ * `along` leads there link by link, and without it the record's own class or attribute counts.
+ * Two groupings that start with the same links follow them together, so a site is only ever
+ * paired with its own country.
+ */
+export type Grouping =
+  | { by: "class"; along?: Hop[] }
+  | { by: "record"; along: Hop[] }
+  /** `per` keeps only the year, month or day of a date, as it was written. */
+  | { by: "value"; along?: Hop[]; predicate: string; per?: "year" | "month" | "day" };
+
+/** Records that no other group holds: nothing is recorded there, or it isn't the date that `per` needs. */
+export interface NoKey { none: "missing" | "unreadable" }
+/** What the records of one group share, for each grouping. */
+export type GroupKey = { item: Item } | { value: string } | NoKey;
+/** One group of a `totals` answer, named by the same keys. `of` also asks what each record states for that attribute. */
+export interface Within { by: Grouping[]; key: ({ item: string } | { value: string } | NoKey)[]; of?: string }
+
+export type Measure = "records" | "sum" | "average" | "smallest" | "largest";
+/**
+ * Numbers about some records. All but `records` are there only when an attribute was asked for.
+ * A value that two sources state for one record counts once.
+ */
+export interface Totals {
+  records: number;
+  /** Values behind the numbers below, records that have none, and values that can't be read as a number or date. */
+  values?: number;
+  missing?: number;
+  unreadable?: number;
+  /** Exact, in decimal notation: 0.1 and 0.2 make `0.3`. Dates have no sum and no average. */
+  sum?: string;
+  /** Rounded to 12 digits. */
+  average?: string;
+  /** Numbers in decimal notation, and dates as they were written. */
+  smallest?: string;
+  largest?: string;
+}
+
 export interface Inputs {
   catalog: Page;
   schema: Record<never, never>;
@@ -159,7 +207,15 @@ export interface Inputs {
   explain: { id: string };
   definitions: Page & { id: string };
   path: { from: string; to: string; hops: number; kind?: Kind };
-  pattern: Page & { type: string; where: Condition[] };
+  pattern: Page & { type: string; where: Condition[]; within?: Within };
+  /**
+   * `of` is the attribute to add up. `keep` drops groups whose number is smaller (`from`) or
+   * larger (`to`). Groups come in order of their keys, or of one of the numbers.
+   */
+  totals: Page & {
+    type: string; where: Condition[]; of?: string; by: Grouping[];
+    keep?: { measure: Measure; test: "from" | "to"; value: string }; order?: Measure; down?: boolean;
+  };
   changes: Page & { id?: string };
 }
 
@@ -176,8 +232,17 @@ export interface Outputs {
   definitions: { item: Item; facts: Fact[] };
   /** Shortest paths only. Each step is one fact, in its recorded direction. */
   path: { paths: Fact[][] };
-  /** `counts` lines up with the link conditions of the question, in order. */
-  pattern: { matches: { item: Item; counts: number[] }[] };
+  /** `counts` lines up with the link conditions of the question, in order. `values` answers `within.of`. */
+  pattern: { matches: { item: Item; counts: number[]; values?: string[] }[] };
+  /**
+   * `whole` covers every record that answers the question once, whatever the groups are.
+   * A record that belongs to several groups counts in each of them, and `repeated` says how many
+   * do, so the groups add up to the whole only when it is 0. `groups` counts them before `keep`.
+   */
+  totals: {
+    holds?: "numbers" | "dates"; whole: Totals; groups: number; repeated: number;
+    rows: { key: GroupKey[]; totals: Totals }[];
+  };
   /** `before` lists the earlier versions compared. Empty when there is nothing to compare. */
   changes: { before: Graph[]; changes: Change[] };
 }
