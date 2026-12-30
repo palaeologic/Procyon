@@ -91,26 +91,26 @@ export class Family {
     ]);
   }
 
-  /** Whether the name or the code of a record holds some text, which is folded already. */
-  mentions(wanted: string, guard: Guard): Sql {
+  /**
+   * Whether the name or the code of a record holds some text, which is folded already. Only if there
+   * are `nameless` records, something has to look at the names that they get, and no index helps with that.
+   */
+  mentions(wanted: string, guard: Guard, nameless: boolean): Sql {
     const { name: title, code, kind, root } = this;
     const found = (text: Sql) => like(text, containing(wanted), kind, this.unicode);
     const conditions = [title, code].filter(text => text !== undefined).map(text => all([found(text), guard.shown(text, kind)]));
-    if (couldBeNameless(root, wanted)) {
+    if (nameless) {
       const given = concat([sql`${root.label + " "}`, ...this.keys().flatMap((part, i) => i ? [sql`${", "}`, part] : [part])], kind);
       conditions.push(all([found(given), ...title ? [not(guard.shown(title, kind))] : []]));
     }
     return any(conditions);
   }
-}
 
-/**
- * Whether some text can be in a name such as "Sample 42", which a record gets for want of one. If
- * it can't, nothing has to look for those records, and an index on the names is enough.
- */
-function couldBeNameless(root: Class, wanted: string): boolean {
-  const start = fold(root.label) + " ";
-  if (start.includes(wanted) || !root.key.every(({ type }) => ["small", "integer", "big"].includes(type))) return true;
-  const before = /^(\D*?)-?\d[-\d, ]*$/.exec(wanted)?.[1];
-  return before !== undefined && start.endsWith(before);
+  /** Whether some text can be in a name such as "Sample 42", which a record gets for want of one. */
+  couldBeGiven(wanted: string): boolean {
+    const start = fold(this.root.label) + " ";
+    if (start.includes(wanted) || !this.root.key.every(({ type }) => ["small", "integer", "big"].includes(type))) return true;
+    const before = /^(\D*?)-?\d[-\d, ]*$/.exec(wanted)?.[1];
+    return before !== undefined && start.endsWith(before);
+  }
 }

@@ -17,7 +17,7 @@ import { CATEGORIES } from "../../engine/scope.ts";
 import { fold, sortKey } from "../../engine/text.ts";
 import { Unusable } from "../../server/releases.ts";
 import { byCharacter } from "./dialect.ts";
-import { Guard } from "./family.ts";
+import { Guard, not, type Family } from "./family.ts";
 import { Conditions, ends, leadsTo, tablesOf } from "./links.ts";
 import type { Attribute, Class, Link, Model } from "./mapping.ts";
 import { shortestPaths } from "./paths.ts";
@@ -45,6 +45,7 @@ export class LiveEngine {
   private readonly guard: Guard;
   private readonly cursors: Cursors;
   private readonly recent = new Map<string, { until: number; value: Promise<unknown>; missing: ReadonlySet<string> }>();
+  private readonly nameless = new Map<Family, { until: number; any: Promise<boolean> }>();
 
   /** Up to `most` records are read as a whole, and then ranked, counted and ordered exactly like released data. */
   constructor(sources: Source[], { classes, links, ...about }: Model, policy: Policy, secret: string, private readonly most = 5000) {
@@ -197,7 +198,8 @@ export class LiveEngine {
       return rank < 0 ? [] : [{ id: item.id, label: item.label, rank }];
     });
     const families = category === undefined || category === "entity" ? [...this.records.families.values()].filter(({ root }) => fits(root.source)) : [];
-    const everywhere = families.map((family): Selection => ({ family, where: all([family.is(family.root), ...wanted ? [family.mentions(wanted, this.guard)] : []]) }));
+    const everywhere = await Promise.all(families.map(async (family): Promise<Selection> =>
+      ({ family, where: all([family.is(family.root), ...wanted ? [family.mentions(wanted, this.guard, family.couldBeGiven(wanted) && await this.mayBeNameless(family))] : []]) })));
 
     const few = await this.few(ask, everywhere);
     if (few && wanted) {
@@ -211,6 +213,20 @@ export class LiveEngine {
     const { rows, hasMore, total } = await this.list(request, ask, this.within(everywhere, type), { few: narrowed, asked, wanted, terms });
     const items = await this.items(ask, rows);
     return this.finish<"search">(request, rows.filter(({ id }) => items.has(id)), hasMore, total, rows => ({ items: rows.map(({ id }) => items.get(id)!), types }));
+  }
+
+  /**
+   * Whether there are records of this family without a name to show. Finding out takes longer than one
+   * search, so the first goes on as if there were some. Others wait for it instead of doing the same.
+   */
+  private async mayBeNameless(family: Family): Promise<boolean> {
+    const known = this.nameless.get(family);
+    if (known && known.until > Date.now()) return known.any;
+    const { root, name: title, kind, from } = family;
+    if (!title) return true;
+    const look = new Asking(this.sources, AbortSignal.timeout(COUNT_ALL)).briefly(ask => ask.rows(root.source, sql`SELECT 1 FROM ${from} WHERE ${all([family.is(root), not(this.guard.shown(title, kind))])} LIMIT 1`));
+    this.nameless.set(family, { until: Date.now() + KEEP, any: look.then(rows => rows?.length !== 0, () => true) });
+    return true;
   }
 
   private async expand(request: Request<"expand">, ask: Asking): Promise<Partial<Reply<"expand">>> {
