@@ -1,5 +1,5 @@
 import type { Category, Direction, Fact, Graph, Item, Kind, Literal, Note } from "../contract/explorer.ts";
-import type { GraphEntry } from "../contract/release.ts";
+import { EQUIVALENT_CLASS, SUBCLASS, type GraphEntry } from "../contract/release.ts";
 import { digest } from "./digest.ts";
 
 export const CATEGORIES: readonly Category[] = ["entity", "class", "relationship", "rule"];
@@ -17,9 +17,11 @@ export interface Columns {
   /** The graph that names an item, and any others that declare it too. */
   home: Uint16Array;
   alsoIn: Map<number, number[]>;
-  /** Class of a record, or -1. */
+  /** The class to show for a record, or -1. */
   type: Int32Array;
   typeCalculated: Set<number>;
+  /** Further classes of the few records whose classes aren't all broader than that one. */
+  moreTypes: Map<number, number[]>;
   codes: Map<number, string>;
   descriptions: Map<number, string>;
   /** Folded text for search, and each item's place in label order. */
@@ -45,12 +47,19 @@ export interface Columns {
 
   notes: Map<number, { graph: number; reason: Note["reason"]; text: string }[]>;
 
-  /** Proofs of the facts from `firstProof` on: a rule, and a run of positions in `premises`. */
+  /**
+   * Proofs of the facts from `firstProof` on: a rule, and a run in `premises`. A premise is the
+   * position of a fact, or that of a value as a negative number, from -1 down.
+   */
   firstProof: number;
   rules: Int32Array;
   premises: Int32Array;
   firstPremise: Uint32Array;
 }
+
+/** Names the exact versions of these graphs, in whatever order they come. */
+export const snapshotOf = (graphs: GraphEntry[]) => digest(graphs.map(g =>
+  [g.id, g.origin, g.version, g.sourceAt, g.releasedAt, g.staleAt, g.sha256].join("\n")).sort().join("\n\n"));
 
 /** One reader's whole world. Nothing outside these graphs is in memory here. */
 export class Scope {
@@ -64,8 +73,7 @@ export class Scope {
     this.index = index;
     this.lastClass = at.category.lastIndexOf(CLASS);
     this.numbers = new Map(graphs.map((graph, i) => [graph.id, i]));
-    this.snapshot = digest(graphs.map(g =>
-      [g.id, g.origin, g.version, g.sourceAt, g.releasedAt, g.staleAt, g.sha256].join("\n")).join("\n\n"));
+    this.snapshot = snapshotOf(graphs);
   }
 
   find(id: string): number | undefined {
@@ -104,6 +112,16 @@ export class Scope {
 
   notes(i: number): Note[] {
     return (this.at.notes.get(i) ?? []).map(({ graph, reason, text }) => ({ graph: this.graphs[graph].id, reason, text }));
+  }
+
+  /** The narrowest classes of a record. */
+  classesOf(i: number): number[] {
+    return this.at.type[i] < 0 ? [] : [this.at.type[i], ...this.at.moreTypes.get(i) ?? []];
+  }
+
+  /** Whether a record belongs to a class, with the classes marked by `within`. */
+  isIn(marks: Uint8Array, i: number): boolean {
+    return marks[this.at.type[i]] === 1 || !!this.at.moreTypes.get(i)?.some(type => marks[type]);
   }
 
   /** Graphs that declare an item, for filters. */
@@ -148,6 +166,19 @@ export class Scope {
     };
   }
 
+  premise(place: number): Fact {
+    if (place >= 0) return this.fact(place);
+    // Whose value it is: the last item whose values start at or before it.
+    const { firstValue } = this.at;
+    let low = 0, high = firstValue.length - 1;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (firstValue[middle + 1] <= -1 - place) low = middle + 1;
+      else high = middle;
+    }
+    return this.attribute(low, -1 - place);
+  }
+
   /** The statement a reference names, if this reader can see it. */
   findFact(id: string): number | undefined {
     const [graphId, ...terms] = id.split("/");
@@ -175,7 +206,10 @@ export class Scope {
     };
   }
 
-  /** Marks a class and every narrower one, so a filter for a class finds all its records. Classes come first, so the marks end with them. */
+  /**
+   * Marks a class, every narrower one, and those that mean the same, so a filter for a class finds
+   * all its records. Classes come first, so the marks end with them.
+   */
   within(type: string): Uint8Array {
     const start = this.find(type);
     if (start === undefined || this.at.category[start] !== CLASS) return new Uint8Array(0);
@@ -184,14 +218,18 @@ export class Scope {
     const { at } = this;
     const marks = new Uint8Array(this.lastClass + 1);
     marks[start] = 1;
-    const subclass = this.find("rdfs_subClassOf");
-    for (const queue = [start]; subclass !== undefined && queue.length > 0;) {
-      const [from, to] = this.along(queue.pop()!, "in", subclass);
-      for (let i = from; i < to; i++) {
-        const narrower = this.neighbour(at.edges[i]);
-        if (marks[narrower]) continue;
-        marks[narrower] = 1;
-        queue.push(narrower);
+    const ways = ([[SUBCLASS, "in"], [EQUIVALENT_CLASS, "in"], [EQUIVALENT_CLASS, "out"]] as const)
+      .flatMap(([id, direction]) => this.find(id) === undefined ? [] : [{ predicate: this.find(id)!, direction }]);
+    for (const queue = [start]; queue.length > 0;) {
+      const item = queue.pop()!;
+      for (const { predicate, direction } of ways) {
+        const [from, to] = this.along(item, direction, predicate);
+        for (let i = from; i < to; i++) {
+          const narrower = this.neighbour(at.edges[i]);
+          if (marks[narrower]) continue;
+          marks[narrower] = 1;
+          queue.push(narrower);
+        }
       }
     }
     this.narrower.set(start, marks);

@@ -12,7 +12,7 @@ from rdflib.namespace import DCTERMS, PROV, RDF, RDFS
 from release.content import canonical
 from release.errors import ReleaseError
 from release.store import Active
-from release.terms import CHAIN, PROCYON, RULES, STANDARD, Names
+from release.terms import CHAIN, CONCLUDES, PROCYON, RULES, STANDARD, Names
 from release.tests.support import ONTOLOGY, RECORDS, ReleaseCase
 from release.verify import verify
 
@@ -155,8 +155,8 @@ class RdfTests(FormatCase):
         self.assertEqual(
             {str(term) for term in graph.subjects(RDFS.label)},
             {PROCYON + name for name in ("chainOf", "uncertain", "note", "Note", "reason",
-                                         *RULES)})
-        for key in (CHAIN, *RULES):
+                                         "ruleText", "concludes", *RULES)})
+        for key in (CHAIN, CONCLUDES, *RULES):
             term = STANDARD[key]
             self.assertEqual(graph.value(URIRef(term.iri), RDFS.label), Literal(term.label))
             self.assertEqual(graph.value(URIRef(term.iri), RDFS.comment),

@@ -12,17 +12,18 @@ import json
 from pathlib import Path
 import re
 from sys import intern
+from typing import Any
 from urllib.parse import unquote
 
 from pyoxigraph import BlankNode, Literal, NamedNode, RdfFormat, Triple, serialize
 
-from .config import VERSION, is_origin
+from .config import VERSION, is_origin, read_bytes
 from .errors import ReleaseError
 from .formats import read_any
 from .policy import Policy
 from .terms import (
-    COMMON, DCTERMS, IDENTIFIER, OTHER_NAME, OWL, PROCYON, RDF, RDFS, RESERVED, RULES, SCHEMA,
-    SKOS, STANDARD, STANDARD_IRIS, SUBCLASS, XSD, Names)
+    COMMON, DCTERMS, DIFFERENT, IDENTIFIER, OTHER_NAME, OWL, PROCYON, RDF, RDFS, RESERVED,
+    SCHEMA, SKOS, STANDARD, STANDARD_IRIS, SUBCLASS, SWITCHES, XSD, Names)
 from .text import is_too_long
 
 OBO = "http://purl.obolibrary.org/obo/"
@@ -30,6 +31,7 @@ OBO_IN_OWL = "http://www.geneontology.org/formats/oboInOwl#"
 DC = "http://purl.org/dc/elements/1.1/"
 SCHEMA_ORG = ("https://schema.org/", "http://schema.org/")
 SWRL = "http://www.w3.org/2003/11/swrl"
+VARIABLE = SWRL + "#Variable"
 GRAMMAR = (RDF, OWL, SWRL)
 BUILT_IN = (*GRAMMAR, RDFS, XSD)
 
@@ -49,6 +51,9 @@ ENDS = {
     RDFS + "domain": ("property", "class"), RDFS + "range": ("property", "class"),
     OWL + "onProperty": ("", "property"), OWL + "someValuesFrom": ("", "class"),
 }
+
+# Axioms that aren't attached to any term.
+WHOLE_AXIOMS = (OWL + "All", OWL + "NegativePropertyAssertion", SWRL + "#Imp")
 
 # In order of preference. The first one that a term has gives its name, text or short code.
 NAMES = (SKOS + "prefLabel", RDFS + "label", DCTERMS + "title", DC + "title",
@@ -153,6 +158,7 @@ class Draft:
         self._sort_out()
         instances = {term for term in self._about if not term.startswith((BLANK, *BUILT_IN))}
         instances -= {*self._others, *self._classes, *self._properties, *STANDARD_IRIS}
+        instances -= {term for term in instances if VARIABLE in self._about[term].get(TYPE, ())}
         self._counts = len(self._classes), len(self._properties), len(instances)
         if not self._classes and not instances:
             raise ReleaseError("There are no classes and no instances, so there is nothing to show")
@@ -398,7 +404,7 @@ class Draft:
     def _say(self, record: str, predicate: str, target: Term) -> None:
         """One link or attribute, in a form that Release accepts, or a reason to leave it out."""
         common = STANDARD_IRIS.get(predicate)
-        if (predicate.startswith((OWL, RDF)) or common) and common not in COMMON:
+        if (predicate.startswith((OWL, RDF)) or common) and common not in (*COMMON, DIFFERENT):
             if predicate not in (OWL + "deprecated", OWL + "versionInfo"):
                 self._left_owl()
             return
@@ -458,7 +464,7 @@ class Draft:
             return
         for node, said in self._about.items():
             if node.startswith(BLANK) and any(
-                    str(kind).startswith(OWL + "All") for kind in said.get(TYPE, ())):
+                    str(kind).startswith(WHOLE_AXIOMS) for kind in said.get(TYPE, ())):
                 self._copy(node)
 
     def _define_properties(self) -> None:
@@ -513,10 +519,14 @@ class Draft:
                     self._copy(target)
 
     def _copy(self, node: Term) -> None:
-        """A blank node, and everything that hangs on it."""
+        """A blank node, and everything that hangs on it. Records only give their names."""
         queue, seen = [node], set()
         while queue:
             node = queue.pop()
+            if isinstance(node, str) and VARIABLE in self._about.get(node, {}).get(TYPE, ()):
+                self._define_as(node, TYPE, VARIABLE)
+            elif isinstance(node, str) and node in self._records:
+                self._define_as(node, RDFS + "label", Literal(self._name(node)))
             if node in seen or not isinstance(node, str) or not node.startswith(BLANK):
                 continue
             seen.add(node)
@@ -573,7 +583,7 @@ class Draft:
 
     # Files
 
-    def write(self, folder: Path, policy: Path) -> dict[str, str]:
+    def write(self, folder: Path, policy: Path, own_rules: Path | None = None) -> dict[str, str]:
         """Write the sources of a release. Returns the title and the record to start from."""
         if folder.exists() and any(folder.iterdir()):
             raise ReleaseError(f"{folder.name}: this folder isn't empty")
@@ -587,10 +597,10 @@ class Draft:
         title, version = self._title()
         namespaces = self._namespaces()
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        config = {
+        config: dict[str, Any] = {
             "v": 1, "release": "draft", "mapping": "1", "namespaces": namespaces,
             "policy": "policy.json", "shapes": "shapes.ttl",
-            "rules": [name.removeprefix("rule_") for name in RULES], "freshDays": 365,
+            "rules": list(SWITCHES), "freshDays": 365,
             "graphs": [
                 {"id": "definitions", "role": "ontology", "origin": "Definitions",
                  "audience": "everyone", "version": version, "sourceAt": now,
@@ -601,6 +611,9 @@ class Draft:
                  "conclusions": {"id": "calculated", "origin": "Calculated by Procyon"}},
             ],
         }
+        if own_rules:
+            (folder / own_rules.name).write_bytes(read_bytes(own_rules))
+            config["graphs"][0]["ownRules"] = own_rules.name
         (folder / "release.json").write_text(
             json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         return {"title": title, "start": Names(namespaces).id(self._start())}
@@ -680,10 +693,16 @@ def draft(files: Iterable[Path], folder: Path, show: str | None = None,
           policy: Path | None = None) -> tuple[dict[str, str], list[str]]:
     """Write the sources of a release into `folder`. Returns its title and start, and a report."""
     result = Draft(Policy.load(policy or SEQUENCES))
+    own_rules = []
     for file in files:
-        result.read(file)
+        if file.suffix.lower() == ".rules":
+            own_rules.append(file)
+        else:
+            result.read(file)
+    if len(own_rules) > 1:
+        raise ReleaseError(f"{own_rules[1].name}: put all your rules into one file")
     result.arrange(show)
-    return result.write(folder, policy or SEQUENCES), list(result.report())
+    return result.write(folder, policy or SEQUENCES, *own_rules), list(result.report())
 
 
 def _plain(term: object, file: int) -> Term | None:

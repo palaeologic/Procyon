@@ -25,6 +25,8 @@ class Report:
     live: Manifest | None
     replaces: str | None
     left_out: dict[str, int]
+    # What the OWL statements among those would have said, by kind.
+    unused: dict[str, dict[str, int]]
 
     @property
     def is_live_already(self) -> bool:
@@ -115,7 +117,8 @@ def _build(config: Path, store: Store, at: str | None, put: Put) -> Report:
     build = Build(load(config), put, at, live["graphs"] if live else [])
     manifest = build.run()
     name = put("manifests", [canonical(manifest)])
-    return Report(name, manifest, live, active.current if active else None, build.left_out)
+    return Report(name, manifest, live, active.current if active else None, build.left_out,
+                  build.unused)
 
 
 def _mark(marked: list[str], graph: str, clear: bool, manifests: list[Manifest]) -> list[str]:

@@ -92,6 +92,42 @@ test("an ontology with instances opens with one command, for one person, and lea
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
 });
 
+test("your own files can be asked in SPARQL and GraphQL, and no process stays behind", async ({ page }) => {
+  const opened = new Opened("examples/immunology.ttl");
+  await page.goto(await opened.first());
+  await page.getByRole("button", { name: "Query" }).click();
+  for (const language of ["SPARQL", "GraphQL"]) {
+    await page.getByRole("group", { name: "Language" }).getByRole("button", { name: language }).click();
+    const examples = page.locator(".starts").getByRole("button");
+    await expect(examples).toHaveCount(3);
+    for (const example of await examples.all()) {
+      await example.click();
+      await page.getByRole("button", { name: "Run" }).click();
+      await expect(page.getByRole("region", { name: "Answer" }).getByRole("heading", { name: language === "SPARQL" ? /^[1-9]\d* rows?$/ : "Answer" })).toBeVisible();
+    }
+  }
+  // Rules find further classes for some of these records. Each class has the same number of records, however someone asks.
+  const counts = await page.evaluate(async () => {
+    const send = async (path: string, type: string, body: string) => (await fetch(path, { method: "POST", headers: { "content-type": type, accept: "application/json" }, body })).json();
+    const app = await send("/rpc", "application/json", JSON.stringify({ v: 1, op: "schema", input: {} })) as { data: { classes: { item: { label: string }; records: number }[] } };
+    const sparql = await send("/sparql", "application/sparql-query", `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+      SELECT ?name (COUNT(DISTINCT ?x) AS ?n) { ?class a rdfs:Class ; rdfs:label ?name . ?x a ?class ; rdfs:label ?label } GROUP BY ?class ?name`) as { results: { bindings: Record<"name" | "n", { value: string }>[] } };
+    const graphql = (query: string) => send("/graphql", "application/json", JSON.stringify({ query }));
+    const { data: { __schema } } = await graphql("{ __schema { queryType { fields { name description } } } }") as { data: { __schema: { queryType: { fields: { name: string; description: string }[] } } } };
+    const lists = __schema.queryType.fields.slice(2), { data } = await graphql(`{ ${lists.map(({ name }) => name + " { total }").join(" ")} }`) as { data: Record<string, { total: number }> };
+    return app.data.classes.filter(({ records }) => records).map(({ item: { label }, records }) => [label, records,
+      Number(sparql.results.bindings.find(({ name }) => name.value === label)?.n.value), data[lists.find(({ description }) => description.split(". ")[0] === label)!.name].total] as const);
+  });
+  expect(counts.length).toBeGreaterThan(10);
+  expect(counts).toEqual(counts.map(([label, records]) => [label, records, records, records]));
+
+  const children = spawnSync("pgrep", ["-P", String(opened.process.pid)], { encoding: "utf8" }).stdout.trim().split("\n");
+  expect(children).toEqual([expect.stringMatching(/^\d+$/)]);
+  expect(await opened.stop()).toBe(0);
+  await expect.poll(() => spawnSync("ps", ["-p", children[0]]).status).toBe(1);
+  expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
+});
+
 /** Runs SQL on a database file in the test's folder, as another program would. */
 function write(sql: string) {
   const { status, stderr } = spawnSync("bun", ["-e", `new (require("bun:sqlite").Database)(process.argv[1]).run(process.argv[2])`, join(folder, "lab.db"), sql], { encoding: "utf8" });
@@ -104,6 +140,8 @@ test("a live database is asked for every answer, so a new row is there at once",
   const opened = new Opened("--live", "sqlite:" + join(folder, "lab.db"));
   await page.goto(await opened.first());
   await expect(page.getByRole("button", { name: /^Live/ })).toBeVisible();
+  // Query languages need released data, so nobody is offered them here.
+  await expect(page.getByRole("button", { name: "Query" })).toHaveCount(0);
   await find(page, "anti-cd3", /^Anti-CD3/);
   await page.getByRole("main").getByRole("button", { name: /Target/ }).click();
   await expect(page.locator(".detail-line")).toContainText("2 records, 1 link");

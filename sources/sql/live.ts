@@ -357,7 +357,9 @@ export class LiveEngine {
       try {
         const [selection] = await this.along(ask, near, link, direction, request.input);
         const count = selection && await ask.count(selection.family.root.source, sql`SELECT count(*) FROM ${selection.family.from} WHERE ${selection.where}`);
-        return selection && count !== 0 ? [{ predicate: this.terms.item(link.id), direction, count: count ?? UNCOUNTED, kinds: ["Original"] }] : [];
+        if (!selection || count === 0) return [];
+        const { members: [only, ...others] } = selection.family;
+        return [{ predicate: this.terms.item(link.id), direction, count: count ?? UNCOUNTED, kinds: ["Original"], ...(others.length ? {} : { type: this.terms.item(only.id) }) }];
       } catch (error) {
         // The other end may be in a database that doesn't answer. The rest of the links still counts.
         if (error instanceof Unusable && ends(link, direction).far.source !== near.family.root.source) return [];

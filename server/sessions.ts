@@ -32,7 +32,14 @@ export class Sessions {
     return session && session.until > Date.now() ? session : undefined;
   }
 
-  end(id: string | undefined) {
-    if (id !== undefined) this.open.delete(id);
+  /** Says whose it was, also when its time had just run out. */
+  end(id: string | undefined): SignedIn | undefined {
+    const session = id === undefined ? undefined : this.open.get(id);
+    if (session) this.open.delete(id!);
+    return session;
+  }
+
+  endAll(who: Identity) {
+    for (const [id, session] of this.open) if (keyOf(session) === keyOf(who)) this.open.delete(id);
   }
 }
