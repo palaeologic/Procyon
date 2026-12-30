@@ -202,11 +202,15 @@ export class Engine {
     const filter = this.filter(request.input);
     const type = at.category[item] === ENTITY ? scope.find(TYPE) : undefined;
     const groups: Group[] = [];
-    let current: { key: number; kinds: Set<Group["kinds"][number]>; count: number; last: number } | undefined;
+    let current: { key: number; kinds: Set<Group["kinds"][number]>; count: number; last: number; types: Set<number> } | undefined;
     const close = () => {
       if (!current?.count) return;
       const [direction, predicate] = [current.key & 1 ? "in" : "out", current.key >>> 1] as [Direction, number];
-      groups.push({ predicate: scope.item(predicate), direction, count: current.count, kinds: [...current.kinds].sort().reverse() });
+      const [shared] = current.types.size === 1 ? current.types : [-1];
+      groups.push({
+        predicate: scope.item(predicate), direction, count: current.count, kinds: [...current.kinds].sort().reverse(),
+        ...(shared >= 0 ? { type: scope.item(shared) } : {}),
+      });
     };
     for (let i = at.firstEdge[item]; i < at.firstEdge[item + 1]; i++) {
       run.tick();
@@ -215,13 +219,14 @@ export class Engine {
       const key = at.predicate[fact] * 2 + (edge & 1);
       if (current?.key !== key) {
         close();
-        current = { key, kinds: new Set(), count: 0, last: -1 };
+        current = { key, kinds: new Set(), count: 0, last: -1, types: new Set() };
       }
       const neighbour = scope.neighbour(edge);
       if (!filter.graph(at.source[fact]) || !filter.item(neighbour)) continue;
       current.kinds.add(scope.kind(at.source[fact]));
       if (neighbour !== current.last) current.count++;
       current.last = neighbour;
+      current.types.add(at.type[neighbour]);
     }
     close();
     return this.page<"relationshipCounts">(request, groups.length, (from, to) =>

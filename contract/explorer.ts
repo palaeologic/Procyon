@@ -120,6 +120,8 @@ export interface Group {
   count: number;
   /** Whether these links are recorded, calculated, or some of each. */
   kinds: Kind[];
+  /** The class of all these neighbours, when they share one and that is known. */
+  type?: Item;
 }
 
 export interface ClassTerm { item: Item; broader: string[]; records: number }
