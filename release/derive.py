@@ -2,6 +2,8 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+from contextlib import contextmanager
+import gc
 from itertools import chain
 from typing import Any, NamedTuple
 
@@ -11,7 +13,7 @@ from .terms import NOTHING, RULES, SAME, TRANSITIVE, TYPE
 MOST_STEPS = 100
 # What one record graph may lead to. Beyond that a release stops instead of filling the memory.
 MOST_CONCLUSIONS = 5_000_000
-MOST_TRIED = 200_000_000
+MOST_TRIED = 50_000_000
 # These rules take all "kind of" steps at once, so none can go on from where another one ended.
 COMPLETE = frozenset(("rule_subproperty", "rule_subclass", "rule_domain", "rule_range",
                       "rule_equivalent", "rule_attribute"))
@@ -42,6 +44,19 @@ class TooMany(Exception):
     def __init__(self, what: str, rule: str) -> None:
         super().__init__(what)
         self.rule = rule
+
+
+@contextmanager
+def uncollected() -> Iterator[None]:
+    """Pause Python's search for circles. There are none among the millions of tuples made here,
+    and looking for them would take a third of the time."""
+    collects = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if collects:
+            gc.enable()
 
 
 class _Plan:
@@ -110,6 +125,25 @@ class _Known:
                 if kind in self._to:
                     self._to[kind].setdefault(end, []).append(statement)
 
+    def in_open_groups(self, links: Sequence[Statement]) -> list[Statement]:
+        """Those "same as" links whose group still lacks some. In a group where all are linked
+        with each other, there is nothing left to add up, and trying takes very long."""
+        links_from, links_to = self._from[SAME], self._to[SAME]
+        is_open: dict[Any, bool] = {}
+        for start, *_ in links:
+            if start in is_open:
+                continue
+            group, queue, count = {start}, [start], 0
+            while queue:
+                record = queue.pop()
+                away, back = links_from.get(record, ()), links_to.get(record, ())
+                count += len(away)
+                others = {link[2] for link in away} | {link[0] for link in back}
+                queue += others - group
+                group |= others
+            is_open.update(dict.fromkeys(group, count < len(group) * (len(group) - 1)))
+        return [link for link in links if is_open[link[0]]]
+
     def matches(self, plan: _Plan, fresh: Sequence[Sequence[Statement]] | None = None,
                 ) -> Iterator[tuple[list[Any], tuple[Statement, ...]]]:
         """What the variables stand for in each match, and the statements that match.
@@ -120,37 +154,40 @@ class _Known:
         """
         places = range(len(plan.when))
         premises: list[Any] = [None] * len(plan.when)
-        if fresh is None or min(len(self._rows(plan, i, plan.blank)) for i in places) <= sum(
+        if not plan.when:
+            yield [], ()
+        elif fresh is None or min(len(self._rows(plan, i, plan.blank)) for i in places) <= sum(
                 map(len, fresh)):
             yield from self._join(plan, places, plan.blank, premises)
-            return
-        for i in places:
-            others = [j for j in places if j != i]
-            for row in fresh[i]:
-                bound = self._bind(plan.when[i], row, plan.blank)
-                if bound is not None:
-                    premises[i] = row
-                    yield from self._join(plan, others, bound, premises)
+        else:
+            for i in places:
+                yield from self._match(plan, i, fresh[i], places, plan.blank, premises)
 
     def _join(self, plan: _Plan, places: Sequence[int], bound: list[Any], premises: list[Any],
               ) -> Iterator[tuple[list[Any], tuple[Statement, ...]]]:
         """Complete a match, always going on with the pattern that has the fewest candidates."""
-        if not places:
-            if all(passes(name, bound[left], bound[right] if isinstance(right, int) else right)
-                   for name, left, right in plan.tests):
-                yield bound, tuple(premises)
-            return
         i, rows = min(((i, self._rows(plan, i, bound)) for i in places),
                       key=lambda option: len(option[1]))
         self._tried += len(rows)
         if self._tried > MOST_TRIED:
             raise TooMany(f"more than {MOST_TRIED:,} combinations of facts to try", plan.rule.key)
+        yield from self._match(plan, i, rows, places, bound, premises)
+
+    def _match(self, plan: _Plan, i: int, rows: Iterable[Statement], places: Iterable[int],
+               bound: list[Any], premises: list[Any],
+               ) -> Iterator[tuple[list[Any], tuple[Statement, ...]]]:
+        """Try each of these statements for one pattern, and go on with the others."""
         others = [j for j in places if j != i]
         for row in rows:
             more = self._bind(plan.when[i], row, bound)
-            if more is not None:
-                premises[i] = row
+            if more is None:
+                continue
+            premises[i] = row
+            if others:
                 yield from self._join(plan, others, more, premises)
+            elif all(passes(name, more[left], more[right] if isinstance(right, int) else right)
+                     for name, left, right in plan.tests):
+                yield more, tuple(premises)
 
     def _rows(self, plan: _Plan, i: int, bound: list[Any]) -> Sequence[Statement]:
         """Statements that may match a pattern, given what its variables stand for so far."""
@@ -252,6 +289,8 @@ class Derivation:
         self._seen = Counter({kind: len(rows) for kind, rows in self._known.all.items()})
         for plan in self._plans:
             new = [fresh.get(kind, ()) for kind in plan.kinds]
+            if plan.rule.key == "rule_same" and len(new) == 2:
+                new = [self._known.in_open_groups(new[0])] * 2
             if any(new):
                 for bound, premises in self._known.matches(plan, new):
                     self._conclude(plan, bound, premises)
@@ -314,10 +353,10 @@ class Derivation:
         number.update((fact, first_conclusion + i) for i, fact in enumerate(order))
 
         def numbered(proof: Proof) -> Proof:
-            return proof._replace(records=tuple(
+            return Proof(proof.rule, tuple([
                 premise if isinstance(premise, int)
                 else self._recorded[premise] if premise in self._recorded else number[premise]
-                for premise in proof.records))
+                for premise in proof.records]), proof.ontology, proof.steps)
 
         cut_short = {fact[0] for fact in self._too_long if fact not in self._proofs}
         return ({fact: numbered(proof) for fact, proof in zip(order, proofs)}, cut_short,

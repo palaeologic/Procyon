@@ -83,6 +83,22 @@ class CharacteristicTests(unittest.TestCase):
         self.assertEqual(set(found), {(s, SAME, o) for s in "abc" for o in "abc" if s != o}
                          - set(records))
 
+    def test_groups_of_records_that_are_the_same(self) -> None:
+        # One group where all share a code, one with a gap, and one that two groups form later.
+        values = [(f"a{i}", "code", "7", "", "") for i in range(40)]
+        records = [("b1", SAME, "b2"), ("b3", SAME, "b2"), ("c1", SAME, "c2"), ("d1", SAME, "d2"),
+                   ("c2", "p", "x"), ("d1", "q", "x")]
+        own = [Rule("x1", ((0, "p", 1), (2, "q", 1)), (0, SAME, 2)),
+               # A rule of one's own that looks like the built-in one still sees every group.
+               Rule("x2", ((0, SAME, 1), (1, SAME, 2)), (0, "near", 2))]
+        found = explain(records, [("code", TYPE, INVERSE_FUNCTIONAL)], RULES, values, own)
+        for group in ([f"a{i}" for i in range(40)], ["b1", "b2", "b3"], ["c1", "c2", "d1", "d2"]):
+            for one in group:
+                self.assertEqual({fact[2] for fact in [*found, *records]
+                                  if fact[:2] == (one, SAME)}, set(group) - {one})
+                self.assertEqual({fact[2] for fact in found if fact[:2] == (one, "near")},
+                                 set(group))
+
     def test_a_rule_that_is_off_concludes_nothing(self) -> None:
         ontology = [("p", INVERSE, "q"), ("p", TYPE, TRANSITIVE), ("p", TYPE, FUNCTIONAL)]
         records = [("a", "p", "b"), ("b", "p", "c"), ("a", "p", "d"), ("a", SAME, "b")]

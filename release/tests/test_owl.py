@@ -209,6 +209,11 @@ class RelationshipTests(OwlCase):
         self.follows(turtle, "x q y", "")
         self.assertEqual(self.ontology(turtle).unused, {owl.REFLEXIVE: 1})
 
+    def test_the_class_of_whoever_has_an_attribute(self) -> None:
+        self.follows(":size rdfs:domain :A .", "y p x", "x is A", "x size 3")
+        self.follows(":code rdfs:domain [ owl:intersectionOf ( :A :B ) ] .", "y p x",
+                     "x is A, x is B", "x code seven")
+
 
 class SameTests(OwlCase):
     def test_a_key(self) -> None:
@@ -277,6 +282,13 @@ class ContradictionTests(OwlCase):
         self.assertEqual(self.sentences(turtle), {("Ruled out", "It can't be that x p y.")})
         self.clash(turtle.replace("targetIndividual :y", "targetValue 3").replace(":p", ":size"),
                    "y p x", "x", "x size 3, y size 3")
+
+    def test_attributes_can_exclude_each_other_but_are_never_concluded(self) -> None:
+        words = ':old a owl:DatatypeProperty ; rdfs:label "Old size" .'
+        self.clash(words + ":size owl:propertyDisjointWith :old .", "y p x, z p x", "x",
+                   "x size 3, x old 03, y size 3, y old 4, z size 3")
+        self.follows(words + ":size rdfs:subPropertyOf :old ; owl:equivalentProperty :code .",
+                     "x p x", "", "x size 3")
 
     def test_separate_relationships(self) -> None:
         self.clash("[] a owl:AllDisjointProperties ; owl:members ( :p :q :r ) .",

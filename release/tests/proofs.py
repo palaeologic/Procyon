@@ -184,8 +184,8 @@ def _same(premises: list[tuple], definitions: list[Fact]) -> set:
 
 def _contradiction(premises: list[tuple], definitions: list[Fact]) -> set:
     record = premises[0][0]
-    kinds = {end for _, link, end, *_ in premises if link == "rdf_type"}
-    links = {(a, link, b) for a, link, b, *_ in premises}
+    links = {(premise[0], premise[1], _end(premise)) for premise in premises}
+    kinds = {end for _, link, end in links if link == "rdf_type"}
     if not definitions:
         same, different = premises
         wrong = same[1] == "owl_sameAs" and different[1] == "owl_differentFrom" and (

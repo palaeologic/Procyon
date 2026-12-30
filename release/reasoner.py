@@ -10,7 +10,7 @@ from hashlib import sha256
 from itertools import chain
 from typing import NamedTuple
 
-from .derive import Candidate, Derivation, Fact, Path, Proof, TooMany, Value
+from .derive import Candidate, Derivation, Fact, Path, Proof, TooMany, Value, uncollected
 from .rules import Pattern, Rule
 from .terms import (
     ASYMMETRIC, CHAIN, DIFFERENT, DISJOINT, DISJOINT_PROPERTY, DOMAIN, EQUIVALENT_CLASS,
@@ -67,8 +67,9 @@ def infer(records: Sequence[Fact], ontology: Sequence[Fact], rules: Collection[s
         *_standard(ontology, rules),
         *(rule for rule in own if described is None or _mentions_only(rule, described))],
         direct, "rule_contradictions" in rules)
-    derivation.run(conclusions, from_values)
-    conclusions, cut_short, contradictions = derivation.result()
+    with uncollected():
+        derivation.run(conclusions, from_values)
+        conclusions, cut_short, contradictions = derivation.result()
     return Inference(conclusions, unfinished, cut_short, contradictions)
 
 
