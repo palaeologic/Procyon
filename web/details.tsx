@@ -78,7 +78,7 @@ function RecordDetails({ item }: { item: Item }) {
       {fact.kind === "Calculated" && <Button label="Why?" kind="text" onClick={() => follow({ kind: "why", fact })}/>}</li>)}</ul></Section>}
     <ListState pages={about} what="this record"/>
     {!types.length && <p className="source-line">Listed by {from(graphs, known.graph)}</p>}
-    {can("history") && <Changes id={item.id}/>}
+    {can("history") && !graphs.some(graph => graph.live) && <Changes id={item.id}/>}
     {work && <div className="row">
       {work.seed.id !== item.id && <Button icon="explore" label="Start from here" onClick={() => startFrom(known)}/>}
       {present && work.seed.id !== item.id && <Button icon="hide" label="Take off the graph" onClick={() => hide(item.id)}/>}
@@ -153,7 +153,7 @@ function LinkDetails({ fact }: { fact: Fact }) {
     <p><Source graphs={graphs} id={fact.graph} kind={fact.kind}/></p>
     {fact.kind === "Calculated"
       ? <Button icon="info" label="Why?" kind="main" onClick={() => follow({ kind: "why", fact })}/>
-      : graph && <p className="hint">Read from its source on {moment(graph.sourceAt)}. Released on {moment(graph.releasedAt)}.</p>}
+      : graph && <p className="hint">{graph.live ? "Read from the database just now. It has not been checked or released." : <>Read from its source on {moment(graph.sourceAt)}. Released on {moment(graph.releasedAt)}.</>}</p>}
     {fact.predicate.description && <Section title={fact.predicate.label}><p>{fact.predicate.description}</p></Section>}
   </>;
 }

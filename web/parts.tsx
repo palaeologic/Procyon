@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Graph, Item, Kind, Op } from "../contract/explorer";
 import type { Pages } from "./pages";
-import { explain, from, number } from "./words";
+import { absent, explain, from, number } from "./words";
 
 /** Line icons drawn for Procyon, on a 24 by 24 grid. */
 export const ICONS = {
@@ -103,10 +103,12 @@ export function ListState<K extends Op>({ pages, what }: { pages: Pages<K>; what
   if (loading) content = <span className="loading">Loading {what}…</span>;
   else if (failed || last && !last.data) {
     content = <><span>{last ? explain(last, what) : `Couldn't load ${what}.`}</span>
-      {!["not-found", "invalid", "expired"].includes(last?.reason ?? "") && <Button label="Try again" onClick={pages.retry}/>}</>;
+      {!["not-found", "invalid", "expired", "unsupported"].includes(last?.reason ?? "") && <Button label="Try again" onClick={pages.retry}/>}</>;
   } else if (last && !last.complete) {
-    content = <><span>Showing {number(shown)}{last.total !== undefined && ` of ${number(last.total)}`}</span>
-      {last.next && <Button label="Show more" onClick={pages.more}/>}</>;
+    const missing = absent(last.graphs);
+    content = <>{(last.next || !missing) && <span>Showing {number(shown)}{last.total !== undefined && ` of ${number(last.total)}`}</span>}
+      {last.next && <Button label="Show more" onClick={pages.more}/>}
+      {missing && <><span>{missing}</span><Button label="Try again" onClick={pages.retry}/></>}</>;
   }
   return <div className="list-state" role="status">{content}</div>;
 }

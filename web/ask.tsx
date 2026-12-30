@@ -76,7 +76,7 @@ function Answer({ question, schema, names, open }: { question: Question; schema:
   const links = question.where.filter(isLink);
   const label = (id: string) => schema.relationships.find(({ item }) => item.id === id)?.item.label ?? id;
   return <section className="answer" aria-label="Answer">
-    <h2>{answer.last?.total === undefined ? "Looking…" : answer.last.total ? plural(answer.last.total, "record") : "No records match"}</h2>
+    <h2>{answer.last?.total === undefined ? answer.loading ? "Looking…" : matches.length ? "Records that match" : "No answer" : answer.last.total ? plural(answer.last.total, "record") : "No records match"}</h2>
     <p className="hint">{inWords(question, schema, names)}. {!answer.last?.total && answer.last?.complete && "Something that isn't recorded here may still exist at the source."}</p>
     {matches.length > 0 && <table><thead><tr><th scope="col">Record</th>{links.map((one, i) => <th scope="col" key={i}>{label(one.predicate)}</th>)}<th scope="col">Source</th></tr></thead>
       <tbody>{matches.map(({ item, counts }) => <tr key={item.id}><td><span className="named"><Mark look={lookOf(item)} size={24}/>

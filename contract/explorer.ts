@@ -44,7 +44,15 @@ export interface Graph {
   staleAt: string;
   /** Past its deadline, or its latest update failed and this is the last good version. */
   stale: boolean;
-  facts: number;
+  /** Absent for a live source, where nobody counts them. */
+  facts?: number;
+  /**
+   * Read from a database for every question, and neither checked nor released. It has no version,
+   * was read at the time of the answer, and is never released or stale, so those are empty.
+   */
+  live?: true;
+  /** A live source that didn't answer this time. Everything else in the answer is without it. */
+  missing?: true;
 }
 
 export interface Item {
@@ -98,6 +106,8 @@ export interface Proof {
   fingerprint: string;
 }
 
+/** In place of a number that a live source could not count in time. It is never a real number of anything. */
+export const UNCOUNTED = Number.MAX_SAFE_INTEGER;
 export interface Count { item: Item; count: number }
 
 /** Distinct neighbours along one relationship, counted only over graphs the reader may see. */
@@ -199,12 +209,14 @@ export type Request<K extends Op = Op> = {
 
 /**
  * Why a reply is not the whole answer.
- * `page` and `bytes` come with data and a way to continue. The others come without data.
+ * `page` and `bytes` come with data and a way to continue. The others come without data, except
+ * that `unavailable` comes with the rest when only some live sources are missing. `unsupported`
+ * is a question that released data can answer and a live source can't.
  */
 export type Reason =
   | "page" | "bytes"
   | "budget" | "timeout" | "cancelled" | "busy" | "starting" | "unavailable"
-  | "expired" | "invalid" | "not-found";
+  | "expired" | "invalid" | "not-found" | "unsupported";
 
 export interface Status {
   v: 1;
