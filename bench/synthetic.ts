@@ -10,7 +10,7 @@ type Value = GraphFile["values"][number];
 export const HUB = "e0000003";
 
 /** The same numbers every time, so two runs measure the same work. */
-function random(seed: number) {
+export function random(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -96,4 +96,19 @@ export function synthetic(records: number, links: number, hub = 5000, measured =
     descriptions: {}, codes: {}, facts: calculated, values: [], notes: [], proofs,
   });
   return [terms, a, conclusions];
+}
+
+/** Records that have nothing but links, given as pairs of numbers. */
+export function linked(records: number, pairs: Iterable<[number, number]>): Released[] {
+  const terms = released({ id: "terms", role: "ontology" }, {
+    v: 1, terms: ["link"], labels: ["Link"], types: [], categories: ["relationship"], iris: ["https://example.org/terms#link"], descriptions: {}, codes: {}, facts: [], values: [], notes: [],
+  });
+  const ids = Array.from({ length: records }, (_, i) => "e" + String(i).padStart(7, "0"));
+  const codes = new Set<number>();
+  for (const [from, to] of pairs) codes.add(from * records + to);
+  const a = released({ id: "a", role: "records", requires: [{ id: "terms", sha256: terms.entry.sha256 }] }, {
+    v: 1, terms: [...ids, "link"], labels: ids, types: ids.map(() => -1), descriptions: {}, codes: {}, values: [], notes: [],
+    facts: Array.from(Float64Array.from(codes).sort()).flatMap(code => [Math.floor(code / records), records, code % records]),
+  });
+  return [terms, a];
 }
