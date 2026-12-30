@@ -5,7 +5,7 @@ import { ask as askServer } from "./api";
 import { useData } from "./data";
 import { explain, number, plural } from "./words";
 import * as change from "./workspace";
-import { contents, isItem, opened, roomFor, toView, type Ask, type Path, type Plan, type Workspace } from "./workspace";
+import { contents, isItem, opened, roomFor, toView, type Ask, type Path, type Plan, type Shown, type Workspace } from "./workspace";
 import type { Position } from "./layout";
 
 export type Selection =
@@ -29,7 +29,7 @@ export function useExplorerState() {
   const { snapshot, noticeOutdated, update: updateData } = useData();
   const [{ work, past, future }, setLine] = useState<{ work?: Workspace; past: Workspace[]; future: Workspace[] }>({ past: [], future: [] });
   const [{ selection, trail }, setSelected] = useState<{ selection?: Selection; trail: Selection[] }>({ trail: [] });
-  const [table, setTable] = useState(false);
+  const [shown, setShown] = useState<Shown>("graph");
   const [filters, setFilters] = useState<Filters>({});
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<Message>();
@@ -95,7 +95,7 @@ export function useExplorerState() {
     const result = await change.replay(view, ask);
     if (signal.aborted) return;
     if (!result) return "The record this graph starts from isn't available.";
-    setTable(view.table);
+    setShown(view.map ? "map" : view.table ? "table" : "graph");
     commit(result);
     show({ kind: "item", item: result.seed });
   }), [run, commit, show]);
@@ -144,10 +144,14 @@ export function useExplorerState() {
       hide: (id: string) => { edit(old => change.hide(old, id)); if (work) show({ kind: "item", item: work.seed }); },
       move: (id: string, position: Position, same = false) => { if (work) commit(change.move(work, id, position), same); },
       relayout: (layout: Layout) => edit(old => change.relayout(old, layout)),
-      startFrom: (item: Item) => { commit(change.start(item, work?.layout)); show({ kind: "item", item }); },
+      startFrom: (item: Item) => {
+        commit(change.start(item, work?.layout));
+        setShown(old => old === "map" ? "graph" : old);
+        show({ kind: "item", item });
+      },
       showEvidence: (conclusion: Fact, proof: Proof, premise: Fact) => {
         edit(old => change.showEvidence(old, conclusion.id, proof.premises));
-        setTable(false);
+        setShown("graph");
         follow(isItem(premise.object) ? { kind: "fact", fact: premise } : { kind: "item", item: premise.subject });
       },
       findPath,
@@ -157,9 +161,9 @@ export function useExplorerState() {
   /** Moves to the newest data and repeats the same steps on it. */
   const [resuming, setResuming] = useState<View>();
   const update = useCallback(() => {
-    if (work) setResuming(toView(work, table));
+    if (work) setResuming(toView(work, shown));
     updateData();
-  }, [work, table, updateData]);
+  }, [work, shown, updateData]);
   const settled = useRef(snapshot);
   useEffect(() => {
     if (!snapshot || snapshot === settled.current) return;
@@ -171,8 +175,8 @@ export function useExplorerState() {
   }, [snapshot, resuming, openView]);
 
   return {
-    work, selection, canGoBack: trail.length > 0, table, filters, busy, message, canUndo: past.length > 0, canRedo: future.length > 0,
-    show, follow, back, setTable, setFilters, openItem, openView, cancel, update, dismiss,
+    work, selection, canGoBack: trail.length > 0, shown, filters, busy, message, canUndo: past.length > 0, canRedo: future.length > 0,
+    show, follow, back, setShown, setFilters, openItem, openView, cancel, update, dismiss,
     undo: () => travel(false), redo: () => travel(true), ...actions,
   };
 }

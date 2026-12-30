@@ -3,13 +3,14 @@ import { LIMITS, type Item } from "../contract/explorer";
 import { Conditions, emptyQuestion, size } from "./builder";
 import { countInWords, readCount, usualGroup, type Counted, type Counting } from "./compare";
 import { useAnswer, useData } from "./data";
+import { AnswerMap } from "./map";
 import { Button, Icon, ListState, Mark, type IconName } from "./parts";
 import { interpret, inWords, isLink, withNoun, type Question, type Schema } from "./question";
 import { Compare } from "./totals";
 import { from, number, plural } from "./words";
 
-type Show = "records" | "compare";
-const SHOWS: [Show, string, IconName][] = [["records", "Records", "table"], ["compare", "Count and compare", "bars"]];
+type Show = "records" | "compare" | "map";
+const SHOWS: [Show, string, IconName][] = [["records", "Records", "table"], ["compare", "Count and compare", "bars"], ["map", "Map", "map"]];
 
 /** What someone is asking. It is kept while they look at a record elsewhere, so they can come back to it. */
 export interface Asking {
@@ -25,7 +26,7 @@ export interface Asking {
 }
 export const nothingAsked = (): Asking => ({ text: "", round: 0, show: "records", names: new Map() });
 interface Problem { problem: string; choices?: (Question | Counted)[]; starts?: string[] }
-interface Props { state: Asking; change: (next: Partial<Asking>) => void; open: (item: Item) => void }
+interface Props { state: Asking; change: (next: Partial<Asking>) => void; open: (item: Item) => void; dark: boolean }
 
 /** Questions without a query language: build one from menus, or write it and see how it was understood. */
 export function Ask(props: Props) {
@@ -39,14 +40,14 @@ export function Ask(props: Props) {
   </main>;
 }
 
-function Builder({ schema, state, change, open }: Props & { schema: Schema }) {
+function Builder({ schema, state, change, open, dark }: Props & { schema: Schema }) {
   const { text, question = emptyQuestion(schema), asked, names } = state;
   const [problem, setProblem] = useState<Problem>();
   const edit = (next: Question) => { change({ question: next }); setProblem(undefined); };
   // What was counted for one class means nothing for another.
   const put = (next: Question | Counted) => {
     const { question, counting } = "counting" in next ? next : { question: next, counting: next.type === asked?.type ? state.counting : undefined };
-    change({ question, asked: question, round: state.round + 1, counting, ...("counting" in next ? { show: "compare" } : counting ? {} : { show: "records" }) });
+    change({ question, asked: question, round: state.round + 1, counting, ...("counting" in next ? { show: "compare" } : state.show === "compare" && !counting ? { show: "records" } : {}) });
     setProblem(undefined);
   };
   const read = (words: string) => {
@@ -78,7 +79,7 @@ function Builder({ schema, state, change, open }: Props & { schema: Schema }) {
       <div className="row"><Button kind="main" icon="search" label="Find records" disabled={incomplete} onClick={() => put(question)}/>
         <details><summary>Show the request</summary><pre>{JSON.stringify({ v: 1, op: "pattern", input: question }, null, 2)}</pre></details></div>
     </section>
-    {asked && <Answer key={JSON.stringify(asked)} question={asked} schema={schema} state={state} change={change} open={open}/>}
+    {asked && <Answer key={JSON.stringify(asked)} question={asked} schema={schema} state={state} change={change} open={open} dark={dark}/>}
   </>;
 }
 
@@ -98,9 +99,11 @@ function examplesFor(schema: Schema): string[] {
   ];
 }
 
-function Answer({ question, schema, state: { round, show, counting, names }, change, open }: Omit<Props, "state"> & { question: Question; schema: Schema; state: Asking }) {
+function Answer({ question, schema, state: { round, show, counting, names }, change, open, dark }: Omit<Props, "state"> & { question: Question; schema: Schema; state: Asking }) {
   const answer = useAnswer("pattern", { ...question, limit: 50 });
   const total = answer.last?.total;
+  const places = useAnswer("places", schema.places ? { ...question, limit: LIMITS.maxPage } : undefined);
+  const mapped = !!places.all[0]?.total;
   // What was asked for comes into view, also when someone returns from a record they looked at.
   const place = useRef<HTMLElement>(null);
   useEffect(() => { place.current!.scrollIntoView({ block: "start" }); }, [round]);
@@ -108,9 +111,10 @@ function Answer({ question, schema, state: { round, show, counting, names }, cha
   return <section className="answer" aria-label="Answer" ref={place}>
     <h2>{total === undefined ? answer.loading ? "Looking…" : "No answer" : total ? plural(total, "record") : "No records match"}</h2>
     <p className="hint">{inWords(question, schema, names)}. {!total && answer.last?.complete && "Something that isn't recorded here may still exist at the source."}</p>
-    {!!total && <div className="switch" role="group" aria-label="Show as">{SHOWS.map(([key, label, icon]) =>
-      <Button key={key} icon={icon} label={label} pressed={show === key} onClick={() => change({ show: key, ...(key === "compare" && !counting ? { counting: usual() } : {}) })}/>)}</div>}
+    {!!total && <div className="switch" role="group" aria-label="Show as">{SHOWS.filter(([key]) => key !== "map" || mapped).map(([key, label, icon]) =>
+      <Button key={key} icon={icon} label={label} pressed={show === key || key === "records" && show === "map" && !mapped} onClick={() => change({ show: key, ...(key === "compare" && !counting ? { counting: usual() } : {}) })}/>)}</div>}
     {show === "compare" && counting ? !!total && <Compare question={question} counting={counting} schema={schema} names={names} open={open} change={counting => change({ counting })}/>
+      : show === "map" && mapped ? <AnswerMap question={question} pages={places} dark={dark} open={open}/>
       : <Records question={question} schema={schema} answer={answer} open={open}/>}
   </section>;
 }

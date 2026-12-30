@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { LIMITS, type Fact, type Inputs, type Item, type Reply } from "../contract/explorer";
 import { Engine } from "../engine/index";
 import { build, open, STANDARD, twoAudiences } from "../engine/fixture";
-import { isView } from "../engine/view";
+import { isView, visible } from "../engine/view";
 import { collapse, contents, expand, hide, move, relayout, replay, roomFor, showEvidence, showPath, start, stopsOf, toView, type Ask, type Plan, type Workspace } from "./workspace";
 
 const engine = new Engine(open(twoAudiences(), STANDARD), "test");
@@ -66,12 +66,17 @@ describe("a saved view", () => {
   test("holds valid instructions and nothing that was found", async () => {
     let work = expand(start(seed), recorded, await page(recorded));
     work = move(hide(work, "r2"), "r1", { x: 12.4, y: -7.6 });
-    const view = toView(work, true);
+    const view = toView(work, "table");
     expect(isView(view)).toBe(true);
     expect(view).toEqual({
       v: 1, seed: "t1", layout: "radial", table: true, steps: [{ ...recorded, pages: 1 }], positions: { r1: [12, -8] }, hidden: ["r2"],
     });
     expect(JSON.stringify(view)).not.toMatch(/Target|Receptor|total|shown/);
+    // A view of the map stays one, for whoever opens it.
+    const mapped = toView(work, "map");
+    expect(isView(mapped)).toBe(true);
+    expect(visible(engine.scope, mapped)).toMatchObject({ table: false, map: true });
+    expect(isView({ ...mapped, map: false })).toBe(false);
   });
 
   test("replays to the same canvas", async () => {
@@ -80,15 +85,15 @@ describe("a saved view", () => {
     const [facts] = (await ask("path", input)).data!.paths;
     let work = expand(start(seed), recorded, await page(recorded));
     work = move(hide(showEvidence(showPath(work, input, facts), "a-calculated/t1/associated/r1", proof.premises), "r2"), "r1", { x: 300, y: 40 });
-    const again = await replay(toView(work, false), ask) as Workspace;
+    const again = await replay(toView(work, "graph"), ask) as Workspace;
     expect(contents(again)).toEqual(contents(work));
-    expect(toView(again, false)).toEqual(toView(work, false));
+    expect(toView(again, "graph")).toEqual(toView(work, "graph"));
     const grid = relayout(work, "grid");
-    expect((await replay(toView(grid, false), ask) as Workspace).positions).toEqual(new Map(grid.positions));
+    expect((await replay(toView(grid, "graph"), ask) as Workspace).positions).toEqual(new Map(grid.positions));
   });
 
   test("skips what is gone, and says so when the start is", async () => {
-    const view = toView(start(seed), false);
+    const view = toView(start(seed), "graph");
     const work = await replay({ ...view, steps: [{ ...recorded, id: "gone", pages: 1 }, { ...recorded, pages: 3 }] }, ask) as Workspace;
     expect(ids(work)).toHaveLength(4);
     expect(await replay({ ...view, seed: "gone" }, ask)).toBeUndefined();
@@ -118,7 +123,7 @@ describe("a hub with thousands of neighbours", () => {
     expect(contents(slowly)).toMatchObject({ items: { length: 201 }, more: [{ left: 2400 }] });
     expect(quickly.positions).toEqual(slowly.positions);
     asked = [];
-    const again = await replay(toView(slowly, false), askBig) as Workspace;
+    const again = await replay(toView(slowly, "graph"), askBig) as Workspace;
     expect(asked).toHaveLength(1);
     expect(again.positions).toEqual(slowly.positions);
     // And it goes on from there in pages of the usual size.
@@ -126,13 +131,13 @@ describe("a hub with thousands of neighbours", () => {
   });
 
   test("fills the graph up to its limit, and never past it", async () => {
-    const view = { ...toView(start((await askBig("describe", { id: "hub" })).data!.item), false), steps: [{ ...hub, pages: 80 }] };
+    const view = { ...toView(start((await askBig("describe", { id: "hub" })).data!.item), "graph"), steps: [{ ...hub, pages: 80 }] };
     asked = [];
     const work = await replay(view, askBig) as Workspace;
     expect(asked.map(({ limit }) => limit)).toEqual([500, 500, 500, 499]);
     expect(contents(work).items).toHaveLength(LIMITS.graph);
     expect(roomFor(work, hub)).toBe(0);
-    expect(isView(toView(work, false))).toBe(true);
+    expect(isView(toView(work, "graph"))).toBe(true);
     const crowded = { ...start(work.seed), expansions: Array.from({ length: LIMITS.steps }, () => ({ plan: hub, facts: [], shown: 0 })) };
     expect(roomFor(crowded, { ...hub, direction: "in" })).toBe(0);
     expect(roomFor(crowded, hub)).toBe(LIMITS.graph - 1);

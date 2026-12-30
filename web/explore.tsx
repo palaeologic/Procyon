@@ -5,6 +5,7 @@ import { Details, inOrder } from "./details";
 import { PathDialog } from "./dialogs";
 import { useExplorer } from "./explorer";
 import { contentsAsJson, linksAsCsv, save } from "./export";
+import { GraphMap, useGraphPlaces } from "./map";
 import { Button, Icon, ListState, Mark, type IconName } from "./parts";
 import { SaveView } from "./saved";
 import { Search, type SearchState } from "./search";
@@ -17,7 +18,7 @@ export type Panel = "search" | "graph" | "details";
 export function Explore({ dark, panel, setPanel, search, setSearch, go }: {
   dark: boolean; panel: Panel; setPanel: (panel: Panel) => void; search: SearchState; setSearch: (change: Partial<SearchState>) => void; go: (section: "ask" | "definitions" | "saved") => void;
 }) {
-  const { selection, work, table, message, busy, cancel, dismiss } = useExplorer();
+  const { selection, work, message, busy, cancel, dismiss } = useExplorer();
   useEffect(() => {
     if (!message || message.action) return;
     const timer = setTimeout(dismiss, 7000);
@@ -40,7 +41,7 @@ export function Explore({ dark, panel, setPanel, search, setSearch, go }: {
   return <div className="explore" data-panel={panel}>
     <Search state={search} change={setSearch} focusRequest={focus}/>
     <main className="workspace" id="main" aria-label="Graph and table">
-      {work ? <><Toolbar/>{table ? <Table/> : contents(work).facts.length ? <Canvas dark={dark}/> : <Beginning/>}</>
+      {work ? <Work dark={dark}/>
         : <Start browse={type => { setSearch({ text: "", type, category: "entity" }); setPanel("search"); }} go={go}/>}
       <div className="toast" role="status">{busy ? <><span className="loading">{busy}…</span><Button label="Stop" onClick={cancel}/></>
         : message && <><span>{message.text}</span>{message.action && <Button label={message.action.label} onClick={message.action.act}/>}<Button icon="close" label="Dismiss" hideLabel kind="quiet" onClick={dismiss}/></>}</div>
@@ -49,15 +50,24 @@ export function Explore({ dark, panel, setPanel, search, setSearch, go }: {
   </div>;
 }
 
-function Toolbar() {
-  const { work, table, setTable, undo, redo, canUndo, canRedo, busy, selection } = useExplorer();
+/** What is on the graph, in one of three ways. The map is offered only when a record on it has a place. */
+function Work({ dark }: { dark: boolean }) {
+  const { work, shown } = useExplorer();
+  const located = useGraphPlaces();
+  const mapped = located?.places.length ? located : undefined;
+  return <><Toolbar map={!!mapped}/>{shown === "table" ? <Table/> : shown === "map" && mapped ? <GraphMap located={mapped} dark={dark}/> : contents(work!).facts.length ? <Canvas dark={dark}/> : <Beginning/>}</>;
+}
+
+function Toolbar({ map }: { map: boolean }) {
+  const { work, shown, setShown, undo, redo, canUndo, canRedo, busy, selection } = useExplorer();
   const { can, graphs, snapshot, session: { notice } } = useData();
   const [dialog, setDialog] = useState<"path" | "save">();
   const drawn = contents(work!);
   const from = selection?.kind === "item" && selection.item.category === "entity" ? selection.item : work!.seed;
   return <div className="toolbar" role="toolbar" aria-label="Graph">
     <div className="switch" role="group" aria-label="Show as">
-      <Button icon="explore" label="Graph" pressed={!table} onClick={() => setTable(false)}/><Button icon="table" label="Table" pressed={table} onClick={() => setTable(true)}/></div>
+      <Button icon="explore" label="Graph" pressed={shown === "graph" || shown === "map" && !map} onClick={() => setShown("graph")}/><Button icon="table" label="Table" pressed={shown === "table"} onClick={() => setShown("table")}/>
+      {map && <Button icon="map" label="Map" pressed={shown === "map"} onClick={() => setShown("map")}/>}</div>
     <Button icon="undo" label="Undo" hideLabel kind="quiet" disabled={!canUndo || !!busy} onClick={undo}/><Button icon="redo" label="Redo" hideLabel kind="quiet" disabled={!canRedo || !!busy} onClick={redo}/><span className="spacer"/>
     <Button icon="path" label="Find a path" kind="quiet" onClick={() => setDialog("path")}/>
     {can("save") && <Button icon="saved" label="Save view" kind="quiet" onClick={() => setDialog("save")}/>}
@@ -66,7 +76,7 @@ function Toolbar() {
       if (event.target.value === "json") save("procyon-graph.json", "application/json", contentsAsJson(drawn, graphs, snapshot, notice));
     }}><option value="" disabled>Export…</option><option value="csv">Links as CSV</option><option value="json">Everything as JSON</option></select></span>}
     {dialog === "path" && <PathDialog from={from} close={() => setDialog(undefined)}/>}
-    {dialog === "save" && <SaveView view={toView(work!, table)} close={() => setDialog(undefined)}/>}
+    {dialog === "save" && <SaveView view={toView(work!, shown)} close={() => setDialog(undefined)}/>}
   </div>;
 }
 

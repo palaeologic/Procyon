@@ -50,6 +50,31 @@ function simplify(line: Point[]): Point[] {
   return line.filter((_, i) => keep.has(i));
 }
 
+/** The part of a ring that lies west or east of the 180th meridian. */
+function half(ring: Point[], west: boolean): Point[] {
+  const inside = ([x]: Point) => west ? x <= 180 : x >= 180;
+  return ring.flatMap((to, i) => {
+    const from = ring.at(i - 1)!;
+    const crossing: Point[] = inside(from) === inside(to) ? [] : [[180, from[1] + (to[1] - from[1]) * (180 - from[0]) / (to[0] - from[0])]];
+    return inside(to) ? [...crossing, to] : crossing;
+  });
+}
+
+/** Cuts land that goes on around the back of the globe, because the map ends there. */
+function flatten(ring: Point[]): Point[][] {
+  let turn = 0;
+  let whole = ring.map(([x, y], i): Point => {
+    const step = i ? x - ring[i - 1][0] : 0;
+    turn += step > 180 ? -360 : step < -180 ? 360 : 0;
+    return [x + turn, y];
+  });
+  // A full turn runs around a pole, and only Antarctica does. On the map it reaches down to the edge.
+  if (turn) whole.push([whole.at(-1)![0], -90], [whole[0][0], -90], whole[0]);
+  if (whole.some(([x]) => x < -180)) whole = whole.map(([x, y]) => [x + 360, y]);
+  if (!whole.some(([x]) => x > 180)) return [whole];
+  return [half(whole, true), half(whole, false).map(([x, y]): Point => [x - 360, y])].map(part => [...part, part[0]]);
+}
+
 /** Whole numbers of hundredths of a degree, each as the difference from the one before. A minus sign also separates them. */
 function write(line: Point[]): string {
   let text = "", last = [0, 0];
@@ -74,11 +99,13 @@ const lines = arcs.map(arc => {
 const rings = ({ type, arcs = [], geometries = [] }: Shape): number[][] =>
   type === "Polygon" ? arcs as number[][] : type === "MultiPolygon" ? (arcs as number[][][]).flat() : geometries.flatMap(rings);
 const own = (arc: number) => arc < 0 ? ~arc : arc;
-const land = rings(objects.land), coast = new Set(land.flat().map(own));
+const coast = new Set(rings(objects.land).flat().map(own));
+const land = rings(objects.land).map(ring => ring.flatMap((arc, i) => (arc < 0 ? lines[~arc].toReversed() : lines[arc]).slice(i ? 1 : 0)))
+  // Fewer than four points, the first and last being the same, have no inside.
+  .filter(ring => ring.length > 3).flatMap(flatten);
 const borders = [...new Set(rings(objects.countries).flat().map(own))].filter(arc => !coast.has(arc)).sort((a, b) => a - b);
 writeFileSync("web/world.txt", [
   "# Land, then after an empty line the lines between countries, for orientation only. Natural Earth 1:50m, public domain. Made by scripts/world.ts.",
-  ...land.map(ring => write(ring.flatMap((arc, i) => (arc < 0 ? lines[~arc].toReversed() : lines[arc]).slice(i ? 1 : 0)))),
-  "", ...borders.map(arc => write(lines[arc])), "",
+  ...land.map(write), "", ...borders.map(arc => write(lines[arc])), "",
 ].join("\n"));
 console.log(`web/world.txt: ${land.length} pieces of land and ${borders.length} lines between countries`);

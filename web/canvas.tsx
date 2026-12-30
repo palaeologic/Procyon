@@ -352,7 +352,7 @@ export function Canvas({ dark }: { dark: boolean }) {
 }
 
 /** Four buttons that do what dragging does, for people who can't drag. */
-function Steps({ title, go }: { title: string; go: (step: number[]) => void }) {
+export function Steps({ title, go }: { title: string; go: (step: number[]) => void }) {
   return <div className="steps" role="group" aria-label={title}><span>{title}</span>
     <Button label="Left" onClick={() => go([-1, 0])}/><Button label="Right" onClick={() => go([1, 0])}/><Button label="Up" onClick={() => go([0, -1])}/><Button label="Down" onClick={() => go([0, 1])}/></div>;
 }

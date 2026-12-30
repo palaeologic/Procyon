@@ -16,6 +16,9 @@ export interface Expansion {
   reason?: Reason;
 }
 
+/** How the same records are shown. */
+export type Shown = "graph" | "table" | "map";
+
 export interface Path { input: Inputs["path"]; facts: Fact[] }
 
 export interface Workspace {
@@ -162,13 +165,13 @@ export function relayout(work: Workspace, layout: Layout): Workspace {
 }
 
 /** Instructions to build this workspace again. No labels, no counts and no results. */
-export function toView(work: Workspace, table: boolean): View {
+export function toView(work: Workspace, shown: Shown): View {
   const positions = [...work.moved].flatMap(id => {
     const at = work.positions.get(id);
     return at && !id.startsWith("more:") ? [[id, [Math.round(at.x), Math.round(at.y)]] as const] : [];
   });
   return {
-    v: 1, seed: work.seed.id, layout: work.layout, table, steps: work.expansions.map(({ plan, shown }) => ({ ...plan, pages: Math.ceil(shown / LIMITS.page) })),
+    v: 1, seed: work.seed.id, layout: work.layout, table: shown === "table", ...(shown === "map" ? { map: true } : {}), steps: work.expansions.map(({ plan, shown }) => ({ ...plan, pages: Math.ceil(shown / LIMITS.page) })),
     ...(work.path ? { path: work.path.input } : {}), ...(work.evidence ? { evidence: work.evidence.id } : {}),
     ...(positions.length ? { positions: Object.fromEntries(positions) } : {}),
     ...(work.hidden.size ? { hidden: [...work.hidden] } : {}),
