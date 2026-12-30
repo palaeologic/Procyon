@@ -23,6 +23,8 @@ export const LIMITS = {
   groupings: 2,
   along: 3,
   groups: 100_000,
+  /** Places on one map. */
+  places: 2000,
   /** Characters in a search or a compared value. */
   text: 96,
   /** Bytes in one reply, evidence included. */
@@ -197,6 +199,22 @@ export interface Totals {
   largest?: string;
 }
 
+/** Degrees in WGS 84, rounded to five decimals, which is about a metre. */
+export interface Position { latitude: number; longitude: number }
+/** Records at one position. */
+export interface Place extends Position {
+  /** Whose position it is: a record's own, or that of one it links to, such as the site of a sample. The first by name of `owners`. */
+  of: Item;
+  owners: number;
+  /** Records shown here, and the first of them by name. `linked` are here because they link to an owner, by the relationships in `by`. */
+  count: number;
+  first: Item;
+  linked: number;
+  by: Item[];
+  /** Which ones, when the request named them. */
+  ids?: string[];
+}
+
 export interface Inputs {
   catalog: Page;
   schema: Record<never, never>;
@@ -207,7 +225,8 @@ export interface Inputs {
   explain: { id: string };
   definitions: Page & { id: string };
   path: { from: string; to: string; hops: number; kind?: Kind };
-  pattern: Page & { type: string; where: Condition[]; within?: Within };
+  /** `within` and `at` keep the records behind one group of `totals` or at one position of `places`. */
+  pattern: Page & { type: string; where: Condition[]; within?: Within; at?: Position };
   /**
    * `of` is the attribute to add up. `keep` drops groups whose number is smaller (`from`) or
    * larger (`to`). Groups come in order of their keys, or of one of the numbers.
@@ -216,13 +235,16 @@ export interface Inputs {
     type: string; where: Condition[]; of?: string; by: Grouping[];
     keep?: { measure: Measure; test: "from" | "to"; value: string }; order?: Measure; down?: boolean;
   };
+  /** Where the records that answer a question are, or up to 500 that are named. */
+  places: Page & ({ type: string; where: Condition[] } | { ids: string[] });
   changes: Page & { id?: string };
 }
 
 export interface Outputs {
   /** `contents` counts records by class, or calculated links by relationship. */
   catalog: { entries: { graph: Graph; contents: Count[] }[]; types: Count[] };
-  schema: { classes: ClassTerm[]; relationships: RelationshipTerm[]; rules: Item[] };
+  /** `places` counts the records with a position of their own. */
+  schema: { classes: ClassTerm[]; relationships: RelationshipTerm[]; rules: Item[]; places: number };
   /** `types` counts every match by class, before the class filter is applied. */
   search: { items: Item[]; types: Count[] };
   describe: { item: Item; types: Fact[]; notes: Note[]; attributes: Fact[] };
@@ -244,6 +266,13 @@ export interface Outputs {
     holds?: "numbers" | "dates"; whole: Totals; groups: number; repeated: number;
     rows: { key: GroupKey[]; totals: Totals }[];
   };
+  /**
+   * Places with the most records come first. A record has a position of its own (`own`), stands
+   * at that of a record it links to (`linked`), has coordinates that are out of range, half
+   * missing or contradict each other (`unusable`), or has none (`missing`). Each counts in
+   * exactly one of these. `repeated` stand at more than one place.
+   */
+  places: { places: Place[]; own: number; linked: number; unusable: number; missing: number; repeated: number };
   /** `before` lists the earlier versions compared. Empty when there is nothing to compare. */
   changes: { before: Graph[]; changes: Change[] };
 }

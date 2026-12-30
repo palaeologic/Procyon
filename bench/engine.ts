@@ -48,6 +48,9 @@ const cases: [string, Request][] = [
   ["By a linked record", { v: 1, op: "totals", input: { type: "Target", where: [{ predicate: "status", test: "is", value: "draft" }], of: "size", by: [{ by: "record", along: [...receptor] }], order: "average", down: true } }],
   ["By class, one link away", { v: 1, op: "totals", input: { type: "Target", where: [], of: "size", by: [{ by: "class", along: [...receptor] }, { by: "value", predicate: "recordedOn", per: "year" }] } }],
   ["Behind one group", { v: 1, op: "pattern", input: { type: "Target", where: [], within: { by: [{ by: "value", predicate: "recordedOn", per: "month" }], key: [{ value: "2020-02" }], of: "size" } } }],
+  ["Map of a class", { v: 1, op: "places", input: { type: "Allele", where: [], limit: LIMITS.maxPage } }],
+  ["Map through links", { v: 1, op: "places", input: { type: "Target", where: [], limit: LIMITS.maxPage } }],
+  ["Map of 500 records", { v: 1, op: "places", input: { ids: Array.from({ length: 500 }, (_, i) => "e" + String(i * 7).padStart(7, "0")), limit: LIMITS.maxPage } }],
   ["Schema", { v: 1, op: "schema", input: {} }],
   ["Compare every record", { v: 1, op: "changes", input: {} }],
 ];

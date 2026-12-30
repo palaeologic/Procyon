@@ -23,6 +23,7 @@ const requests = (id: string) => [
   { op: "totals", input: { type: "Target", where: [], of: "size", by: [recorded] } }, { op: "totals", input: { type: id, where: [], by: [] } },
   { op: "totals", input: { type: "Target", where: [], of: id, by: [{ by: "class", along: [{ predicate: id, direction: "in" }] }] } },
   { op: "pattern", input: { type: "Target", where: [], within: { by: [recorded], key: [{ item: id }], of: "status" } } },
+  { op: "places", input: { ids: ["t1", id] } }, { op: "places", input: { type: id, where: [] } }, { op: "pattern", input: { type: "Target", where: [], at: { latitude: 1, longitude: 2 } } },
 ].map(request => ({ v: 1, ...request }));
 
 const reader = (fixture: Fixture, granted = STANDARD) => new Engine(open(fixture, granted), "secret of this process");

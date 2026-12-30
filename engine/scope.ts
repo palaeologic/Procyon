@@ -45,12 +45,18 @@ export interface Columns {
 
   notes: Map<number, { graph: number; reason: Note["reason"]; text: string }[]>;
 
+  /** Relationships that say where a record is, by the vocabulary they come from or by their name. */
+  coordinates: Map<number, Coordinate>;
+
   /** Proofs of the facts from `firstProof` on: a rule, and a run of positions in `premises`. */
   firstProof: number;
   rules: Int32Array;
   premises: Int32Array;
   firstPremise: Uint32Array;
 }
+
+/** A `point` holds both coordinates in one text, and a `geometry` link leads to a record that has them. */
+export type Coordinate = "latitude" | "longitude" | "point" | "geometry";
 
 /** One reader's whole world. Nothing outside these graphs is in memory here. */
 export class Scope {

@@ -34,6 +34,8 @@ const key: Check = value => record(value) && Object.keys(value).length === 1 && 
 const isWithin = shape({ by: list(grouping, LIMITS.groupings), key: list(key), of: optional(identifier) });
 const within: Check = value => isWithin(value) && (value as Within).by.length === (value as Within).key.length;
 
+const degrees = (most: number): Check => value => Number.isFinite(value) && Math.abs(value as number) <= most;
+
 const SHAPES: Record<Op, Shape> = {
   catalog: page,
   schema: {},
@@ -47,11 +49,12 @@ const SHAPES: Record<Op, Shape> = {
     from: identifier, to: identifier, hops: integer(1, LIMITS.hops),
     kind: optional(oneOf("Original", "Calculated")),
   },
-  pattern: { ...page, type: identifier, where, within: optional(within) },
+  pattern: { ...page, type: identifier, where, within: optional(within), at: optional(shape({ latitude: degrees(90), longitude: degrees(180) })) },
   totals: {
     ...page, type: identifier, where, of: optional(identifier), by: list(grouping, LIMITS.groupings), order: optional(measure), down: optional(yes),
     keep: optional(shape({ measure, test: oneOf("from", "to"), value: words })),
   },
+  places: { ...page, type: optional(identifier), where: optional(where), ids: optional(value => Array.isArray(value) && value.length > 0 && list(identifier, LIMITS.maxPage)(value)) },
   changes: { ...page, id: optional(identifier) },
 };
 
@@ -86,8 +89,10 @@ export function valid(request: unknown): request is Request {
     typeof request.op === "string" && Object.hasOwn(SHAPES, request.op) &&
     Object.keys(request).every(key => ["v", "op", "input", "snapshot"].includes(key)) &&
     (request.snapshot === undefined || identifier(request.snapshot)) &&
-    shape(SHAPES[request.op as Op])(request.input);
+    shape(SHAPES[request.op as Op])(request.input) && (request.op !== "places" || oneSource(request.input as object));
 }
+/** A question or a list of records, and never something of both. */
+const oneSource = (input: object) => "ids" in input ? !("type" in input) && !("where" in input) : "type" in input && "where" in input;
 
 /** One text per question, whatever order its fields came in. */
 export function canonical(value: unknown): string {

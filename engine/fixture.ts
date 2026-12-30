@@ -9,7 +9,7 @@ type Triple = [subject: string, predicate: string, object: string];
 export interface Draft {
   id: string;
   role: Role;
-  items?: Record<string, { label: string; type?: string; category?: Exclude<Category, "entity">; code?: string; description?: string }>;
+  items?: Record<string, { label: string; type?: string; category?: Exclude<Category, "entity">; code?: string; description?: string; iri?: string }>;
   facts?: Triple[];
   values?: [subject: string, predicate: string, value: string, datatype?: string, language?: string][];
   notes?: [about: string, reason: Note["reason"], text: string][];
@@ -45,7 +45,7 @@ export function build(drafts: Draft[]): Fixture {
       v: 1, terms, labels: items.map(([, item]) => item.label),
       types: role === "records" ? items.map(([, { type }]) => type === undefined ? -1 : at.get(type)!) : [],
       ...(role === "ontology" ? {
-        categories: items.map(([, item]) => item.category!), iris: own.map(name => "https://example.org/terms#" + name),
+        categories: items.map(([, item]) => item.category!), iris: items.map(([name, { iri }]) => iri ?? "https://example.org/terms#" + name),
       } : {}),
       codes: pick("code"), descriptions: pick("description"),
       facts: rows.flatMap(row => row.place),
