@@ -321,7 +321,7 @@ export class Engine {
 }
 
 /** 0 for the whole name, 1 for its start, 2 for the start of a word, 3 for anywhere, -1 for no match. */
-function position(text: string, wanted: string): number {
+export function position(text: string, wanted: string): number {
   const found = text.indexOf(wanted);
   if (found < 0) return -1;
   if (found === 0) return text.length === wanted.length || text[wanted.length] === "\n" ? 0 : 1;

@@ -28,6 +28,12 @@ export function matchPattern(scope: Scope, type: string, where: Condition[], bud
   return matches;
 }
 
+/** Whether a record meets all of these conditions. */
+export function meets(scope: Scope, where: Condition[], budget: Budget): (item: number) => boolean {
+  const tests = where.map(condition => compile(scope, condition, budget));
+  return item => tests.every(test => test(item).pass);
+}
+
 const isLink = (condition: Condition): condition is LinkCondition => "direction" in condition;
 
 function known(scope: Scope, id: string, category: number): number {
