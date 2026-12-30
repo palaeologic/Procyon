@@ -197,10 +197,9 @@ function explain(message: string, query: string): Problem {
   if (!token) return { problem: "This query can't be understood." };
   const lines = query.slice(0, token.index).split("\n");
   const [line, column] = [lines.length, lines.at(-1)!.length + 1], said = token[0].slice(0, 40);
-  const place = `Line ${line}, column ${column}`;
-  if (reason === undefined) return { problem: `${place}: the query can't be understood from ${said} on.`, line, column };
-  if (reason === "Prefix not found") return { problem: `${place}: the prefix of ${said} isn't declared. Add a PREFIX line for it at the top.`, line, column };
-  if (reason === "IRI parsing failed") return { problem: `${place}: ${said} isn't a complete address, such as <https://example.org/a>.`, line, column };
+  if (reason === undefined) return { problem: `The query can't be understood from ${said} on.`, line, column };
+  if (reason === "Prefix not found") return { problem: `The prefix of ${said} isn't declared. Add a PREFIX line for it at the top.`, line, column };
+  if (reason === "IRI parsing failed") return { problem: `${said} isn't a complete address, such as <https://example.org/a>.`, line, column };
   // These are only noticed when the whole query has been read, so the place would mislead.
   return { problem: reason.startsWith("The SELECT contains") ? "SELECT names a variable that is missing from GROUP BY, or that nothing in the query sets." : reason + "." };
 }

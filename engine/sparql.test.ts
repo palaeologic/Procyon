@@ -123,7 +123,7 @@ describe("Procyon only reads", () => {
       "CLEAR ALL", "DROP ALL", "CREATE GRAPH <urn:x>", "COPY <urn:x> TO <urn:y>", "MOVE <urn:x> TO <urn:y>", "ADD <urn:x> TO <urn:y>", "insert data { id:t1 a :Seen }"]) {
       expect(problem(ask(reader, update))).toBe("Procyon is for reading. Change the data where it lives.");
     }
-    expect(problem(ask(reader, "SELECT * { ?s ?p ?o }; DROP ALL"))).toStartWith("Line 3, column ");
+    expect(problem(ask(reader, "SELECT * { ?s ?p ?o }; DROP ALL"))).toStartWith("The query can't be understood from ");
     expect(ask(reader, "SELECT (COUNT(*) AS ?n) { ?s ?p ?o }")).toEqual(before);
   });
 
@@ -160,12 +160,12 @@ describe("a mistake", () => {
   };
 
   test("is explained with its line and column", () => {
-    expect(said("SELECT *\nWHERE {\n  ?s rdfs:label ?label .\n}")).toEqual(["Line 3, column 6: the prefix of rdfs:label isn't declared. Add a PREFIX line for it at the top.", 3, 6]);
-    expect(said("SELECT *\r\nWHERE {\r\n  ?s <label> ?label\r\n}")).toEqual(["Line 3, column 6: <label> isn't a complete address, such as <https://example.org/a>.", 3, 6]);
-    expect(said("SELCT * { ?s ?p ?o }")).toEqual(["Line 1, column 1: the query can't be understood from SELCT on.", 1, 1]);
-    expect(said("SELECT * {\n  ?s ?p ?o\n  FILTR(?s = 1)\n}")).toEqual(["Line 3, column 3: the query can't be understood from FILTR on.", 3, 3]);
-    expect(said("SELECT * { ?s ?p ?o } ORDER ?s")).toEqual(["Line 1, column 29: the query can't be understood from ?s on.", 1, 29]);
-    expect(said("SELECT * { ?s <urn:p> name }")).toEqual(["Line 1, column 23: the query can't be understood from name on.", 1, 23]);
+    expect(said("SELECT *\nWHERE {\n  ?s rdfs:label ?label .\n}")).toEqual(["The prefix of rdfs:label isn't declared. Add a PREFIX line for it at the top.", 3, 6]);
+    expect(said("SELECT *\r\nWHERE {\r\n  ?s <label> ?label\r\n}")).toEqual(["<label> isn't a complete address, such as <https://example.org/a>.", 3, 6]);
+    expect(said("SELCT * { ?s ?p ?o }")).toEqual(["The query can't be understood from SELCT on.", 1, 1]);
+    expect(said("SELECT * {\n  ?s ?p ?o\n  FILTR(?s = 1)\n}")).toEqual(["The query can't be understood from FILTR on.", 3, 3]);
+    expect(said("SELECT * { ?s ?p ?o } ORDER ?s")).toEqual(["The query can't be understood from ?s on.", 1, 29]);
+    expect(said("SELECT * { ?s <urn:p> name }")).toEqual(["The query can't be understood from name on.", 1, 23]);
   });
 
   test("is explained without a place when it concerns the whole query", () => {
