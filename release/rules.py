@@ -17,6 +17,7 @@ from typing import Any, NamedTuple, NoReturn
 
 from .errors import ReleaseError
 from .terms import OWL, RDF, RESERVED, XSD, Names, literal
+from .text import TOO_LONG, is_too_long
 
 # A number stands for a variable, a text for a term, and a tuple for a value, its datatype and
 # its language.
@@ -253,6 +254,8 @@ class Reader:
         text = self._unquote(self._take("text", what)).strip()
         if not text or not text.isprintable():
             self._fail(f"expected {what}")
+        if is_too_long(text):
+            self._fail(TOO_LONG)
         return text
 
     def _unquote(self, text: str) -> str:

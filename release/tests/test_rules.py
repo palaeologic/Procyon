@@ -68,6 +68,7 @@ class OwnRuleTests(unittest.TestCase):
                 ("canary", "line 2: expected RULE"),
                 ('RULE "canary"\nIF', "line 3: expected a sentence in quotes that explains"),
                 ('RULE " " "canary"', "line 2: expected the name of the rule in quotes"),
+                (f'RULE "canary {"x" * 4096}" "b"', "line 2: text longer than 4,096 characters"),
                 ('RULE "a" "b \\q" IF', "line 2: a backslash in quotes that doesn't belong there"),
                 (simple("?x canary:p ?y"), "a prefix that no PREFIX line explains"),
                 (simple("?x lab:canary ?y"), "a relationship that the ontology doesn't declare"),

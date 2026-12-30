@@ -14,6 +14,7 @@ VERBS = {OWL + "sameAs": "is the same as", OWL + "differentFrom": "is different 
 SIZES = {"=": "{}", "!=": "other than {}", "<": "below {}", "<=": "of {} or less",
          ">": "above {}", ">=": "of {} or more"}
 MOST_NAMES = 12
+MOST_LETTERS = 2000
 
 
 def shorten(text: str, length: int = 80) -> str:
@@ -128,7 +129,7 @@ def contradiction(premises: Iterable[Statement], reason: str, name: Callable[[st
         told.append(f"“{name(subject)} is {an(end)}”" if predicate == TYPE
                     else f"“{name(subject)} → {name(predicate)} → {end}”")
     how = {1: "can't be true", 2: "can't both be true"}.get(len(told), "can't all be true")
-    return f"{listed(told)} {how}. {reason}" if told else reason
+    return shorten(f"{listed(told)} {how}. {reason}" if told else reason, MOST_LETTERS)
 
 
 def why_not(definition: Fact | None, name: Callable[[str], str]) -> str:
