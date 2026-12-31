@@ -19,7 +19,7 @@ export function AboutData({ close }: { close: () => void }) {
       <header><h3>{graph.origin}</h3><KindTag kind={graph.kind}/><span className={graph.stale || graph.missing ? "fresh stale" : "fresh"}>{graph.live ? graph.missing ? "No answer" : "Live" : graph.stale ? "Out of date" : "Up to date"}</span></header>
       {graph.live ? <p>{graph.missing ? "This database doesn't answer at the moment, so its records are missing everywhere." : "Read from the database for each question. Nothing here has been checked or released, and it can change at any time. The numbers may be a minute old."}</p>
         : <p>{ROLES[graph.role]}. Version {graph.version}{graph.facts !== undefined && `, ${plural(graph.facts, "statement")}`}.</p>}
-      {contents.length > 0 && <p className="contents">{contents.map(({ item, count }) => <span key={item.id}>{item.label} {number(count)}</span>)}</p>}
+      {contents.length > 0 && <p className="contents">{contents.map(({ item, count, all = count }) => <span key={item.id}>{item.label} {number(all)}</span>)}</p>}
       {!graph.live && <dl className="versions"><div><dt>Read from the source</dt><dd>{moment(graph.sourceAt)}</dd></div><div><dt>Released</dt><dd>{moment(graph.releasedAt)}</dd></div>
         {session.mode !== "local" && <div><dt>{graph.stale ? "Was due by" : "Next version due by"}</dt><dd>{moment(graph.staleAt)}</dd></div>}</dl>}
       {graph.stale && <p className="note uncertain"><span>A newer version is late. This is the last one that passed every check.</span></p>}

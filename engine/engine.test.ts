@@ -452,6 +452,19 @@ describe("a laboratory and an ontology of cells, each a source of its own", () =
     expect([found("expresses", "out"), found("holds", "in")]).toEqual([["cells"], ["lab"]]);
   });
 
+  test("count the records of each source as a search there finds them, those of narrower classes included", () => {
+    const deeper = new Engine(open(severalSources(drafts => {
+      Object.assign(drafts[0].items!, { Naive: { label: "Naive cell", category: "class" }, rdfs_subClassOf: { label: "Kind of", category: "relationship" } });
+      drafts[0].facts!.push(["Naive", "rdfs_subClassOf", "Cell"]);
+      drafts[1].items!.n1 = { label: "Naive T cell", type: "Naive" };
+      drafts[1].facts!.push(["n1", "rdf_type", "Naive"]);
+    }), ALL), "secret");
+    const counted = data(ask("catalog", {}, deeper)).entries.filter(({ graph }) => graph.role === "records")
+      .flatMap(({ graph, contents }) => contents.map(({ item, count, all = count }) => ({ origin: graph.origin, type: item.id, all })));
+    expect(counted).toContainEqual({ origin: "Origin of cells", type: "Cell", all: 3 });
+    for (const { origin, type, all } of counted) expect([origin, type, ask("search", { text: "", category: "entity", origin, type }, deeper).total]).toEqual([origin, type, all]);
+  });
+
   test("don't claim a record that one of them only links to", () => {
     const of = (origin: string) => data(ask("search", { text: "", origin, category: "entity" }, both)).items.map(({ id }) => id);
     expect([of("Origin of lab"), of("Origin of cells")]).toEqual([["both", "m1", "s1"], ["both", "p1", "c1"]]);

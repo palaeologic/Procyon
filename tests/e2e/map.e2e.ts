@@ -1,18 +1,13 @@
 import type { Page } from "@playwright/test";
 import { expect, surveyTest as test } from "./demo";
+import { details, find, graph, panel, section } from "./parts";
 
-const details = (page: Page) => page.getByRole("complementary", { name: "Details" });
-const section = (page: Page, name: string) => page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name }).click();
 const map = (page: Page) => page.getByRole("application", { name: /^Map of/ });
 const places = (page: Page) => page.getByRole("region", { name: "Places on the map" });
 const mark = (page: Page, name: string | RegExp) => map(page).getByRole("button", { name });
 const show = (page: Page) => page.getByRole("button", { name: "Map", exact: true });
-async function openRecord(page: Page, name: string) {
-  await page.getByLabel("Search records, classes and relationships").fill(name);
-  await page.getByRole("complementary", { name: "Search" }).getByRole("button", { name: new RegExp("^" + name) }).click();
-}
 async function findAll(page: Page, type: RegExp) {
-  await section(page, "Ask");
+  await section(page, "Ask").click();
   const option = await page.getByLabel("Find", { exact: true }).locator("option", { hasText: type }).getAttribute("value");
   await page.getByLabel("Find", { exact: true }).selectOption(option);
   await page.getByRole("button", { name: "Find records" }).click();
@@ -20,8 +15,8 @@ async function findAll(page: Page, type: RegExp) {
 
 test("records on the graph appear on a map, at the place of what they link to", async ({ page, as }) => {
   await as("Reader");
-  await openRecord(page, "Basel");
-  await page.getByRole("main").getByRole("button", { name: /Taken at/ }).click();
+  await find(page, "Basel");
+  await details(page).getByRole("button", { name: /^Taken at/ }).click();
   await show(page).click();
   await expect(map(page)).toHaveAccessibleName("Map of 2 places");
   await expect(places(page)).toContainText("12 records have no coordinates and are shown at the place of a record they link to. 1 record links to more than one place and is shown at each.");
@@ -34,14 +29,14 @@ test("records on the graph appear on a map, at the place of what they link to", 
   await expect(page.locator(".map .detail-line")).toContainText("Basel · 13 records, linked by Taken at · 47.5596° N, 7.5886° E");
   await details(page).getByRole("button", { name: "Start from here" }).click();
   await expect(page.getByRole("button", { name: "Graph", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("main").getByRole("heading", { name: "Sample 014" })).toBeVisible();
+  await expect(graph(page, "1 record and 0 links")).toBeVisible();
 });
 
 test("the map is offered only when there is something to show on it", async ({ page, as }) => {
   await as("Reader");
-  await openRecord(page, "Passage 20");
-  await page.getByRole("main").getByRole("button", { name: /^1 ?Grown from/ }).first().click();
-  await expect(page.locator(".detail-line small")).toHaveText("2 records, 1 link");
+  await find(page, "Passage 20");
+  await details(page).getByRole("button", { name: /^Grown from/ }).first().click();
+  await expect(graph(page, "2 records and 1 link")).toBeVisible();
   await expect(show(page)).toHaveCount(0);
   await findAll(page, /^Antibody/);
   await expect(page.getByRole("button", { name: "Count and compare" })).toBeVisible();
@@ -60,7 +55,7 @@ test("a whole class is on the map, and what can't be is counted", async ({ page,
   await places(page).getByRole("button", { name: "Reykjavík" }).click();
   await expect(details(page).getByRole("heading", { name: "Reykjavík" })).toBeVisible();
   // Whoever comes back finds the map again.
-  await section(page, "Ask");
+  await section(page, "Ask").click();
   await expect(map(page)).toBeInViewport();
 });
 
@@ -153,7 +148,7 @@ test("everything works with the keyboard alone, and the table says the same", as
 
 test("asking where records are leads to the map", async ({ page, as }) => {
   await as("Reader");
-  await section(page, "Ask");
+  await section(page, "Ask").click();
   await page.getByLabel("In your own words").fill("Where are the samples with status is stored?");
   await page.keyboard.press("Enter");
   await expect(map(page)).toBeVisible();
@@ -176,15 +171,15 @@ test("a place that only others may see is no place at all", async ({ page, as })
 
 test("a saved view opens on the map again", async ({ page, as }) => {
   await as("Reader");
-  await openRecord(page, "Basel");
-  await page.getByRole("main").getByRole("button", { name: /Taken at/ }).click();
+  await find(page, "Basel");
+  await details(page).getByRole("button", { name: /^Taken at/ }).click();
   await show(page).click();
   await page.getByRole("button", { name: "Save view" }).click();
   await page.getByRole("button", { name: "Save for me" }).click();
   await expect(page.getByText("Saved. You can find it")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Graph", exact: true }).click();
-  await section(page, "Saved views");
+  await section(page, "Saved views").click();
   await page.getByRole("row", { name: /Basel/ }).first().getByRole("button", { name: "Basel", exact: true }).click();
   await expect(map(page)).toHaveAccessibleName("Map of 2 places");
 });
@@ -203,10 +198,9 @@ test("the map fits a 320 pixel wide screen, and its outline comes from this serv
   const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".map-view button")]
     .map(element => ({ name: element.innerText, box: element.getBoundingClientRect() })).filter(({ box }) => box.width < 24 || box.height < 24).map(({ name, box }) => `${name} ${box.width}x${box.height}`));
   expect(small).toEqual([]);
-  await section(page, "Explore");
-  await page.getByRole("navigation", { name: "Panels" }).getByRole("button", { name: "Search" }).click();
-  await openRecord(page, "Basel");
-  await page.getByRole("navigation", { name: "Panels" }).getByRole("button", { name: "Graph" }).click();
+  await section(page, "Explore").click();
+  await find(page, "Basel");
+  await panel(page, "Graph").click();
   await show(page).click();
   await expect(map(page)).toBeInViewport({ ratio: 0.5 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

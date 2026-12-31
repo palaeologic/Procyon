@@ -1,11 +1,10 @@
 import type { Page } from "@playwright/test";
 import { expect, surveyTest as test } from "./demo";
+import * as parts from "./parts";
+import { details, graph, panel } from "./parts";
 
-const details = (page: Page) => page.getByRole("complementary", { name: "Details" });
-const panel = (page: Page, name: string) => page.getByRole("navigation", { name: "Panels" }).getByRole("button", { name }).click();
 async function find(page: Page, from: string, to: string) {
-  await page.getByLabel("Search records, classes and relationships").fill(from);
-  await page.getByRole("complementary", { name: "Search" }).getByRole("button", { name: new RegExp("^" + from) }).click();
+  await parts.find(page, from);
   await page.getByRole("button", { name: "Find a path" }).click();
   await page.getByLabel("Second record").fill(to);
   await page.getByRole("dialog").getByRole("button", { name: new RegExp("^" + to) }).click();
@@ -18,7 +17,7 @@ test("a path that is longer than usual is offered, and told record by record eve
   await expect(page.getByText("No path of 6 links or fewer connects these two records in the data you can see.")).toBeVisible();
   await page.getByRole("button", { name: "Look up to 20 links away" }).click();
   await expect(page.getByText("Found a path of 20 links.")).toBeVisible();
-  await expect(page.locator(".detail-line small")).toHaveText("21 records, 20 links");
+  await expect(graph(page, "21 records and 20 links")).toBeVisible();
   const steps = details(page).getByRole("listitem");
   await expect(steps).toHaveCount(21);
   await expect(steps.first()).toHaveText(/^Passage 20Grown from Original Survey, version 1$/);
@@ -53,7 +52,7 @@ test("equally short paths are shown one by one, and undo goes back through them"
     await expect(choices.getByRole("status")).toHaveText(`Path ${place} of 3 of this length`);
     await expect(details(page).getByRole("listitem")).toContainText(["Antibody 05", `Staining ${number}`, `Sample ${number}`, "Basel"]);
     // One at a time is on the graph.
-    await expect(page.locator(".detail-line small")).toHaveText("4 records, 3 links");
+    await expect(graph(page, "4 records and 3 links")).toBeVisible();
   };
   await shows(1, "004");
   await next.focus();
@@ -94,20 +93,19 @@ test("a short cut that only others may see leaves no trace", async ({ page, as }
 test("paths of the same length can be compared on a 320 pixel wide screen without leaving the details", async ({ page, as }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await as("Reader");
-  await panel(page, "Search");
   await find(page, "Antibody 05", "Basel");
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
-  await panel(page, "Details");
+  await panel(page, "Details").click();
   for (const place of [2, 3]) {
     await details(page).getByRole("button", { name: "Next path" }).click();
     await expect(details(page).getByText(`Path ${place} of 3 of this length`)).toBeVisible();
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   // Undo is beside the graph, and stays there.
-  await panel(page, "Graph");
+  await panel(page, "Graph").click();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
-  await panel(page, "Details");
+  await panel(page, "Details").click();
   await expect(details(page).getByText("Path 2 of 3 of this length")).toBeVisible();
 });
 
@@ -115,17 +113,16 @@ test("a long path fits a 320 pixel wide screen", async ({ page, as }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await as("Reader");
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
-  await panel(page, "Search");
   await find(page, "Passage 20", "Sample 001");
   const further = page.getByRole("button", { name: "Look up to 20 links away" });
   await expect(further).toBeInViewport({ ratio: 1 });
   expect(await wide()).toBeLessThanOrEqual(320);
   await further.click();
   await expect(page.getByText("Found a path of 20 links.")).toBeVisible();
-  await panel(page, "Details");
+  await panel(page, "Details").click();
   await expect(details(page).getByRole("listitem")).toHaveCount(21);
   expect(await wide()).toBeLessThanOrEqual(320);
-  await panel(page, "Graph");
+  await panel(page, "Graph").click();
   await page.getByRole("button", { name: "Table", exact: true }).click();
   // The names and the links fit. Kind and source are a swipe away.
   await expect(page.getByRole("table", { name: /^Path of 20 links/ }).getByRole("button", { name: "Grown from" }).first()).toBeInViewport({ ratio: 1 });

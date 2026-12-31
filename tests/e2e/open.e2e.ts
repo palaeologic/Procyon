@@ -3,7 +3,8 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { details, find, graph, results, search } from "./parts";
 
 const { NODE_ENV: _, ...clean } = process.env;
 let folder: string, env: Record<string, string | undefined>;
@@ -40,11 +41,6 @@ class Opened {
     return ended;
   }
 }
-const details = (page: Page) => page.getByRole("complementary", { name: "Details" });
-const find = async (page: Page, text: string, name: RegExp) => {
-  await page.getByLabel("Search records, classes and relationships").fill(text);
-  await page.getByRole("complementary", { name: "Search" }).getByRole("button", { name }).click();
-};
 
 test("an ontology with instances opens with one command, for one person, and leaves nothing behind", async ({ page, context }) => {
   const elsewhere: string[] = [];
@@ -62,8 +58,8 @@ test("an ontology with instances opens with one command, for one person, and lea
   // Found by another name. Its links and their meaning come from the file.
   await find(page, "killer t cell", /^Cytotoxic T cell.*also called Killer T cell/);
   await expect(details(page)).toContainText("Kills cells that show a foreign peptide on MHC class I.");
-  await page.getByRole("main").getByRole("button", { name: /Expresses/ }).click();
-  await expect(page.locator(".detail-line")).toContainText("4 records, 3 links");
+  await details(page).getByRole("button", { name: /^Expresses/ }).click();
+  await expect(graph(page, "4 records and 3 links")).toBeVisible();
 
   // The file doesn't say what this one is. A rule works it out, and says why.
   await find(page, "ige receptor", /^High-affinity IgE receptor/);
@@ -144,10 +140,10 @@ test("a live database is asked for every answer, so a new row is there at once",
   // Query languages need released data, so nobody is offered them here.
   await expect(page.getByRole("button", { name: "Query" })).toHaveCount(0);
   await find(page, "anti-cd3", /^Anti-CD3/);
-  await page.getByRole("main").getByRole("button", { name: /Target/ }).click();
-  await expect(page.locator(".detail-line")).toContainText("2 records, 1 link");
-  await page.getByLabel("Search records, classes and relationships").fill("anti-cd4");
-  await expect(page.getByText("Nothing found.")).toBeVisible();
+  await details(page).getByRole("button", { name: /^Target/ }).click();
+  await expect(graph(page, "2 records and 1 link")).toBeVisible();
+  await search(page).fill("anti-cd4");
+  await expect(results(page)).toContainText("No record is called “anti-cd4”.");
   write("INSERT INTO antibody VALUES (2, 'Anti-CD4', 2)");
   await find(page, "anti-cd4 ", /^Anti-CD4/);
   await expect(details(page).getByRole("heading", { name: "Anti-CD4" })).toBeVisible();
@@ -179,8 +175,8 @@ test("tables from a spreadsheet and a database open the same way, linked to each
   const opened = new Opened(join(folder, "markers.csv"), join(folder, "cell_types.csv"), "sqlite:" + join(folder, "lab.db"));
   await page.goto(await opened.first());
   await find(page, "helper", /^Helper T cell/);
-  await page.getByRole("main").getByRole("button", { name: /Markers/ }).click();
-  await expect(page.locator(".detail-line")).toContainText("3 records, 2 links");
+  await details(page).getByRole("button", { name: /^Markers/ }).click();
+  await expect(graph(page, "3 records and 2 links")).toBeVisible();
   await find(page, "example antibodies", /^Example Antibodies/);
   await expect(details(page)).not.toContainText("hidden");
   expect(opened.output).not.toContain("hidden");
@@ -202,8 +198,8 @@ test("a rule brings a table and an ontology together, and each fact still names 
   await expect(page.getByRole("banner")).toContainText("markers and 1 more");
 
   await find(page, "t cell", /^T cell/);
-  await page.getByRole("main").getByRole("button", { name: /Expresses/ }).click();
-  await expect(page.locator(".detail-line")).toContainText("3 records, 2 links");
+  await details(page).getByRole("button", { name: /^Expresses/ }).click();
+  await expect(graph(page, "3 records and 2 links")).toBeVisible();
   await page.getByRole("button", { name: "Table" }).click();
   const row = (name: string) => page.getByRole("row", { name: new RegExp(`^T cell Expresses ${name}`) });
   await expect(row("Epsilon chain")).toContainText(/Original\s*Cells of a textbook, version 3$/);
@@ -212,13 +208,11 @@ test("a rule brings a table and an ontology together, and each fact still names 
   await expect(details(page).getByRole("listitem")).toContainText([/^T cell\s+Expresses\s+Epsilon chain.*Cells of a textbook, version 3/, /^Epsilon chain\s+Symbol\s+CD3E.*Cells of a textbook, version 3/, /^CD3 epsilon\s+Gene\s+CD3E.*markers, version 20/]);
 
   // Whoever wants to see one source finds what it says, and not what only links to it.
-  const search = page.getByRole("complementary", { name: "Search" });
-  await page.getByLabel("Search records, classes and relationships").fill("");
-  await search.getByRole("button", { name: "Filters" }).click();
-  await search.getByLabel("Source").selectOption("markers");
-  await expect(search.getByRole("status").first()).toHaveText("2 results");
-  await search.getByLabel("Source").selectOption("Cells of a textbook");
-  await expect(search.getByRole("status").first()).toHaveText("2 results");
+  await search(page).fill("");
+  for (const source of ["markers", "Cells of a textbook"]) {
+    await page.getByLabel("Source", { exact: true }).selectOption(source);
+    await expect(results(page).getByRole("status").first()).toHaveText("2 records");
+  }
   await page.getByTitle("About this data").click();
   await expect(page.getByRole("dialog").getByRole("heading", { level: 3 })).toHaveText(["Definitions", "Cells of a textbook", "markers", "Calculated by Procyon"]);
   await page.keyboard.press("Escape");
@@ -226,7 +220,7 @@ test("a rule brings a table and an ontology together, and each fact still names 
   // Only the table changes. The ontology keeps its version, and what follows from both is new.
   markers("3,CD3 antigen,CD3E\n");
   await expect.poll(() => opened.output, { timeout: 20_000 }).toContain("There is something new.");
-  await search.getByRole("button", { name: "Clear filters" }).click();
+  await page.getByRole("button", { name: "Clear search" }).click();
   await find(page, "t cell", /^T cell/);
   await page.getByRole("button", { name: "Update" }).click();
   await find(page, "t cell ", /^T cell/);
@@ -302,8 +296,8 @@ test("two ontologies can be open at once, and neither signs the other out", asyn
   await other.goto(two);
   // This file has no instances, so its classes are on the graph.
   await find(other, "oak", /^Oak/);
-  await other.getByRole("main").getByRole("button", { name: /Kind of/ }).click();
-  await expect(other.locator(".detail-line")).toContainText("2 records, 1 link");
+  await details(other).getByRole("button", { name: /^Kind of/ }).click();
+  await expect(graph(other, "2 records and 1 link")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "What are you looking for?" })).toBeVisible();
   await Promise.all([first.stop(), second.stop()]);

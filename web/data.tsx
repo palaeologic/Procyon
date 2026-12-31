@@ -54,7 +54,7 @@ export function DataProvider({ session, children }: { session: Session; children
     retry();
   }, [retry]);
   const value = useMemo((): Data => {
-    const types = last?.data?.types ?? [], entries = catalog.all.flatMap(page => page.data?.entries ?? []), origins = originsOf(entries, types);
+    const types = last?.data?.types ?? [], entries = catalog.all.flatMap(page => page.data?.entries ?? []), origins = originsOf(entries);
     return {
       session, can: capability => session.capabilities.includes(capability), snapshot, graphs: last?.graphs ?? [],
       entries, types, origins, apart: type => apart(type, types, origins), lookOf: looks(types), catalog, outdated,
@@ -64,19 +64,15 @@ export function DataProvider({ session, children }: { session: Session; children
   return <Context value={value}>{children}</Context>;
 }
 
-/** The classes of each source. A class that only one source has comes with everything that was found out about its records, too. */
-export function originsOf(entries: Outputs["catalog"]["entries"], types: Count[]): Origin[] {
+/** The classes of each source, with as many records as a search there finds. */
+export function originsOf(entries: Outputs["catalog"]["entries"]): Origin[] {
   const names = new Map<string, Map<string, Count>>();
   for (const { graph, contents } of entries) {
     if (graph.role !== "records") continue;
     const classes = names.get(graph.origin) ?? names.set(graph.origin, new Map()).get(graph.origin)!;
-    for (const { item, count } of contents) classes.set(item.id, { item, count: count + (classes.get(item.id)?.count ?? 0) });
+    for (const { item, count, all = count } of contents) classes.set(item.id, { item, count: all + (classes.get(item.id)?.count ?? 0) });
   }
-  const all = [...names.values()];
-  return [...names].map(([name, classes]) => ({
-    name, classes: [...classes.values()].map(own => all.filter(other => other.has(own.item.id)).length > 1 ? own : types.find(({ item }) => item.id === own.item.id) ?? own)
-      .sort((a, b) => b.count - a.count),
-  }));
+  return [...names].map(([name, classes]) => ({ name, classes: [...classes.values()].sort((a, b) => b.count - a.count) }));
 }
 function apart({ id, label }: Item, types: Count[], origins: Origin[]): string | undefined {
   if (origins.length < 2 || !types.some(({ item }) => item.label === label && item.id !== id)) return undefined;
