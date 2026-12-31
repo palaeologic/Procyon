@@ -15,7 +15,7 @@ The graph itself also works without a mouse. A line at its lower edge says what 
 | Enter or Space | Show the details, or the next records where there are more |
 | M | Start or stop moving the current record with the arrow keys |
 | Plus and minus, 0 | Zoom, show everything |
-| Escape | Leave the current record |
+| Escape | Leave the current record, then close the details |
 | / | Go to the search field, from anywhere in Explore |
 
 **Moving around**, the keyboard button beside the graph, shows this list and has buttons that replace dragging.
