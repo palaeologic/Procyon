@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LIMITS, type Item } from "../contract/explorer";
-import { ClassMenu, Conditions, emptyQuestion, size } from "./builder";
+import { ClassMenu, Conditions, emptyQuestion, size, useSources, type SourceOf } from "./builder";
 import { countInWords, toInput, usualGroup, type Counting } from "./compare";
 import { useAnswer, useData } from "./data";
 import { AnswerMap } from "./map";
@@ -32,24 +32,25 @@ export interface Asking {
 export const nothingAsked = (): Asking => ({ text: "", round: 0, show: "records", names: new Map() });
 interface Props { state: Asking; change: (next: Partial<Asking>) => void; open: (item: Item) => void; dark: boolean }
 /** `told` has the same names as `schema`, except that classes with the same one say which source they are from. Questions are read with the first and shown with the second. */
-type Names = { schema: Schema; told: Schema };
+type Names = { schema: Schema; told: Schema; sourceOf: SourceOf };
 
 /** Questions without a query language: in plain words, or put together from menus. The page belongs to the question first, and then to its answer. */
 export function Ask(props: Props) {
-  const { apart } = useData(), { state } = props;
-  const found = useAnswer("schema", {}), schema = found.last?.data;
+  const { state } = props;
+  const found = useAnswer("schema", {}), schema = found.last?.data, sourceOf = useSources(schema);
   const told = useMemo(() => schema && { ...schema, classes: schema.classes.map(term => {
-    const source = apart(term.item);
+    const source = sourceOf(term.item.id);
     return source ? { ...term, item: { ...term.item, label: `${term.item.label} (${source})` } } : term;
-  }) }, [schema, apart]);
+  }) }, [schema, sourceOf]);
   if (!schema || !told) return <main className="asking" id="main"><h1>What do you want to know?</h1><ListState pages={found} what="definitions"/></main>;
   if (!schema.classes.some(({ records }) => records)) {
     return <main className="asking" id="main"><h1>There is nothing to ask about yet</h1><p className="lead">You can't see any records. If you expected some, ask the person who manages access.</p></main>;
   }
-  return state.asked && !state.editing ? <Answered key={state.round} {...props} schema={schema} told={told} question={state.asked}/> : <Asks {...props} schema={schema} told={told}/>;
+  const names = { schema, told, sourceOf };
+  return state.asked && !state.editing ? <Answered key={state.round} {...props} {...names} question={state.asked}/> : <Asks {...props} {...names}/>;
 }
 
-function Asks({ schema, told, state, change }: Props & Names) {
+function Asks({ schema, told, sourceOf, state, change }: Props & Names) {
   const { text, question = emptyQuestion(schema), asked, names } = state;
   const [problem, setProblem] = useState<Confused>();
   const field = useRef<HTMLInputElement>(null);
@@ -86,8 +87,8 @@ function Asks({ schema, told, state, change }: Props & Names) {
     <h2>Or put it together</h2>
     <section className="ask-card" aria-label="Question">
       <div className="ask-line"><label className="joint" htmlFor="class">Find</label><div className="fields">
-        <ClassMenu schema={schema} id="class" value={question.type} counts change={type => change({ question: { type, where: [] } })}/><span>records</span></div></div>
-      <Conditions schema={schema} where={question.where} type={question.type} depth={0} room={LIMITS.conditions - size(question.where)} names={names}
+        <ClassMenu schema={schema} sourceOf={sourceOf} id="class" value={question.type} counts change={type => change({ question: { type, where: [] } })}/><span>records</span></div></div>
+      <Conditions schema={schema} sourceOf={sourceOf} where={question.where} type={question.type} depth={0} room={LIMITS.conditions - size(question.where)} names={names}
         change={where => change({ question: { ...question, where } })}/>
       <footer><Button kind="main" icon="search" label="Find records" disabled={incomplete} onClick={() => { write(""); put({ question }); }}/>
         {asked && <Button icon="back" label="Back to the answer" onClick={() => change({ question: asked, editing: false })}/>}
@@ -107,7 +108,7 @@ function Named({ words, names }: Example) {
 }
 
 /** The question in one sentence, and everything else for its answer. */
-function Answered({ question, schema, told, state: { show, counting, names }, change, open, dark }: Props & Names & { question: Question }) {
+function Answered({ question, schema, told, sourceOf, state: { show, counting, names }, change, open, dark }: Props & Names & { question: Question }) {
   const { lookOf } = useData();
   const answer = useAnswer("pattern", { ...question, limit: 50 });
   // A live source doesn't always count, so there may be records without a total.
@@ -134,7 +135,7 @@ function Answered({ question, schema, told, state: { show, counting, names }, ch
       </div>
       {!found && answer.last?.complete && <p className="pane-note">Something that isn't recorded here may still exist at the source.</p>}
       {show === "map" && !mapped && !places.loading && <p className="pane-note">There is no map, because these records have no coordinates and link to none that have.</p>}
-      {counts ? found && <Compare question={question} counting={counts} schema={schema} told={told} names={names} open={open} change={counting => change({ counting })}/>
+      {counts ? found && <Compare question={question} counting={counts} schema={schema} told={told} sourceOf={sourceOf} names={names} open={open} change={counting => change({ counting })}/>
         : show === "map" && mapped ? <AnswerMap question={question} pages={places} dark={dark} open={open}/>
         : <Records question={question} schema={schema} answer={answer} open={open}/>}
     </section>

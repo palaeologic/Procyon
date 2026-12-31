@@ -189,14 +189,15 @@ test("classes of the same name in two sources are told apart wherever someone as
   };
   const opened = new Opened(
     source("book.ttl", "A textbook", `:Molecule a owl:Class ; rdfs:label "Molecule" . :expresses a owl:ObjectProperty ; rdfs:label "Expresses" ; rdfs:domain :Cell ; rdfs:range :Molecule .
-      :CD3 a :Molecule ; rdfs:label "CD3" . :T a :Cell ; rdfs:label "T cell" ; :expresses :CD3 . :B a :Cell ; rdfs:label "B cell" .`),
+      :CD3 a :Molecule ; rdfs:label "CD3" . :Lymphocyte a owl:Class ; rdfs:label "Lymphocyte" ; rdfs:subClassOf :Cell .
+      :T a :Lymphocyte ; rdfs:label "T cell" ; :expresses :CD3 . :B a :Lymphocyte ; rdfs:label "B cell" .`),
     source("lab.ttl", "A laboratory", `:lineage a owl:DatatypeProperty ; rdfs:label "Lineage" ; rdfs:domain :Cell . :M a :Cell ; rdfs:label "Mast cell" ; :lineage "Myeloid" .`));
   await page.goto(await opened.first());
   await section(page, "Ask").click();
   const classes = page.getByLabel("Find", { exact: true });
-  await expect(classes.locator("optgroup")).toHaveCount(2);
+  await expect(classes.locator("optgroup")).toHaveCount(3);
   expect(await classes.locator("optgroup").evaluateAll(all => all.map(group => [(group as HTMLOptGroupElement).label, ...[...group.children].map(option => option.textContent)]))).toEqual([
-    ["A textbook", "Cell type, A textbook (2)", "Molecule (1)"], ["A laboratory", "Cell type, A laboratory (1)"]]);
+    ["A textbook", "Lymphocyte (2)", "Molecule (1)"], ["A laboratory", "Cell type, A laboratory (1)"], ["Broader or calculated", "Cell type, A textbook (2)"]]);
 
   // What is asked for leaves only one of them, or else the page asks back.
   await ask(page, "Which cell types have a lineage?");

@@ -86,7 +86,10 @@ test("it moves and zooms by mouse, wheel, buttons and touch, and says when it ca
   await expect.poll(scale).not.toBe(wide);
   await page.setViewportSize({ width: 800, height: 500 });
   await page.getByRole("button", { name: "Edit", exact: true }).focus();
-  const narrow = await scale(), small = (await map(page).boundingBox())!;
+  // The map shows every place again as soon as its size changes.
+  const narrow = "5,000 km";
+  await expect.poll(scale).toBe(narrow);
+  const small = (await map(page).boundingBox())!;
   await page.mouse.move(small.x + small.width / 2, small.y + 40);
   await page.mouse.wheel(0, 200);
   await expect.poll(scrolled).toBeGreaterThan(0);

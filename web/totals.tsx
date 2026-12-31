@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { LIMITS, type GroupKey, type Grouping, type Hop, type Item, type Measure, type Outputs, type Reply, type Totals } from "../contract/explorer";
 import { ask } from "./api";
+import type { SourceOf } from "./builder";
 import { classAt, countInWords, dateInWords, groupName, holdsDates, measureName, orderOf, shortNumber, toInput, usualGroup, type Counting } from "./compare";
 import { useAnswer, useData } from "./data";
 import { cell, save } from "./export";
@@ -10,12 +11,12 @@ import { attributes, farClass, options, type Question, type Schema } from "./que
 import { from, number, plural } from "./words";
 
 /** `told` has the names of `schema`, where classes with the same one say which source they are from. */
-interface Props { question: Question; counting: Counting; schema: Schema; told: Schema; names: Map<string, string>; change: (next: Counting) => void; open: (item: Item) => void }
+interface Props { question: Question; counting: Counting; schema: Schema; told: Schema; sourceOf: SourceOf; names: Map<string, string>; change: (next: Counting) => void; open: (item: Item) => void }
 type Row = Outputs["totals"]["rows"][number];
 
 /** Counts the records of a question and compares them: a line of menus that reads like a sentence, and a table with a bar beside each number. */
 export function Compare(props: Props) {
-  const { question, counting, schema, told, change } = props;
+  const { question, counting, schema, told, sourceOf, change } = props;
   const { measure, of, by, keep } = counting;
   const usable = attributes(schema, question.type).filter(({ holds }) => holds === "numbers" || holds === "dates");
   const fits = (measure: Measure) => usable.filter(({ holds }) => holds === "numbers" || measure === "smallest" || measure === "largest");
@@ -37,7 +38,7 @@ export function Compare(props: Props) {
         {of && <select aria-label="Attribute to compare" value={of} onChange={event => change({ ...counting, of: event.target.value, keep: undefined })}>
           {fits(measure).map(({ item }) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>}</div>
       {by.map((one, i) => <div className="fields" key={i}><span>{i ? "and for each" : "for each"}</span>
-        <GroupPicker schema={schema} question={question} value={one} place={i + 1} change={next => regroup(by.map((other, at) => at === i ? next : other))}/>
+        <GroupPicker schema={schema} sourceOf={sourceOf} question={question} value={one} place={i + 1} change={next => regroup(by.map((other, at) => at === i ? next : other))}/>
         <Button icon="close" label={`Don't group by ${groupName(one, told, question)}`} hideLabel kind="quiet" onClick={() => { regroup(by.filter((_, at) => at !== i)); start.current!.focus(); }}/></div>)}
       {keep && <div className="fields"><span>only groups with</span>
         <select aria-label="At least or at most" value={keep.test} onChange={event => change({ ...counting, keep: { ...keep, test: event.target.value as "from" | "to" } })}>
@@ -56,14 +57,9 @@ export function Compare(props: Props) {
 const keyOf = ({ predicate, direction }: Hop) => `${direction}:${predicate}`;
 
 /** One menu after another, from the records themselves to something they are linked to. */
-function GroupPicker({ schema, question, value, place, change }: { schema: Schema; question: Question; value: Grouping; place: number; change: (next: Grouping) => void }) {
-  const { apart } = useData();
+function GroupPicker({ schema, sourceOf, question, value, place, change }: { schema: Schema; sourceOf: SourceOf; question: Question; value: Grouping; place: number; change: (next: Grouping) => void }) {
   const along = value.along ?? [];
   const label = (id: string) => schema.classes.find(({ item }) => item.id === id)?.item.label;
-  const withSource = (id: string) => {
-    const item = schema.classes.find(({ item }) => item.id === id)?.item, source = item && apart(item);
-    return item && item.label + (source ? `, ${source}` : "");
-  };
   const level = (i: number) => {
     const before = along.slice(0, i), type = i ? classAt(schema, undefined, before) : question.type, name = type && label(type) || "linked record";
     const tail = value.by === "value" ? `value:${value.predicate}` : value.by, there = before.length ? { along: before } : {};
@@ -78,7 +74,7 @@ function GroupPicker({ schema, question, value, place, change }: { schema: Schem
       <option value="class">{i ? "its class" : "class"}</option>
       {values.length > 0 && <optgroup label={i ? `Attributes of the ${name}` : "Attributes"}>{values.map(({ item }) => <option key={item.id} value={`value:${item.id}`}>{item.label}</option>)}</optgroup>}
       {links.length > 0 && <optgroup label={i ? `Linked to the ${name}` : "Linked records"}>{links.map(({ term, direction }) => {
-        const far = farClass(term, direction), known = far && withSource(far);
+        const far = farClass(term, direction), known = far && [label(far), sourceOf(far)].filter(Boolean).join(", ");
         // A link that is called like the class it leads to needn't be named as well.
         return <option key={direction + term.item.id} value={`${direction}:${term.item.id}`}>{!known ? term.item.label : direction === "in" ? `${known} (${term.item.label} from another record)` : label(far) === term.item.label ? known : `${known} (${term.item.label})`}</option>;
       })}</optgroup>}

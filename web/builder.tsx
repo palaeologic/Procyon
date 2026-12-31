@@ -8,13 +8,33 @@ import { number } from "./words";
 /** How many conditions a question has, nested ones included. */
 export const size = (where: Condition[]): number => where.reduce((sum, one) => sum + 1 + (isLink(one) ? size(one.where ?? []) : 0), 0);
 
+/** Says where the records of a class are from, if another class has the same name. */
+export type SourceOf = (id: string) => string | undefined;
+/** Like `apart`, which knows only classes with records of their own. All records of a broad class can be in its narrower ones. */
+export function useSources(schema?: Schema): SourceOf {
+  const { origins } = useData();
+  return useMemo(() => {
+    const found = new Map<string, string>(), narrower = new Map<string, string[]>(), named = new Map<string, string[]>();
+    for (const { item, broader, records } of schema?.classes ?? []) {
+      for (const id of broader) narrower.set(id, [...narrower.get(id) ?? [], item.id]);
+      if (records) named.set(item.label, [...named.get(item.label) ?? [], item.id]);
+    }
+    if (origins.length > 1) for (const id of [...named.values()].filter(ids => ids.length > 1).flat()) {
+      const family = new Set([id]);
+      for (const one of family) for (const next of narrower.get(one) ?? []) family.add(next);
+      found.set(id, origins.filter(({ classes }) => classes.some(({ item }) => family.has(item.id))).map(({ name }) => name).join(" and "));
+    }
+    return id => found.get(id) || undefined;
+  }, [schema, origins]);
+}
+
 const SEVERAL = "In several sources", OTHERS = "Broader or calculated";
 
 /** A menu of classes, in the colour and with the mark of the class that the sentence is about. With several sources, each has its own part of the menu. */
-export function ClassMenu({ schema, id, label, value, about = value, counts, change, children }: {
-  schema: Schema; id?: string; label?: string; value: string; about?: string; counts?: boolean; change: (value: string) => void; children?: ReactNode;
+export function ClassMenu({ schema, sourceOf, id, label, value, about = value, counts, change, children }: {
+  schema: Schema; sourceOf: SourceOf; id?: string; label?: string; value: string; about?: string; counts?: boolean; change: (value: string) => void; children?: ReactNode;
 }) {
-  const { origins, apart } = useData();
+  const { origins } = useData();
   const groups = useMemo(() => {
     const places = new Map<string, string>();
     for (const { name, classes } of origins) for (const { item } of classes) places.set(item.id, places.has(item.id) ? SEVERAL : name);
@@ -22,7 +42,7 @@ export function ClassMenu({ schema, id, label, value, about = value, counts, cha
     return [...origins.map(({ name }) => name), SEVERAL, OTHERS].map(name => ({ name, classes: classes.filter(({ item }) => (places.get(item.id) ?? OTHERS) === name) })).filter(({ classes }) => classes.length);
   }, [schema, origins]);
   const list = (classes: Schema["classes"]) => classes.map(({ item, records }) => {
-    const source = apart(item);
+    const source = sourceOf(item.id);
     return <option key={item.id} value={item.id}>{item.label}{source && `, ${source}`}{counts && ` (${number(records)})`}</option>;
   });
   return <ClassChip type={about}><select id={id} aria-label={label} value={value} onChange={event => change(event.target.value)}>
@@ -37,10 +57,10 @@ function ClassChip({ type, children }: { type?: string; children: ReactNode }) {
   return <span className="class-chip" style={{ "--ink": ink, "--fill": fill, "--dark-ink": darkInk, "--dark-fill": darkFill } as CSSProperties}><Icon name={icon} size={17}/>{children}</span>;
 }
 
-interface Props { schema: Schema; where: Condition[]; type?: string; depth: number; room: number; names: Map<string, string>; change: (where: Condition[]) => void }
+interface Props { schema: Schema; sourceOf: SourceOf; where: Condition[]; type?: string; depth: number; room: number; names: Map<string, string>; change: (where: Condition[]) => void }
 
 /** Conditions on one kind of record, each on a line that reads on from the one before. A link can have more conditions, on the records it leads to. */
-export function Conditions({ schema, where, type, depth, room, names, change }: Props) {
+export function Conditions({ schema, sourceOf, where, type, depth, room, names, change }: Props) {
   const links = options(schema, type), values = attributes(schema, type);
   /** A new condition starts with what the definitions say these records have, and among links with the most common one. */
   const likely = ({ term, direction }: typeof links[number]) => (direction === "out" && term.from.length ? 2e9 : direction === "in" && term.to.length ? 1e9 : 0) + term.links;
@@ -53,7 +73,7 @@ export function Conditions({ schema, where, type, depth, room, names, change }: 
   return <div className="ask-lines" ref={lines}>
     {where.map((condition, i) => <div className="ask-line" key={i}>
       <span className="joint">{joint(where, i)}</span>
-      {isLink(condition) ? <LinkFields {...{ schema, condition, links, depth, room, names }} change={next => replace(i, next)}/>
+      {isLink(condition) ? <LinkFields {...{ schema, sourceOf, condition, links, depth, room, names }} change={next => replace(i, next)}/>
         : <ValueFields condition={condition} values={values} change={next => replace(i, next)}/>}
       <Button icon="close" label="Remove this condition" hideLabel kind="quiet" onClick={() => { replace(i); focusOn(lines, ":scope > .adding button"); }}/>
     </div>)}
@@ -71,15 +91,14 @@ export function Conditions({ schema, where, type, depth, room, names, change }: 
 /** Whoever changes a line by keyboard goes on from what is new in it. What had the focus may be gone by then. */
 const focusOn = (line: RefObject<HTMLElement | null>, wanted: string) => { setTimeout(() => line.current?.querySelector<HTMLElement>(wanted)?.focus()); };
 
-function LinkFields({ schema, condition, links, depth, room, names, change }: Omit<Props, "where" | "type" | "change"> & {
+function LinkFields({ schema, sourceOf, condition, links, depth, room, names, change }: Omit<Props, "where" | "type" | "change"> & {
   condition: LinkCondition; links: ReturnType<typeof options>; change: (next: LinkCondition) => void;
 }) {
-  const { apart } = useData();
   const { predicate, direction, count = 1, type, item, where = [] } = condition;
   const [picking, setPicking] = useState(false);
   const line = useRef<HTMLDivElement>(null);
   const term = links.find(one => one.term.item.id === predicate && one.direction === direction)?.term;
-  const leads = term && farClass(term, direction), far = type ?? leads, any = schema.classes.find(({ item }) => item.id === leads)?.item, source = any && apart(any);
+  const leads = term && farClass(term, direction), far = type ?? leads, any = schema.classes.find(({ item }) => item.id === leads)?.item, source = any && sourceOf(any.id);
   const none = count === "none";
   return <div className="condition" ref={line}>
     <div className="fields">
@@ -95,7 +114,7 @@ function LinkFields({ schema, condition, links, depth, room, names, change }: Om
       {/* "Recorded receptor link" already says that it is one. */}
       <span>{/links?$/i.test(term?.item.label ?? "") ? "" : count === 1 ? "link " : "links "}{direction === "out" ? "to" : "from"}</span>
       {item ? <><ClassChip type={far}><b>{names.get(item)}</b></ClassChip><Button icon="close" label="Any record" hideLabel kind="quiet" onClick={() => { change({ ...condition, item: undefined }); focusOn(line, ".class-chip select"); }}/></>
-        : <ClassMenu schema={schema} label="Class at the other end" value={picking ? "one" : type ?? ""} about={far} change={value => {
+        : <ClassMenu schema={schema} sourceOf={sourceOf} label="Class at the other end" value={picking ? "one" : type ?? ""} about={far} change={value => {
           setPicking(value === "one");
           if (value === "one") focusOn(line, ".picker input");
           else change({ ...condition, type: value || undefined });
@@ -107,7 +126,7 @@ function LinkFields({ schema, condition, links, depth, room, names, change }: Om
       change({ ...condition, type: undefined, item: found.id });
       focusOn(line, ".class-chip + button");
     }}/>}
-    {!none && depth + 1 < LIMITS.nesting && (where.length > 0 || room > 0) && <Conditions {...{ schema, where, type: far, room, names }} depth={depth + 1}
+    {!none && depth + 1 < LIMITS.nesting && (where.length > 0 || room > 0) && <Conditions {...{ schema, sourceOf, where, type: far, room, names }} depth={depth + 1}
       change={next => change({ ...condition, where: next.length ? next : undefined })}/>}
   </div>;
 }
