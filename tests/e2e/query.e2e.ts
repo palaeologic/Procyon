@@ -102,7 +102,7 @@ test("the editor numbers and colours the lines, and sends exactly what was typed
   // The letters that someone types into and the coloured ones lie on each other: they start at the same place, and break into the same lines.
   for (const width of [1440, 1200, 1000, 700, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    const [start, height] = await copy.evaluate(copy => {
+    const [start, height, scrolled] = await copy.evaluate(copy => {
       const area = copy.previousElementSibling as HTMLTextAreaElement, lines = [...copy.children].map(line => line.getBoundingClientRect()), letters = document.createRange();
       const { paddingLeft, paddingTop, paddingBottom } = getComputedStyle(area), { left, top } = area.getBoundingClientRect();
       letters.selectNodeContents(copy.children[0].firstChild!);
@@ -110,9 +110,11 @@ test("the editor numbers and colours the lines, and sends exactly what was typed
       Object.assign(area.style, { alignSelf: "start", height: "0" });
       const typed = area.scrollHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
       Object.assign(area.style, { alignSelf: "", height: "" });
-      return [Math.hypot(first.left - left - parseFloat(paddingLeft), lines[0].top - top - parseFloat(paddingTop)), lines.at(-1)!.bottom - lines[0].top - typed];
+      // It has room for all of its text, so it can't scroll away from the copy.
+      area.scrollTo(999, 999);
+      return [Math.hypot(first.left - left - parseFloat(paddingLeft), lines[0].top - top - parseFloat(paddingTop)), lines.at(-1)!.bottom - lines[0].top - typed, area.scrollTop + area.scrollLeft];
     });
-    expect([width, Math.round(start), Math.round(height)]).toEqual([width, 0, 0]);
+    expect([width, Math.round(start), Math.round(height), scrolled]).toEqual([width, 0, 0, 0]);
   }
   // With the system's own colours, the field shows its letters itself.
   const shows = () => page.locator(".editor").evaluate(editor => [getComputedStyle(editor.querySelector("textarea")!).color !== "rgba(0, 0, 0, 0)", getComputedStyle(editor.querySelector(".line")!).visibility === "visible"]);
@@ -136,6 +138,20 @@ test("the caret stays in view in a long query, and undo works letter by letter",
   await expect(page.locator(".editor .line").first()).not.toBeInViewport();
   while ((await box(page).inputValue()) !== lines.join("\n")) await page.keyboard.press("ControlOrMeta+z");
   await expect(page.locator(".editor .line")).toHaveCount(200);
+
+  // Page Down takes the caret along, as in any field. On a Mac that is another key.
+  await box(page).evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(0, 0));
+  await page.keyboard.press(process.platform === "darwin" ? "Alt+PageDown" : "PageDown");
+  const line = () => box(page).evaluate((area: HTMLTextAreaElement) => area.value.slice(0, area.selectionEnd).split("\n").length);
+  await expect.poll(line).toBeGreaterThan(20);
+  expect(await line()).toBeLessThan(80);
+  await expect(page.locator(".editor .line").nth(await line() - 1)).toBeInViewport();
+  // The wheel moves the text and its colours together.
+  const before = await editor.evaluate(editor => editor.scrollTop);
+  await editor.hover();
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => editor.evaluate(editor => editor.scrollTop)).toBeGreaterThan(before + 200);
+  expect(await box(page).evaluate(area => area.scrollTop)).toBe(0);
 });
 
 test("the query and its answer are both in view, and the head of the rows stays in place", async ({ page, as }) => {

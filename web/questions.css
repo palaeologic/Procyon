@@ -173,7 +173,8 @@
 .editor:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
 .editor .layers { --gutter: calc(var(--digits) * 1ch + 24px); display: grid; font: 13px/20px ui-monospace, Menlo, Consolas, monospace; font-variant-ligatures: none; tab-size: 2; background: linear-gradient(to right, var(--raised) var(--gutter), var(--line) 0, var(--line) calc(var(--gutter) + 1px), transparent 0); }
 .editor .layers > * { grid-area: 1 / 1; min-width: 0; min-height: 0; max-height: none; margin: 0; border: 0; border-radius: 0; background: none; font: inherit; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.editor .layers textarea { width: 100%; padding: 12px 14px 12px calc(var(--gutter) + 12px); resize: none; overflow: hidden; color: transparent; caret-color: var(--ink); }
+/* It is as tall as its text and never scrolls by itself. Without "auto", though, Page Down would leave the cursor behind. */
+.editor .layers textarea { width: 100%; padding: 12px 14px 12px calc(var(--gutter) + 12px); resize: none; overflow: auto; scrollbar-width: none; color: transparent; caret-color: var(--ink); }
 .editor .layers textarea:focus-visible { outline: 0; }
 .editor textarea::placeholder { color: var(--muted); }
 .editor textarea::selection { background: color-mix(in srgb, var(--accent) 32%, transparent); color: transparent; }
