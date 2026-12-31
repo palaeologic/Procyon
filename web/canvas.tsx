@@ -97,24 +97,36 @@ function widthOf(text: string, size: number): number {
   pen.font = `600 ${size}px ${FONT}`;
   return pen.measureText(text).width;
 }
-/** A name in lines that fit. It breaks between words, or after a hyphen in a word that is too long for a line. */
-export function linesOf(text: string, size: number, width: number): string[] {
+/** A name in lines that fit. It breaks between words, or after a hyphen in a word that is too long for a line. `cut` says that even that didn't help. */
+function linesOf(text: string, size: number, width: number): { lines: string[]; cut: boolean } {
   const fits = (part: string) => widthOf(part.trimEnd(), size) <= width;
-  const pieces = (text.match(/\S+\s*/g) ?? []).flatMap(word => fits(word) ? word : word.match(/[^-/_]{1,10}[-/_]?\s*|[-/_]\s*/g)!);
+  let cut = false;
+  const pieces = (text.match(/\S+\s*/g) ?? []).flatMap(word => fits(word) ? word : word.match(/[^-/_]*[-/_]+\s*|[^-/_]+/g)!).flatMap(piece => {
+    const found = [];
+    let letters = [...piece];
+    while (!fits(letters.join("")) && letters.length > 1) {
+      cut = true;
+      let end = letters.length - 1;
+      while (end > 1 && !fits(letters.slice(0, end).join(""))) end--;
+      found.push(letters.slice(0, end).join(""));
+      letters = letters.slice(end);
+    }
+    return [...found, letters.join("")];
+  });
   const lines: string[] = [];
   for (const piece of pieces) {
     if (lines.length && fits(lines.at(-1)! + piece)) lines[lines.length - 1] += piece;
     else lines.push(piece);
   }
-  return lines.map(line => line.trimEnd());
+  return { lines: lines.map(line => line.trimEnd()), cut };
 }
 /** The same, with no more lines than there is room for. The last one says that something is missing. */
 export function clipped(text: string, size: number, width: number, most: number): string {
-  const lines = linesOf(text, size, width);
+  const { lines } = linesOf(text, size, width);
   if (lines.length <= most) return lines.join("\n");
-  let last = lines[most - 1];
-  while (last && widthOf(last + "…", size) > width) last = last.slice(0, -1);
-  return [...lines.slice(0, most - 1), last.trimEnd() + "…"].join("\n");
+  const last = [...lines[most - 1]];
+  while (last.length && widthOf(last.join("") + "…", size) > width) last.pop();
+  return [...lines.slice(0, most - 1), last.join("").trimEnd() + "…"].join("\n");
 }
 
 /** How the canvas draws an item: its icon and its name, on a card in the look of its class. */
@@ -122,8 +134,11 @@ export function cardOf({ id, label }: Item, look: Look, dark: boolean) {
   const [ink, fill] = dark ? [look.darkInk, look.darkFill] : [look.ink, look.fill];
   return { ...PLAIN, id: "n:" + id, ...nameOn(label), ink, fill, ...SHAPES[look.shape], icon: iconImage(look.icon, ink) };
 }
-/** Two lines in the usual size, or three smaller ones. */
-const nameOn = remember((label: string) => linesOf(label, 11.5, 80).length <= 2 ? { label: clipped(label, 11.5, 80, 2), size: 11.5 } : { label: clipped(label, 10, 82, 3), size: 10 });
+/** Two lines in the usual size, or three smaller ones. A word is only cut when it is too long for both. */
+const nameOn = remember((label: string) => {
+  const { lines, cut } = linesOf(label, 11.5, 80);
+  return lines.length <= 2 && !cut ? { label: lines.join("\n"), size: 11.5 } : { label: clipped(label, 10, 82, 3), size: 10 };
+});
 /** For what is no item, and has a look of its own. Every node needs all of these. */
 const PLAIN = { size: 11.5, ink: "#000", fill: "#fff", shape: "round-rectangle", points: "-1 -1 1 -1 1 1 -1 1", radius: 8, icon: "none" };
 
