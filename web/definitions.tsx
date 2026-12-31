@@ -5,7 +5,7 @@ import "./definitions.css";
 import { Details, isTerm } from "./details";
 import { Diagram } from "./diagram";
 import { useExplorer } from "./explorer";
-import { ALL, pick, readOntology } from "./ontology";
+import { ALL, pick, readOntology, tiesOf } from "./ontology";
 import { Button, Icon, ListState } from "./parts";
 import { TermsContext } from "./term";
 import { TermList, TermSearch } from "./termlist";
@@ -24,7 +24,7 @@ export function Definitions({ dark, browse, find = "" }: { dark: boolean; browse
   const selected = isTerm(selection) && selection?.kind === "item" ? selection.item.id : undefined;
   // A small ontology stays as it is, whatever is selected.
   const isLarge = !!ontology && ontology.classes.size > ALL, centre = isLarge ? selected : undefined;
-  const drawn = useMemo(() => ontology && pick(ontology, centre), [ontology, centre]);
+  const drawn = useMemo(() => { const picked = ontology && pick(ontology, centre); return picked && { ...picked, ties: tiesOf(ontology, picked.ids) }; }, [ontology, centre]);
   const choose = (item: Item) => show({ kind: "item", item });
   if (["budget", "bytes"].includes(answer.last?.reason ?? "")) {
     return <TermsContext value={terms}><div className="explore definitions" data-plain>
@@ -45,10 +45,10 @@ export function Definitions({ dark, browse, find = "" }: { dark: boolean; browse
           {isLarge && <p className="hint">{!drawn.around ? `The ${number(drawn.ids.size)} classes with the most records, of ${number(ontology.classes.size)}. Select any class to see what is around it.`
             : <>{drawn.left > 0 && `${number(drawn.left)} more kinds are in the list. `}<Button label="Show the overview" kind="text" onClick={close}/></>}</p>}
           <span className="spacer"/>
-          <span className="legend"><svg width="30" height="12" aria-hidden="true" className="is-kind"><path className="line" d="M1 6H18"/><path className="tip" d="M28 6L18 1V11Z"/></svg>Kind of</span>
-          <span className="legend"><svg width="30" height="12" aria-hidden="true"><path className="line" d="M1 6H20"/><path className="tip" d="M28 6L19 1.5V10.5Z"/></svg>Link</span>
+          {drawn.ties.some(({ link }) => !link) && <span className="legend"><svg width="30" height="12" aria-hidden="true" className="is-kind"><path className="line" d="M1 6H18"/><path className="tip" d="M28 6L18 1V11Z"/></svg>Kind of</span>}
+          {drawn.ties.some(({ link }) => link) && <span className="legend"><svg width="30" height="12" aria-hidden="true"><path className="line" d="M1 6H20"/><path className="tip" d="M28 6L19 1.5V10.5Z"/></svg>Link</span>}
         </div>
-        <Diagram ontology={ontology} ids={drawn.ids} selected={selected} dark={dark} choose={choose} close={close}/>
+        <Diagram ontology={ontology} content={drawn} selected={selected} dark={dark} choose={choose} close={close}/>
       </main>
       <Details terms/>
     </div>

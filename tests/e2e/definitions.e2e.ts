@@ -288,6 +288,8 @@ test("a large ontology shows its largest classes first, and around any other one
   await start(join(folder, "large.ttl"));
   await open(page);
   await expect(graph(page, "40 classes and 0 links")).toBeVisible();
+  // Only lines that are drawn are explained.
+  await expect(page.locator(".legend")).toHaveText(["Kind of"]);
   await expect(page.getByRole("main")).toContainText("The 40 classes with the most records, of 162. Select any class to see what is around it.");
   await expect(card(page, "Kind 0")).toBeVisible();
   await expect(card(page, "Kind 77")).toHaveCount(0);
@@ -298,6 +300,7 @@ test("a large ontology shows its largest classes first, and around any other one
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Around Kind 77" })).toBeVisible();
   await expect(graph(page, "3 classes and 1 link")).toBeVisible();
+  await expect(page.locator(".legend")).toHaveText(["Kind of", "Link"]);
   await expect(card(page, /./)).toHaveText(["Kind 7", "Kind 77", "Place"]);
   await card(page, "Kind 7").click();
   await expect(card(page, /./)).toHaveCount(12);

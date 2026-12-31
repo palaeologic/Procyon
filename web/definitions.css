@@ -28,6 +28,8 @@
 .terms .hint { padding: 0 8px 6px; }
 .terms .entry { gap: 2px; }
 .terms .entry > button.term { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 6px; border: 0; border-radius: 9px; background: none; text-align: left; }
+/* As wide as the mark of a class, so that all names begin in one line. */
+.terms .term > .icon { margin: 0 4px; color: var(--muted); }
 .terms .entry > button[aria-current] { background: var(--accent-soft); color: var(--accent); }
 .terms .entry > button.unfold { flex: none; display: grid; place-items: center; width: 24px; min-height: 34px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); }
 .terms .leaf { flex: none; width: 24px; }
@@ -86,6 +88,7 @@
 .term-rows li { display: flex; align-items: center; gap: 9px; min-height: 30px; }
 .term-rows li > span:not(.mark) { flex: 1; min-width: 0; line-height: 1.35; }
 .term-rows .icon { flex: none; color: var(--muted); }
+.term-rows li > .icon { margin: 0 3px; }
 .term-rows .mark .icon { color: inherit; }
 .term-rows b { color: var(--muted); font-size: .87rem; font-weight: 560; font-variant-numeric: tabular-nums; }
 .term-rows small { display: block; }

@@ -6,7 +6,7 @@ import { useData } from "./data";
 import { draw, toward, type Part } from "./drawing";
 import type { Drawing, Line, Point, Size } from "./layers";
 import { ITEM } from "./layout";
-import { marksOf, tiesOf, type Ontology, type Tie } from "./ontology";
+import { marksOf, type Ontology, type Tie } from "./ontology";
 import { Icon, type Look } from "./parts";
 import { revealed, useGestures, whole, zoomed, type Room, type View } from "./sheet";
 import { plural } from "./words";
@@ -16,10 +16,12 @@ const NAME = { size: 11, width: 92, line: 13, most: 4, room: { x: 10, y: 11 } };
 /** Room for the controls in the corner, and a little on every other side. On a narrow canvas the controls are above everything. */
 const EDGE = { wide: { left: 66, top: 18, other: 18 }, narrow: { left: 10, top: 62, other: 10 } };
 
+/** Which classes to draw, and what ties them to each other. */
+interface Content { ids: ReadonlySet<string>; ties: Tie[] }
 interface Picture { parts: Part[]; ties: (Tie & Line & { text: string })[] }
-function pictureOf(ontology: Ontology, ids: ReadonlySet<string>): Picture {
+function pictureOf(ontology: Ontology, { ids, ties }: Content): Picture {
   const parts = ontology.sections.map(({ title, classes }): Part => ({ title, boxes: classes.flatMap(({ item }) => ids.has(item.id) ? item.id : []) })).filter(({ boxes }) => boxes.length);
-  return { parts, ties: tiesOf(ontology, ids).map(tie => {
+  return { parts, ties: ties.map(tie => {
     if (!tie.link) return { ...tie, text: "" };
     const text = clipped(tie.link.label, NAME.size, NAME.width, NAME.most), lines = text.split("\n"), width = Math.max(...lines.map(line => widthOf(line, NAME.size)));
     return { ...tie, text, name: { width: Math.ceil(width) + NAME.room.x, height: lines.length * NAME.line + NAME.room.y } };
@@ -27,10 +29,10 @@ function pictureOf(ontology: Ontology, ids: ReadonlySet<string>): Picture {
 }
 
 /** The classes and the links between them on an endless canvas. The list beside it holds the same, and more. */
-export function Diagram({ ontology, ids, selected, dark, choose, close }: { ontology: Ontology; ids: ReadonlySet<string>; selected?: string; dark: boolean; choose: (item: Item) => void; close: () => void }) {
+export function Diagram({ ontology, content, selected, dark, choose, close }: { ontology: Ontology; content: Content; selected?: string; dark: boolean; choose: (item: Item) => void; close: () => void }) {
   const { lookOf } = useData();
   const box = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), helpId = useId();
-  const picture = useMemo(() => pictureOf(ontology, ids), [ontology, ids]);
+  const picture = useMemo(() => pictureOf(ontology, content), [ontology, content]);
   const [drawn, setDrawn] = useState<{ picture: Picture; drawing: Drawing }>();
   const [visible, setVisible] = useState(false);
   const [pointed, setPointed] = useState<string>();
