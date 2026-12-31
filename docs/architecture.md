@@ -122,11 +122,13 @@ An explanation names the rule, the original facts in order, and the versions of 
 - A question that reaches a limit says so. Nothing is ever cut off silently.
 - If access can't be confirmed, no data is sent. The browser removes what is on screen when it can't confirm access for three minutes.
 
-### A canvas drawn by hand
+### Two canvases drawn by hand
 
 Cytoscape.js 3.33.4 draws the graph. The layouts are our own and small: neighbours sit on rings around a record, and nothing that already has a place moves when more arrives. General layout engines rearrange everything, which makes people lose their place. A new record takes a place where its link can be followed from end to end. A link that runs under another record would look like two. That works for up to about 30 records around one, and beyond that they gather as close as they can.
 
 One graph holds up to 2,000 records. That is as many as we measured to stay quick, and more than anyone can read.
+
+**Definitions** draws its classes with ordinary page elements, so each of them is a button. Several arrangements compete, and the one that fits the window best wins. Up to 100 classes are all drawn. Of more, the page draws the 40 with the most records, or what is around the selected one, and says so.
 
 ## What is kept, and for how long
 

@@ -36,6 +36,12 @@ test("the first page lists nothing until someone asks, and always shows what nar
   await search(page).fill("nothing has this name");
   await results(page).getByRole("button", { name: "Look in the definitions" }).click();
   await expect(section(page, "Definitions")).toHaveAttribute("aria-current", "page");
+  const terms = page.getByLabel("Find classes, links and rules");
+  await expect(terms).toHaveValue("nothing has this name");
+  // Whoever comes by the header starts anew.
+  await section(page, "Explore").click();
+  await section(page, "Definitions").click();
+  await expect(terms).toHaveValue("");
 });
 
 test("classes that two sources share can be opened for each of them, and for both", async ({ page, as }) => {
@@ -117,10 +123,10 @@ test("both panels make room for the graph, and come back when they are needed", 
   await expect(details(page).getByRole("heading", { name: "Target 014" })).toBeVisible();
 });
 
-/** The canvas is one picture, so only the library that draws it knows how it is seen. */
+/** How large things are drawn, and where on the screen. The canvas is one picture, so only the library that draws it knows. */
 const view = (page: Page) => page.getByRole("application").evaluate(element => {
-  const { cy } = (element as unknown as { _cyreg: { cy: { zoom(): number; pan(): { x: number }; width(): number } } })._cyreg;
-  return { zoom: cy.zoom(), middle: (cy.width() / 2 - cy.pan().x) / cy.zoom() };
+  const { cy } = (element as unknown as { _cyreg: { cy: { zoom(): number; pan(): { x: number } } } })._cyreg;
+  return { zoom: cy.zoom(), left: cy.pan().x + element.getBoundingClientRect().left };
 });
 
 test("whoever has zoomed in stays there when a panel opens or closes, and a click beside the records closes the details", async ({ page, as }) => {
@@ -133,13 +139,21 @@ test("whoever has zoomed in stays there when a panel opens or closes, and a clic
   const before = await view(page);
   const box = (await page.getByRole("application").boundingBox())!;
   await page.getByRole("button", { name: /^Hide the search/ }).click();
+  await expect.poll(async () => (await view(page)).left).toBeCloseTo(before.left, 0);
   // Far out there is nothing but the ground.
   await page.getByRole("application").evaluate(element => (element as unknown as { _cyreg: { cy: { panBy(by: { x: number; y: number }): void } } })._cyreg.cy.panBy({ x: 3000, y: 0 }));
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(details(page)).toHaveCount(0);
   const after = await view(page);
   expect(after.zoom).toBe(before.zoom);
-  expect(after.middle).toBeCloseTo(before.middle - 3000 / before.zoom, 0);
+  expect(after.left).toBeCloseTo(before.left + 3000, 0);
+  // What someone chooses in the list comes into view.
+  await page.getByRole("button", { name: /^Show the search/ }).click();
+  await beside(page).getByRole("button", { name: /^Receptor/ }).first().click();
+  await beside(page).getByRole("button", { name: "Receptor 013" }).click();
+  await expect.poll(async () => (await view(page)).left).toBeLessThan(before.left + 1500);
+  expect((await view(page)).zoom).toBe(before.zoom);
+  await details(page).getByRole("button", { name: "Close details" }).click();
   await page.getByRole("button", { name: "Show everything" }).click();
   await expect.poll(async () => (await view(page)).zoom).toBeLessThan(before.zoom);
 

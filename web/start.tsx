@@ -5,10 +5,11 @@ import { Button, Icon, ListState, Mark, type IconName } from "./parts";
 import { isLooking, Results, SearchBar, type SearchState } from "./search";
 import { number } from "./words";
 
-export type Place = "ask" | "definitions" | "saved";
+/** Opens another section, and looks for a text there. */
+export type Go = (place: "ask" | "definitions" | "saved", text?: string) => void;
 
 /** The first page: one field to search in, and below it either the classes to start from or what was found. */
-export function Start({ search, change, go, input }: { search: SearchState; change: (next: Partial<SearchState>) => void; go: (place: Place) => void; input: RefObject<HTMLInputElement | null> }) {
+export function Start({ search, change, go, input }: { search: SearchState; change: (next: Partial<SearchState>) => void; go: Go; input: RefObject<HTMLInputElement | null> }) {
   const { graphs, origins, types, catalog } = useData();
   const { canUndo, undo } = useExplorer();
   // On a phone the keyboard would cover half of the page.
@@ -20,7 +21,7 @@ export function Start({ search, change, go, input }: { search: SearchState; chan
     {canUndo && <p className="return"><Button icon="back" label="Back to your graph" kind="text" onClick={undo}/></p>}
     <h1>What are you looking for?</h1>
     <SearchBar state={search} change={change} input={input}/>
-    {isLooking(search) ? <Results state={search} change={change} define={() => go("definitions")}/> : <>
+    {isLooking(search) ? <Results state={search} change={change} define={() => go("definitions", search.text)}/> : <>
       {!catalog.last?.data && <ListState pages={catalog} what="your data"/>}
       {types.length > 0 && <p className="lead">Or start with a class of records:</p>}
       {origins.map(origin => <Classes key={origin.name} origin={origin} alone={origins.length === 1} browse={(type, origin) => change({ type, origin })}/>)}
@@ -46,7 +47,7 @@ function Classes({ origin: { name, classes }, alone, browse }: { origin: Origin;
 }
 
 /** Other ways to begin, for someone who has no name to search for. */
-function WaysIn({ go }: { go: (place: Place) => void }) {
+function WaysIn({ go }: { go: Go }) {
   const { session, can, types, graphs } = useData();
   const { openView } = useExplorer();
   const example = useAnswer("describe", session.start ? { id: session.start, limit: 1 } : undefined).last?.data?.item;

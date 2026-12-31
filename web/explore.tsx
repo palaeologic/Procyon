@@ -10,14 +10,14 @@ import { GraphMap, useGraphPlaces } from "./map";
 import { Button, Icon } from "./parts";
 import { SaveView } from "./saved";
 import { isLooking, Results, SearchBar, type SearchState } from "./search";
-import { Start, type Place } from "./start";
+import { Start, type Go } from "./start";
 import { Table } from "./table";
 import { contents, toView } from "./workspace";
 
 export type Panel = "search" | "graph" | "details";
 
 export function Explore({ dark, panel, setPanel, search, setSearch, go }: {
-  dark: boolean; panel: Panel; setPanel: (panel: Panel) => void; search: SearchState; setSearch: (change: Partial<SearchState>) => void; go: (place: Place) => void;
+  dark: boolean; panel: Panel; setPanel: (panel: Panel) => void; search: SearchState; setSearch: (change: Partial<SearchState>) => void; go: Go;
 }) {
   const { selection, work, message, dismiss } = useExplorer();
   useEffect(() => {
@@ -57,7 +57,7 @@ export function Explore({ dark, panel, setPanel, search, setSearch, go }: {
     <aside className="search" aria-label="Search and contents">
       <div className="search-top"><SearchBar state={search} change={setSearch} input={input} hint="Name or code"/></div>
       <div className="scrolls">{isLooking(search)
-        ? <Results state={search} change={setSearch} define={() => go("definitions")}/>
+        ? <Results state={search} change={setSearch} define={() => go("definitions", search.text)}/>
         : <Contents dark={dark} off={off} toggle={toggle}/>}</div>
     </aside>
     <main className="workspace" id="main" aria-label="Graph and table" tabIndex={-1} ref={middle}><Work dark={dark} off={off} folded={folded} fold={() => setFolded(!folded)}/><Toast/></main>

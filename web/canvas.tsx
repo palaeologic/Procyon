@@ -287,8 +287,8 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
   const ways = useMemo(() => alone ? waysFrom(work, inOrder(pages.flatMap(page => page.data?.groups ?? [])), explorer.filters) : [], [alone, work, pages, explorer.filters]);
 
   // Cytoscape calls back long after a render, so it always looks up the latest one here.
-  const latest = useRef({ explorer, drawn, path, ways });
-  latest.current = { explorer, drawn, path, ways };
+  const latest = useRef({ explorer, drawn, path, ways, selected });
+  latest.current = { explorer, drawn, path, ways, selected };
   const activate = (id: string | undefined) => {
     const { explorer, drawn, ways } = latest.current;
     const way = ways.find(one => id?.endsWith(one.id));
@@ -313,12 +313,15 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
     cy.on("mouseover", "node, edge", event => setPointed(event.target.id()));
     cy.on("mouseout", "node, edge", () => setPointed(undefined));
     cy.on("dragfree", "node", event => { if (!event.target.hasClass("way")) latest.current.explorer.move(event.target.id().slice(2), { ...event.target.position() }); });
-    // A panel that opens or closes leaves the middle of the view where it is.
+    let corner: { left: number; top: number } | undefined;
     const watch = new ResizeObserver(() => {
-      const [width, height] = [cy.width(), cy.height()];
       cy.resize();
-      if (moved.current) cy.panBy({ x: (cy.width() - width) / 2, y: (cy.height() - height) / 2 });
-      else fitGraph(cy, false, latest.current.path);
+      if (!cy.width()) return;
+      // When a panel opens or closes, nothing on the screen moves for whoever has chosen a view.
+      const { left, top } = box.current!.getBoundingClientRect();
+      if (!moved.current) fitGraph(cy, false, latest.current.path);
+      else if (corner) { cy.panBy({ x: corner.left - left, y: corner.top - top }); reveal(cy, latest.current.selected); }
+      corner = { left, top };
     });
     watch.observe(box.current!);
     return () => { watch.disconnect(); cy.destroy(); graph.current = undefined; };
@@ -336,13 +339,15 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
     shown.current = path;
     if (extent !== shape.current || newPath) {
       shape.current = extent;
-      moved.current = false;
       setFocused(undefined);
       // Fit to where things are going, not to where they are while they move.
-      const timer = setTimeout(() => fitGraph(cy, !first && !calm(), path), first || calm() ? 0 : 240);
+      const timer = setTimeout(() => { moved.current = false; fitGraph(cy, !first && !calm(), path); }, first || calm() ? 0 : 240);
       return () => clearTimeout(timer);
     }
   }, [work, drawn, lines, lookOf, dark, path, ways]);
+
+  // What someone selects in a list or in the details is in view here too.
+  useEffect(() => { if (reveal(graph.current!, selected)) moved.current = true; }, [selected]);
 
   // Pointing and moving happen many times a second, so each touches only what it marks.
   useMark(graph, "selected", chosen, drawn);
@@ -373,11 +378,8 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
     setMoving({ id, begun: true });
   };
   const focus = (id: string) => {
-    const cy = graph.current!;
     setFocused(id);
-    const element = cy.getElementById(id);
-    const { x1, x2, y1, y2 } = element.renderedBoundingBox();
-    if (x1 < 20 || y1 < 20 || x2 > cy.width() - 20 || y2 > cy.height() - 20) { moved.current = true; cy.center(element); }
+    if (reveal(graph.current!, id)) moved.current = true;
   };
 
   function onKeyDown(event: KeyboardEvent) {
@@ -428,6 +430,17 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
     {line && <p className="readout">{line}</p>}
     <p className="unseen" aria-live="polite">{spoken}</p>
   </div>;
+}
+
+/** Moves the view as far as it takes to see an item, and says whether it had to. */
+function reveal(cy: Core, id?: string): boolean {
+  const element = cy.getElementById(id ?? "");
+  if (element.empty() || !cy.width()) return false;
+  const { x1, x2, y1, y2 } = element.renderedBoundingBox(), edge = 4;
+  const missing = (low: number, high: number, size: number) => low < edge ? edge - low : Math.min(size - edge - high, 0);
+  const [x, y] = [missing(x1, x2, cy.width()), missing(y1, y2, cy.height())];
+  if (x || y) cy.panBy({ x, y });
+  return !!(x || y);
 }
 
 /** Keeps one mark on the elements it belongs to, and takes it off again. A link brings the records at its ends with it. */

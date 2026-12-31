@@ -419,4 +419,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
   .top nav button { padding: 6px 8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-@media (forced-colors: active) { .button, .kind { border: 1px solid; } .mark { forced-color-adjust: none; } }
+@media (forced-colors: active) {
+  .button, .kind { border: 1px solid; }
+  :is(.top nav, .panels) [aria-current], .button[aria-pressed="true"], .item-row[aria-current], .record[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .mark { forced-color-adjust: none; }
+}

@@ -40,6 +40,8 @@ function Shell({ signOut }: { signOut: () => void }) {
   const [panel, setPanel] = useState<Panel>("graph");
   const [search, setSearch] = useState<SearchState>({ text: "" });
   const [asking, setAsking] = useState(nothingAsked);
+  /** What to look for in the definitions, when a search among the records found nothing. */
+  const [finding, setFinding] = useState("");
   const [about, setAbout] = useState(false);
   const [missing, setMissing] = useState(false);
   const [dark, toggleTheme] = useTheme();
@@ -47,6 +49,7 @@ function Shell({ signOut }: { signOut: () => void }) {
   // With nothing on the graph there is nothing to keep, so move to the new version without asking.
   useEffect(() => { if (outdated && !work) update(); }, [outdated, work, update]);
 
+  const go = useCallback((place: Section, text = "") => { setFinding(text); setSection(place); }, []);
   const openRecord = useCallback((item: Item) => { setSection("explore"); openItem(item); }, [openItem]);
   const ask = useCallback((next: Partial<Asking>) => setAsking(old => ({ ...old, ...next })), []);
   const openSaved = useCallback((view: View) => { setSection("explore"); void openView(view); }, [openView]);
@@ -70,7 +73,7 @@ function Shell({ signOut }: { signOut: () => void }) {
       <header className="top">
         <div className="brand"><Logo/><b title={session.title}>{session.title}</b></div>
         <nav aria-label="Sections">{SECTIONS.filter(([key]) => (key !== "saved" || can("save")) && (key !== "query" || can("query"))).map(([key, label, icon]) =>
-          <button key={key} type="button" title={label} aria-current={section === key ? "page" : undefined} onClick={() => setSection(key)}><Icon name={icon}/><span>{label}</span></button>)}</nav>
+          <button key={key} type="button" title={label} aria-current={section === key ? "page" : undefined} onClick={() => go(key)}><Icon name={icon}/><span>{label}</span></button>)}</nav>
         <Freshness onClick={() => setAbout(true)}/>
         <Button icon={dark ? "sun" : "moon"} label={dark ? "Use the light theme" : "Use the dark theme"} hideLabel kind="quiet" onClick={toggleTheme}/>
         {session.mode !== "local" && <span className="person">{session.name}</span>}
@@ -81,10 +84,10 @@ function Shell({ signOut }: { signOut: () => void }) {
       {missing && <div className="banner" role="alert"><span>That view isn't available. It may have been deleted, or it starts from something you can't see.</span><Button label="Close" onClick={() => setMissing(false)}/></div>}
       {section === "explore" && work && <nav className="panels" aria-label="Panels">{PANELS.filter(([key]) => key !== "details" || explorer.selection).map(([key, label, icon]) =>
         <button key={key} type="button" aria-current={panel === key ? "true" : undefined} onClick={() => setPanel(key)}><Icon name={icon}/>{label}</button>)}</nav>}
-      {section === "explore" && <Explore dark={dark} panel={panel} setPanel={setPanel} search={search} setSearch={change} go={setSection}/>}
+      {section === "explore" && <Explore dark={dark} panel={panel} setPanel={setPanel} search={search} setSearch={change} go={go}/>}
       {section === "ask" && <Ask state={asking} change={ask} open={openRecord} dark={dark}/>}
       {section === "query" && <Expert queries={queries} open={openRecord}/>}
-      {section === "definitions" && <Definitions dark={dark} browse={browse}/>}
+      {section === "definitions" && <Definitions dark={dark} browse={browse} find={finding}/>}
       {section === "saved" && <Saved open={openSaved}/>}
       {(session.notice || session.mode === "local") && <footer className="bottom"><span>{session.notice ?? "Only you can see this, and only on this computer. Nothing is kept when you stop Procyon."}</span><a href="/licences.txt" target="_blank" rel="noreferrer">Licences</a></footer>}
     </div>
