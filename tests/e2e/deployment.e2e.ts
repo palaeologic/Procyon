@@ -118,6 +118,13 @@ async function signIn(page: Page) {
   await expect(page.getByRole("heading", { name: "What are you looking for?" })).toBeVisible();
 }
 
+/** Asks once more after access has ended, which the page then notices. A question on its way may have told it already, and with the data goes the field. */
+async function losesAccess(page: Page, text: string) {
+  const nothing = page.getByRole("heading", { name: "There is nothing here for you yet" });
+  await Promise.race([search(page).fill(text).catch(() => undefined), nothing.waitFor()]);
+  await expect(nothing).toBeVisible();
+}
+
 test("someone signs in through the provider, and a shared link survives the trip", async ({ page, context }) => {
   await page.goto("/#view=" + "x".repeat(43));
   await expect(page.getByRole("heading", { name: "Test explorer" })).toBeVisible();
@@ -160,8 +167,7 @@ test("access follows the file: less than everything means nothing on a dedicated
   await expect(details(page)).toContainText("Recorded receptor link");
   try {
     allow("definitions", "set-a", "set-a-calculated");
-    await search(page).fill("receptor");
-    await expect(page.getByRole("heading", { name: "There is nothing here for you yet" })).toBeVisible();
+    await losesAccess(page, "receptor");
     await expect(page.locator("body")).not.toContainText("Target 014");
   } finally {
     allow(...EVERYTHING);
@@ -242,7 +248,6 @@ test("live databases take the place of a release, under the same access rules", 
   await find(page, "Second tube");
   await expect(details(page).getByRole("heading", { name: "Second tube" })).toBeVisible();
   allow();
-  await search(page).fill("tube");
-  await expect(page.getByRole("heading", { name: "There is nothing here for you yet" })).toBeVisible();
+  await losesAccess(page, "tube");
   for (const line of log.trim().split("\n")) expect(JSON.parse(line)).toMatchObject({ event: "started" });
 });

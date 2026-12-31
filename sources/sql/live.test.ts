@@ -99,6 +99,8 @@ describe.each(KINDS)("a live %s database", kind => {
       copy = await released(made.map(({ address }) => address), mapping);
       everything = (copy.answer({ v: 1, op: "search", input: { text: "", category: "entity", limit: 500 } }) as Reply<"search">).data!.items;
     }, 60_000);
+    // Each database holds up to ten connections, and a server has no room for all of these at once.
+    afterAll(clean);
     const same = async <K extends Op>(op: K, input: Inputs[K]) => {
       const answer = copy.answer({ v: 1, op, input }) as Reply<K>;
       expect({ input, ...said(await ask(live, op, input)) as object }).toEqual({ input, ...said(answer) as object });
