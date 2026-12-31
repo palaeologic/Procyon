@@ -71,7 +71,7 @@ describe("a question in words", () => {
 
   test("uses the direction the definitions allow", () => {
     expect(read("receptors with a recorded link from a target")).toEqual({ type: "Receptor", where: [{ predicate: "recorded", direction: "in", type: "Target" }] });
-    expect(read("receptors with a recorded link to a target")).toHaveProperty("problem");
+    expect(read("receptors with a recorded link to a target")).toEqual({ problem: "Receptor records have no link called “Recorded link” like that. It leads from Target to Receptor." });
   });
 
   test("never picks a winner when several links fit, and says what would settle it", () => {

@@ -48,7 +48,9 @@ export function countInWords({ question, counting: { measure, of, by, keep } }: 
   const group = (grouping: Grouping) => {
     const name = groupName(grouping, schema, question), links = (grouping.along ?? []).map(({ predicate, direction }) => labelOf(schema, predicate) + (direction === "in" ? " from another record" : ""));
     const small = grouping.by === "class" || grouping.by === "value" && grouping.per ? name[0].toLowerCase() + name.slice(1) : name;
-    return `${small}${links.length && links.at(-1) !== name ? ` (${links.join(", then ")})` : ""}`;
+    // A link that is called like the class it leads to needn't be named as well. After the name of a class there can be its source.
+    const same = links.length === 1 && (name === links[0] || name.startsWith(links[0] + " ("));
+    return `${small}${links.length && !same ? ` (${links.join(", then ")})` : ""}`;
   };
   const what = of ? measureName(measure, dates, labelOf(schema, of)) : "Number";
   const kept = keep && ` Only groups with ${keep.test === "from" ? "at least" : "at most"} ${keep.value} ${keep.measure === "records" ? "records" : `as their ${measureName(keep.measure, dates).toLowerCase()}`}.`;

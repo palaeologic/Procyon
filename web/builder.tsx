@@ -1,45 +1,78 @@
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { LIMITS, type Condition, type Item, type LinkCondition, type ValueCondition } from "../contract/explorer";
 import { useAnswer, useData } from "./data";
-import { Button, ItemRow, ListState } from "./parts";
-import { attributes, farClass, isLink, options, VALUE_TESTS, type Question, type Schema } from "./question";
+import { Button, Icon, ItemRow, ListState } from "./parts";
+import { attributes, farClass, isLink, joint, options, VALUE_TESTS, type Question, type Schema } from "./question";
+import { number } from "./words";
 
 /** How many conditions a question has, nested ones included. */
 export const size = (where: Condition[]): number => where.reduce((sum, one) => sum + 1 + (isLink(one) ? size(one.where ?? []) : 0), 0);
 
+const SEVERAL = "In several sources", OTHERS = "Broader or calculated";
+
+/** A menu of classes, in the colour and with the mark of the class that the sentence is about. With several sources, each has its own part of the menu. */
+export function ClassMenu({ schema, id, label, value, about = value, counts, change, children }: {
+  schema: Schema; id?: string; label?: string; value: string; about?: string; counts?: boolean; change: (value: string) => void; children?: ReactNode;
+}) {
+  const { origins, apart } = useData();
+  const groups = useMemo(() => {
+    const places = new Map<string, string>();
+    for (const { name, classes } of origins) for (const { item } of classes) places.set(item.id, places.has(item.id) ? SEVERAL : name);
+    const classes = schema.classes.filter(({ records }) => records > 0);
+    return [...origins.map(({ name }) => name), SEVERAL, OTHERS].map(name => ({ name, classes: classes.filter(({ item }) => (places.get(item.id) ?? OTHERS) === name) })).filter(({ classes }) => classes.length);
+  }, [schema, origins]);
+  const list = (classes: Schema["classes"]) => classes.map(({ item, records }) => {
+    const source = apart(item);
+    return <option key={item.id} value={item.id}>{item.label}{source && `, ${source}`}{counts && ` (${number(records)})`}</option>;
+  });
+  return <ClassChip type={about}><select id={id} aria-label={label} value={value} onChange={event => change(event.target.value)}>
+    {children}{groups.length > 1 && origins.length > 1 ? groups.map(({ name, classes }) => <optgroup key={name} label={name}>{list(classes)}</optgroup>) : groups.map(({ classes }) => list(classes))}
+  </select></ClassChip>;
+}
+
+/** Something in the colour and with the mark of a class. */
+function ClassChip({ type, children }: { type?: string; children: ReactNode }) {
+  const { lookOf } = useData();
+  const { ink, fill, darkInk, darkFill, icon } = lookOf({ category: "entity", type } as Item);
+  return <span className="class-chip" style={{ "--ink": ink, "--fill": fill, "--dark-ink": darkInk, "--dark-fill": darkFill } as CSSProperties}><Icon name={icon} size={17}/>{children}</span>;
+}
+
 interface Props { schema: Schema; where: Condition[]; type?: string; depth: number; room: number; names: Map<string, string>; change: (where: Condition[]) => void }
 
-/** Conditions on one kind of record. A link condition can hold more conditions, on the records it leads to. */
+/** Conditions on one kind of record, each on a line that reads on from the one before. A link can have more conditions, on the records it leads to. */
 export function Conditions({ schema, where, type, depth, room, names, change }: Props) {
-  const links = options(schema, type);
-  const values = attributes(schema, type);
+  const links = options(schema, type), values = attributes(schema, type);
+  /** A new condition starts with what the definitions say these records have, and among links with the most common one. */
+  const likely = ({ term, direction }: typeof links[number]) => (direction === "out" && term.from.length ? 2e9 : direction === "in" && term.to.length ? 1e9 : 0) + term.links;
   const replace = (place: number, next?: Condition) => change(where.flatMap((one, i) => i !== place ? [one] : next ? [next] : []));
-  return <div className="conditions">
-    {where.map((condition, i) => <div className="condition" key={i}>
-      {isLink(condition) ? <LinkRow {...{ schema, condition, links, depth, room, names }} change={next => replace(i, next)}/>
-        : <ValueRow condition={condition} values={values} change={next => replace(i, next)}/>}
+  return <>
+    {where.map((condition, i) => <div className="ask-line" key={i}>
+      <span className="joint">{joint(where, i)}</span>
+      {isLink(condition) ? <LinkFields {...{ schema, condition, links, depth, room, names }} change={next => replace(i, next)}/>
+        : <ValueFields condition={condition} values={values} change={next => replace(i, next)}/>}
       <Button icon="close" label="Remove this condition" hideLabel kind="quiet" onClick={() => replace(i)}/>
     </div>)}
-    {room > 0 && <div className="row">
+    {room > 0 && links.length + values.length > 0 && <div className={depth ? "ask-line adding theirs" : "ask-line adding"}><span/><div className="fields">
       {links.length > 0 && <Button icon="add" label={depth ? "And a link of theirs" : "Add a link"} kind="text" onClick={() => {
-        const { term, direction } = links[0];
+        const { term, direction } = links.reduce((best, one) => likely(one) > likely(best) ? one : best);
         change([...where, { predicate: term.item.id, direction }]);
       }}/>}
       {values.length > 0 && <Button icon="add" label={depth ? "And an attribute of theirs" : "Add an attribute"} kind="text"
-        onClick={() => change([...where, { predicate: values[0].item.id, test: "present" }])}/>}
-    </div>}
-  </div>;
+        onClick={() => change([...where, { predicate: (values.find(({ from }) => from.length) ?? values[0]).item.id, test: "present" }])}/>}
+    </div></div>}
+  </>;
 }
 
-function LinkRow({ schema, condition, links, depth, room, names, change }: Omit<Props, "where" | "type" | "change"> & {
+function LinkFields({ schema, condition, links, depth, room, names, change }: Omit<Props, "where" | "type" | "change"> & {
   condition: LinkCondition; links: ReturnType<typeof options>; change: (next: LinkCondition) => void;
 }) {
+  const { apart } = useData();
   const { predicate, direction, count = 1, type, item, where = [] } = condition;
   const [picking, setPicking] = useState(false);
   const term = links.find(one => one.term.item.id === predicate && one.direction === direction)?.term;
-  const far = type ?? (term && farClass(term, direction));
+  const leads = term && farClass(term, direction), far = type ?? leads, any = schema.classes.find(({ item }) => item.id === leads)?.item, source = any && apart(any);
   const none = count === "none";
-  return <div className="link-row">
+  return <div className="condition">
     <div className="fields">
       <select aria-label="How many" value={none ? "none" : "some"} onChange={event => change({ ...condition, count: event.target.value === "none" ? "none" : 1 })}>
         <option value="some">at least</option><option value="none">no</option></select>
@@ -48,14 +81,15 @@ function LinkRow({ schema, condition, links, depth, room, names, change }: Omit<
       <select aria-label="Link" value={direction + predicate} onChange={event => {
         const next = links.find(one => one.direction + one.term.item.id === event.target.value)!;
         change({ predicate: next.term.item.id, direction: next.direction, count });
-      }}>{links.map(({ term, direction }) => <option key={direction + term.item.id} value={direction + term.item.id}>{term.item.label}{direction === "in" ? " (from another record)" : ""}</option>)}</select>
-      <span>{direction === "out" ? "to" : "from"}</span>
-      {item ? <span className="picked">{names.get(item)}<Button icon="close" label="Any record" hideLabel kind="quiet" onClick={() => change({ ...condition, item: undefined })}/></span>
-        : <select aria-label="Class at the other end" value={picking ? "one" : type ?? ""} onChange={event => {
-          setPicking(event.target.value === "one");
-          if (event.target.value !== "one") change({ ...condition, type: event.target.value || undefined });
-        }}><option value="">any record</option>{schema.classes.filter(one => one.records > 0).map(one => <option key={one.item.id} value={one.item.id}>{one.item.label}</option>)}
-          <option value="one">one record…</option></select>}
+      }}>{(["out", "in"] as const).map(way => links.some(({ direction }) => direction === way) && <optgroup key={way} label={way === "out" ? "From these records" : "To these records"}>
+        {links.filter(({ direction }) => direction === way).map(({ term: { item } }) => <option key={item.id} value={way + item.id}>{item.label}</option>)}</optgroup>)}</select>
+      {/* "Recorded receptor link" already says that it is one. */}
+      <span>{/links?$/i.test(term?.item.label ?? "") ? "" : count === 1 ? "link " : "links "}{direction === "out" ? "to" : "from"}</span>
+      {item ? <><ClassChip type={far}><b>{names.get(item)}</b></ClassChip><Button icon="close" label="Any record" hideLabel kind="quiet" onClick={() => change({ ...condition, item: undefined })}/></>
+        : <ClassMenu schema={schema} label="Class at the other end" value={picking ? "one" : type ?? ""} about={far} change={value => {
+          setPicking(value === "one");
+          if (value !== "one") change({ ...condition, type: value || undefined });
+        }}><option value="">any {any ? any.label + (source ? `, ${source}` : "") : "record"}</option><option value="one">one record…</option></ClassMenu>}
     </div>
     {picking && !item && <RecordPicker type={far} onPick={found => { names.set(found.id, found.label); setPicking(false); change({ ...condition, type: undefined, item: found.id }); }}/>}
     {!none && depth + 1 < LIMITS.nesting && (where.length > 0 || room > 0) && <Conditions {...{ schema, where, type: far, room, names }} depth={depth + 1}
@@ -63,9 +97,9 @@ function LinkRow({ schema, condition, links, depth, room, names, change }: Omit<
   </div>;
 }
 
-function ValueRow({ condition, values, change }: { condition: ValueCondition; values: ReturnType<typeof attributes>; change: (next: ValueCondition) => void }) {
+function ValueFields({ condition, values, change }: { condition: ValueCondition; values: ReturnType<typeof attributes>; change: (next: ValueCondition) => void }) {
   const compares = condition.test !== "present" && condition.test !== "absent";
-  return <div className="fields">
+  return <div className="condition"><div className="fields">
     <select aria-label="Attribute" value={condition.predicate} onChange={event => change({ ...condition, predicate: event.target.value })}>
       {values.map(({ item }) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
     <select aria-label="Comparison" value={condition.test} onChange={event => {
@@ -74,7 +108,7 @@ function ValueRow({ condition, values, change }: { condition: ValueCondition; va
     }}>{VALUE_TESTS.map(([test, words]) => <option key={test} value={test}>{words}</option>)}</select>
     {compares && <input aria-label="Value" value={condition.value ?? ""} maxLength={LIMITS.text} placeholder="Value, or a date like 2026-12-30"
       onChange={event => change({ ...condition, value: event.target.value })}/>}
-  </div>;
+  </div></div>;
 }
 
 /** Finds one record by name. */
@@ -92,7 +126,8 @@ export function RecordPicker({ type, onPick, label = "Find a record" }: { type?:
   </div>;
 }
 
-export function useNames() {
-  return useRef(new Map<string, string>()).current;
+/** Starts with the class of most records. A broader one would only repeat those of its narrower classes. */
+export function emptyQuestion({ classes }: Schema): Question {
+  const broader = new Set(classes.flatMap(({ broader }) => broader)), wide = (one: typeof classes[number]) => Number(broader.has(one.item.id));
+  return { type: [...classes].sort((a, b) => wide(a) - wide(b) || b.records - a.records)[0].item.id, where: [] };
 }
-export const emptyQuestion = (schema: Schema): Question => ({ type: [...schema.classes].sort((a, b) => b.records - a.records)[0]?.item.id ?? "", where: [] });

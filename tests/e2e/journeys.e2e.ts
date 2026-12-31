@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./demo";
-import { details, find, graph, results, search, section } from "./parts";
+import { answer, details, find, graph, question, results, search, section } from "./parts";
 
 async function openTarget(page: Page) {
   await page.getByRole("button", { name: /Try Target 014/ }).click();
@@ -70,11 +70,12 @@ test("a question in plain words is answered in at most twelve steps, and asks ba
   await hands.click(page.getByRole("main").getByRole("button", { name: "Ask", exact: true }));
   await expect(page.getByRole("alert")).toContainText("Which one do you mean?");
   await hands.click(page.getByRole("button", { name: "Target records with at least 14 Recorded receptor links to Receptor records" }));
-  const answer = page.getByRole("region", { name: "Answer" });
-  await expect(answer.getByRole("row", { name: /Target 014/ })).toContainText("26");
+  await expect(question(page)).toHaveText("Target records with at least 14 Recorded receptor links to Receptor records");
+  await expect(answer(page).getByRole("row", { name: /Target 014/ })).toContainText("26");
   await page.getByText("Show the request").click();
   await expect(page.locator("pre")).toContainText("\"op\": \"pattern\"");
-  await hands.click(answer.getByRole("button", { name: "Target 014" }));
+  await page.keyboard.press("Escape");
+  await hands.click(answer(page).getByRole("button", { name: "Target 014" }));
   await expect(details(page).getByRole("heading", { name: "Target 014" })).toBeVisible();
   expect(hands.count).toBeLessThanOrEqual(12);
 });

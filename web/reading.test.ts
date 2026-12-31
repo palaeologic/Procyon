@@ -78,10 +78,9 @@ describe("a word that isn't a name here", () => {
 
   test("that many names have is shown with the closest ones", () => {
     const many: Schema = { ...schema, classes: Array.from({ length: 2000 }, (_, i) => ({ ...schema.classes[0], item: { ...schema.classes[0].item, id: "c" + i, label: `Kind ${i} of cell` } })) };
-    const start = performance.now(), { problem, names } = read("Which cells have a link?", many) as Confused;
+    const { problem, names } = read("Which cells have a link?", many) as Confused;
     expect(problem).toBe("“cells” isn't a name here. It is a part of 2000 names. These are the closest:");
     expect(names).toHaveLength(8);
-    expect(performance.now() - start).toBeLessThan(1000);
   });
 });
 
@@ -108,6 +107,13 @@ describe("two classes of the same name", () => {
 test("asking where records are leads to the map, also after a question back", () => {
   expect(ask("Where are the samples?")).toEqual({ question: { type: "Sample", where: [] }, map: true });
   expect(confused("Where are all the cell types?").choices).toEqual([{ question: { type: "Book", where: [] }, map: true }, { question: { type: "Lab", where: [] }, map: true }]);
+});
+
+test("thousands of names don't hold up the page", () => {
+  const many: Schema = { ...schema, classes: [...schema.classes, ...Array.from({ length: 5000 }, (_, i) => ({ ...schema.classes[0], item: { ...schema.classes[0].item, id: "c" + i, label: `Resting cell of kind ${i}` } }))] };
+  const start = performance.now();
+  expect(examplesFor(many).length).toBeGreaterThan(2);
+  expect(performance.now() - start).toBeLessThan(500);
 });
 
 test("every example is understood at once, and has an answer", () => {

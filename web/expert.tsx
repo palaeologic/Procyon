@@ -159,7 +159,7 @@ const Shown = memo(function Shown({ result, open, area }: { result: Result; open
   const table = "rows" in result, whole = table ? result.rows.length : result.text.length;
   const cut = table ? Math.min(parts * ROWS, whole) : parts * TEXT >= whole ? whole : result.text.lastIndexOf("\n", parts * TEXT) + 1 || parts * TEXT;
   return <>
-    {whole > 0 && <div className="pane-body" role="region" aria-label={table ? "Rows" : "Text"} tabIndex={0}>{!table ? <Text text={result.text.slice(0, cut)} file={result.file} open={open}/> : <table className="numbered">
+    {whole > 0 && <div className="pane-body" role="region" aria-label={table ? "Rows" : "Text"} tabIndex={0}>{!table ? <Text text={result.text.slice(0, cut)} file={result.file} open={open}/> : <table className="wide numbered">
       <thead><tr>{result.names.map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
       {Array.from({ length: Math.ceil(cut / ROWS) }, (_, i) => <Rows key={i} names={result.names} rows={result.rows.slice(i * ROWS, (i + 1) * ROWS)} open={open}/>)}</table>}</div>}
     {cut < whole && <div className="pane-foot" role="status"><span>{table ? `Showing the first ${number(cut)} of ${number(whole)} rows` : "Showing the first part"}</span><Button label="Show more" onClick={() => setParts(parts + 1)}/></div>}

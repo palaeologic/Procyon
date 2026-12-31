@@ -56,9 +56,9 @@ export const withNoun = (label: string, noun: string, many: boolean) =>
 /** "An Antibody", but "a Unit": by the first letter, except where it sounds different. */
 const a = (name: string) => `${/^(?!uni|use|eu|one)[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
 
-/** Conditions in one sentence: "with 2 links, and no other link, and where Status is new". */
-const joined = (where: Condition[], say: (one: Condition) => string, and: string) => where.map((one, i) =>
-  (i ? and : " ") + (i && isLink(where[i - 1]) === isLink(one) ? "" : isLink(one) ? "with " : "where ") + say(one)).join("");
+/** The word before a condition, so that all of them read as one sentence: "with 2 links, and no other link, and where Status is new". */
+export const joint = (where: Condition[], i: number) => i && isLink(where[i - 1]) === isLink(where[i]) ? "and" : (i ? "and " : "") + (isLink(where[i]) ? "with" : "where");
+const joined = (where: Condition[], say: (one: Condition) => string, comma = "") => where.map((one, i) => `${i ? comma : ""} ${joint(where, i)} ${say(one)}`).join("");
 
 /** One sentence that means exactly what the question asks. */
 export function inWords({ type, where }: Question, schema: Schema, names: ReadonlyMap<string, string> = new Map()): string {
@@ -69,9 +69,9 @@ export function inWords({ type, where }: Question, schema: Schema, names: Readon
     const many = typeof count === "number" && count > 1, name = withNoun(label(predicate), "link", many);
     const end = item ? label(item) : type ? many ? withNoun(label(type), "record", true) : a(label(type)) : "";
     const link = count === "none" ? `no ${name}` : many ? `at least ${count} ${name}` : a(name);
-    return `${link}${end ? ` ${direction === "out" ? "to" : "from"} ${end}` : direction === "in" ? " from another record" : ""}${joined(where, condition, " and ")}`;
+    return `${link}${end ? ` ${direction === "out" ? "to" : "from"} ${end}` : direction === "in" ? " from another record" : ""}${joined(where, condition)}`;
   };
-  return withNoun(label(type), "record", true) + joined(where, condition, ", and ");
+  return withNoun(label(type), "record", true) + joined(where, condition, ",");
 }
 
 export const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -100,10 +100,9 @@ export function markNames(input: string, schema: Schema) {
   };
   schema.classes.forEach(({ item }) => add("c", item));
   schema.relationships.forEach(({ item, literal }) => add(literal ? "a" : "r", item));
-  const known = [...names.values()].sort((a, b) => b.item.label.length - a.item.label.length).map(named => ({
-    // Also for several of them: samples, antibodies, analyses.
-    ...named, words: `${escape(typed(fold(named.item.label))).replace(/y$/, "(?:y|ie)").replace(/is$/, "(?:is|es)")}(?:e?s)?`,
-  }));
+  // Also for several of them: samples, antibodies, analyses. All but the last two letters stay the same, so most names can be ruled out quickly.
+  const known = [...names.values()].map(named => ({ ...named, name: typed(fold(named.item.label)) })).filter(({ name }) => text.includes(name.slice(0, -2)))
+    .sort((a, b) => b.name.length - a.name.length).map(named => ({ ...named, words: `${escape(named.name).replace(/y$/, "(?:y|ie)").replace(/is$/, "(?:is|es)")}(?:e?s)?` }));
   const mark = (from: number, said: string): string => {
     const { sign, item, ids } = known[from], next = known.findIndex(({ words }, i) => i > from && new RegExp(`^${words}$`, "u").test(said));
     const or = next < 0 ? {} : { or: mark(next, said) };
@@ -175,6 +174,14 @@ function value(clause: string, at: At, type: string, schema: Schema): ValueCondi
   return { predicate, test: contains ? "contains" : from ? "from" : to ? "to" : "is", value: unmark(text, at) };
 }
 
+/** Why no link fits, and where the one that was named belongs. */
+function missing(schema: Schema, type: string, relationship?: Named, target?: Named): string {
+  const label = (id: string) => schema.classes.find(({ item }) => item.id === id)?.item.label ?? id, records = withNoun(label(type), "record", true);
+  if (!relationship) return `No link in the definitions joins ${records} and ${withNoun(target!.item.label, "record", true)}.`;
+  const ends = schema.relationships.filter(({ item, from, to }) => relationship.ids.includes(item.id) && from.length && to.length).map(({ from, to }) => `from ${from.map(label).join(" or ")} to ${to.map(label).join(" or ")}`);
+  return `${records} have no link called “${relationship.item.label}”${target ? ` like that` : ""}.${ends.length ? ` It leads ${ends.join(", and ")}.` : ""}`;
+}
+
 /** One condition, or several when the words fit more than one relationship. */
 function link(clause: string, at: At, type: string, schema: Schema): LinkCondition | LinkCondition[] | Misread {
   const parts = LINK.exec(clause);
@@ -198,6 +205,6 @@ function link(clause: string, at: At, type: string, schema: Schema): LinkConditi
     direction === "out" || !all.some(other => other.term === term && other.direction === "out")).map(({ term, direction, far }): LinkCondition => ({
     predicate: term.item.id, direction, ...(far ? { type: far } : {}), ...(count === 1 ? {} : { count }),
   }));
-  if (!readings.length) return { problem: `No link in the definitions fits “${clause}”.` };
+  if (!readings.length) return { problem: missing(schema, type, relationship, target) };
   return readings.length === 1 ? readings[0] : readings;
 }

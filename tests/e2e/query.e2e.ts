@@ -2,15 +2,13 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./demo";
+import { answer, details, section } from "./parts";
 import { check } from "./rules";
 
-const go = (page: Page, name: string) => page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name }).click();
 const box = (page: Page, language = "SPARQL") => page.getByRole("textbox", { name: language + " query" });
 /** Examples stand where the answer will be. As soon as there is a query, they are a menu above it. */
 const cards = (page: Page) => page.getByRole("region", { name: "Examples" }).getByRole("button");
 const menu = (page: Page) => page.getByRole("combobox", { name: "Examples" });
-const answer = (page: Page) => page.getByRole("region", { name: "Answer" });
-const details = (page: Page) => page.getByRole("complementary", { name: "Details" });
 async function ask(page: Page, query: string, language = "SPARQL") {
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: language }).click();
   await box(page, language).fill(query);
@@ -22,7 +20,7 @@ const ENDLESS = `SELECT (COUNT(*) AS ?n) { ${"abcdefgh".replace(/./g, "?$&1 ?$&2
 
 test("a query written by keyboard leads to a record, and is still there afterwards", async ({ page, as }) => {
   await as("Reader");
-  await go(page, "Query");
+  await section(page, "Query").click();
   await box(page).focus();
   // Lines stay in place without typing any spaces. Tab leaves the box, as everywhere.
   for (const line of ["SELECT ?record {", "{", `?record ${LABEL} "Target 014"`, "}"]) {
@@ -45,7 +43,7 @@ test("a query written by keyboard leads to a record, and is still there afterwar
   await answer(page).getByRole("button", { name: "Target 014" }).click();
   await expect(details(page).getByRole("heading", { name: "Target 014" })).toBeVisible();
 
-  await go(page, "Query");
+  await section(page, "Query").click();
   await expect(box(page)).toHaveValue(query);
   await expect(answer(page).getByRole("heading", { name: "1 row" })).toBeVisible();
   // An example takes the place of what was there, and undo brings it back.
@@ -61,7 +59,7 @@ test("a query written by keyboard leads to a record, and is still there afterwar
 
 test("every example has an answer, and what is in it opens in Explore", async ({ page, as }) => {
   await as("Reader");
-  await go(page, "Query");
+  await section(page, "Query").click();
   for (const language of ["SPARQL", "GraphQL"]) {
     await page.getByRole("group", { name: "Language" }).getByRole("button", { name: language }).click();
     await expect(cards(page)).toHaveCount(3);
@@ -83,7 +81,7 @@ test("every example has an answer, and what is in it opens in Explore", async ({
   await answer(page).getByRole("button", { name: /^target\d+$/ }).first().click();
   await expect(details(page).getByRole("heading", { name: /^Target \d+$/ })).toBeVisible();
   // A graph comes as text, and the addresses in it work too.
-  await go(page, "Query");
+  await section(page, "Query").click();
   await ask(page, `DESCRIBE ?record { ?record ${LABEL} "Target 014" }`);
   await answer(page).getByRole("button", { name: "https://example.org/procyon/demo/id/target014", exact: true }).first().click();
   await expect(details(page).getByRole("heading", { name: "Target 014" })).toBeVisible();
@@ -91,7 +89,7 @@ test("every example has an answer, and what is in it opens in Explore", async ({
 
 test("the editor numbers and colours the lines, and sends exactly what was typed", async ({ page, as }) => {
   await as("Reader");
-  await go(page, "Query");
+  await section(page, "Query").click();
   const query = `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n\t# <b>Größe</b> 🙂 &amp; ?no "colours" here\n\nSELECT ?name { ?x rdfs:label ?name . FILTER(STRLEN(?name) > 3 && ?name != "${"long ".repeat(40)}") }  \n`;
   const [request] = await Promise.all([page.waitForRequest("**/sparql"), ask(page, query)]);
   expect(request.postData()).toBe(query);
@@ -125,7 +123,7 @@ test("the editor numbers and colours the lines, and sends exactly what was typed
 
 test("the caret stays in view in a long query, and undo works letter by letter", async ({ page, as }) => {
   await as("Reader");
-  await go(page, "Query");
+  await section(page, "Query").click();
   const editor = page.locator(".editor"), lines = Array.from({ length: 200 }, (_, i) => `# line ${i + 1}`);
   await box(page).fill(lines.join("\n"));
   await editor.evaluate(editor => editor.scrollTo(0, 0));
@@ -142,7 +140,7 @@ test("the caret stays in view in a long query, and undo works letter by letter",
 
 test("the query and its answer are both in view, and the head of the rows stays in place", async ({ page, as }) => {
   await as("Reader");
-  await go(page, "Query");
+  await section(page, "Query").click();
   const rows = answer(page).getByRole("region", { name: "Rows" }), title = answer(page).getByRole("heading", { name: "450 rows" });
   for (const size of [{ width: 1200, height: 818 }, { width: 1000, height: 700 }]) {
     await page.setViewportSize(size);
@@ -168,7 +166,7 @@ const refused = (problems: string[], ...statuses: number[]) =>
 
 test("a mistake is explained with its place", async ({ page, as, problems }) => {
   await as("Reader");
-  await go(page, "Query");
+  await section(page, "Query").click();
   await ask(page, "SELECT ?s {\n  ?s a ?type\n  FILTER(?type = )\n}");
   await expect(page.getByRole("alert")).toContainText("The query can't be understood from ) on.");
   const wrong = page.locator(".editor .wrong");
@@ -196,13 +194,13 @@ test("a mistake is explained with its place", async ({ page, as, problems }) => 
 
 test("a long query can be stopped, and doesn't hold up anything else", async ({ page, as }) => {
   await as("Reader");
-  await go(page, "Query");
+  await section(page, "Query").click();
   await ask(page, ENDLESS);
   await expect(answer(page)).toContainText("Running…");
-  await go(page, "Definitions");
+  await section(page, "Definitions").click();
   await page.getByRole("region", { name: "Classes" }).getByRole("button", { name: "Target", exact: true }).click();
   await expect(details(page)).toContainText("records you can see");
-  await go(page, "Query");
+  await section(page, "Query").click();
   await expect(answer(page)).toContainText("Running…");
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(answer(page)).toHaveText("Stopped.");
@@ -213,7 +211,7 @@ test("a long query can be stopped, and doesn't hold up anything else", async ({ 
 
 test("a long list is shown part by part, and downloaded as a whole", async ({ page, as }) => {
   await as("Reader");
-  await go(page, "Query");
+  await section(page, "Query").click();
   await ask(page, "SELECT ?s ?p { ?s ?p ?o } LIMIT 450");
   const rows = answer(page).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
@@ -248,7 +246,7 @@ test("a long list is shown part by part, and downloaded as a whole", async ({ pa
 
 test("a program asks with a token made here, until its owner signs out", async ({ page, as, request }) => {
   await as("Reader");
-  await go(page, "Query");
+  await section(page, "Query").click();
   await box(page).fill("ASK { ?s ?p ?o }");
   const programs = page.getByRole("button", { name: "Ask from a program" });
   await programs.click();
@@ -274,7 +272,7 @@ test("a program asks with a token made here, until its owner signs out", async (
   await expect(page.getByRole("heading", { name: "Procyon demo" })).toBeVisible();
   expect((await program()).status()).toBe(401);
   await as("Reader");
-  await go(page, "Query");
+  await section(page, "Query").click();
   await expect(box(page)).toHaveValue("");
 });
 
@@ -291,7 +289,7 @@ test.describe("accessibility", () => {
     test.setTimeout(90_000);
     await page.emulateMedia({ colorScheme });
     await as("Reviewer");
-    await go(page, "Query");
+    await section(page, "Query").click();
     await expect(cards(page)).toHaveCount(3);
     await check(page, "empty");
     await ask(page, `SELECT ?record ?name { ?record ${LABEL} ?name } LIMIT 300`);
@@ -315,7 +313,7 @@ test.describe("accessibility", () => {
     await page.setViewportSize({ width: 320, height: 640 });
     await as("Reader");
     if (font === "a wide font") await page.addStyleTag({ content: "* { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }" });
-    await go(page, "Query");
+    await section(page, "Query").click();
     const fits = async () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
       expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("button, input, textarea, summary")].filter(element => element.offsetParent && !element.matches(".link"))

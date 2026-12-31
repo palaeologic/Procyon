@@ -2,14 +2,114 @@
 .pane { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--paper); }
 .pane-head, .pane-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 14px; border: solid var(--line); border-width: 0 0 1px; }
 .pane-head { min-height: 60px; }
-.pane-foot { justify-content: space-between; min-height: 42px; padding: 4px 14px; border-width: 1px 0 0; color: var(--muted); font-size: .87rem; }
+.pane-foot > :last-child { margin-left: auto; }
+.pane-foot { min-height: 42px; padding: 4px 14px; border-width: 1px 0 0; color: var(--muted); font-size: .87rem; }
 .pane-head > [role="status"] { flex: 1; }
+.pane-foot > .list-state { justify-content: flex-start; padding: 0; }
 .pane-head h2 { display: inline; }
 .pane-head .menu { width: 118px; border-color: var(--line); }
 .pane-body { position: relative; flex: 1; min-height: 0; overflow: auto; }
 .pane-body:focus-visible { outline-offset: -3px; }
 .pane-body th { position: sticky; top: 0; z-index: 1; background: var(--raised); }
 .pane-body :is(th, td) { padding: 7px 14px; }
+
+@media (max-width: 900px) {
+  /* Short lines, and the rest is a swipe away. */
+  .pane-body .wide { width: max-content; min-width: 100%; }
+  .pane-body .wide td { max-width: 260px; }
+}
+
+/* Ask: the question, before there is an answer. It looks like the first page of Explore. */
+.asking { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: clamp(28px, 9vh, 92px) 20px 0; background: radial-gradient(var(--dots) 1px, transparent 1.4px) 0 0 / 22px 22px, var(--base); }
+.asking > * { max-width: 860px; margin-inline: auto; }
+.asking > h1 { margin-bottom: 20px; font-size: 2rem; text-align: center; }
+.asking > h2 { margin-top: 34px; margin-bottom: 8px; font-size: .95rem; letter-spacing: 0; }
+.asking > .hint { margin-top: 12px; text-align: center; }
+.asking .search-bar .button { min-height: 40px; margin-right: 6px; padding: 6px 18px; }
+.ask-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+.ask-examples button, .asked-back button { min-height: 34px; padding: 5px 14px; border: 1px solid var(--line); border-radius: 17px; background: var(--paper); color: var(--muted); font-size: .92rem; text-align: left; }
+.ask-examples button:hover, .asked-back button:hover { border-color: var(--accent); }
+.ask-examples b { color: var(--text); font-weight: 600; }
+.asked-back { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 15px; background: var(--paper); box-shadow: var(--shadow); }
+.asked-back p { flex-basis: 100%; margin-bottom: 2px; font-weight: 560; }
+.asked-back button { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; border-color: var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 560; }
+.ask-card { display: grid; gap: 10px; margin-bottom: 60px; padding: 18px 16px 16px; border: 1px solid var(--line); border-radius: 15px; background: var(--paper); }
+.ask-card footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px -16px -16px; padding: 14px 16px; border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; background: var(--paper); }
+.ask-card footer p { flex: 1 1 260px; color: var(--muted); font-size: .92rem; }
+/* It stays in view below a long question. Without much room it would cover the rest. */
+@media (min-width: 901px) and (min-height: 700px) { .ask-card footer { position: sticky; bottom: 0; } }
+/* One condition: the word that joins it, what it says, and a way to take it back. */
+.ask-line { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; }
+.joint { padding-top: 7px; color: var(--muted); font-weight: 580; text-align: right; }
+.fields { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.fields select { field-sizing: content; }
+.fields input[type="number"] { width: 72px; }
+.condition { display: grid; gap: 8px; min-width: 0; }
+.condition > .ask-line { grid-template-columns: 54px minmax(0, 1fr) auto; padding-left: 8px; border-left: 2px solid var(--line); }
+.adding .button.text { min-height: 28px; font-size: .92rem; }
+.theirs .button.text { color: var(--muted); font-weight: 500; }
+.theirs .button.text:hover { color: var(--accent); }
+.class-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding-left: 9px; border-radius: 9px; background: var(--fill); color: var(--ink); }
+[data-theme="dark"] .class-chip { background: var(--dark-fill); color: var(--dark-ink); }
+.class-chip:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.class-chip select { min-width: 0; padding: 4px 6px 4px 0; border: 0; background: none; font-weight: 620; }
+.class-chip select:focus-visible { outline: 0; }
+.class-chip b { padding-right: 11px; font-weight: 620; }
+.class-chip :is(option, optgroup) { background: var(--paper); color: var(--text); }
+
+/* Ask: the answer, below its question in one sentence */
+.answered { flex: 1; }
+.answered > .pane { flex: 1; }
+.answered > .pane-head { flex-wrap: nowrap; }
+.answered > .pane-head > :not(h1) { flex: none; }
+.answered h1 { flex: 0 1 auto; margin-right: 6px; font-size: 1.12rem; line-height: 1.35; letter-spacing: -.01em; }
+.answered h1:focus { outline: 0; }
+.answered .pane-head > [role="status"] { flex: none; margin-right: 8px; }
+.answered .pane-head > [role="status"] + * { margin-right: auto; }
+.answered table { font-size: .95rem; }
+.pane > .list-state:not(:empty) { flex: none; min-height: 42px; padding: 4px 14px; border-top: 1px solid var(--line); }
+.pane-note { padding: 14px; color: var(--muted); }
+.counting { gap: 8px 18px; background: var(--raised); }
+.numbers { transition: opacity .15s; }
+.numbers.old { opacity: .45; }
+.numbers > .hint { padding: 12px 14px 4px; }
+.whole { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 14px 2px; }
+.whole div { flex: 1 1 120px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.whole dt { color: var(--muted); font-size: .87rem; }
+.whole dd { font-size: 1.18rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.numbers .beside { text-align: right; color: var(--muted); font-size: .87rem; font-variant-numeric: tabular-nums; }
+.numbers td .link, .whole .link { min-width: 32px; min-height: 28px; text-align: right; }
+.whole .link { text-align: left; }
+.numbers th { vertical-align: bottom; }
+.numbers th button { text-align: left; }
+.numbers thead th:not(:has(button)) { padding-bottom: 11px; }
+.numbers th[scope="row"] { position: static; min-width: 96px; background: none; color: inherit; font-size: inherit; font-weight: 500; vertical-align: middle; }
+.numbers .measure { width: 40%; min-width: 180px; }
+.measure > div { display: flex; align-items: center; gap: 12px; }
+.measure > div > span:first-child { flex: none; min-width: 66px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bar { position: relative; flex: 1; height: 14px; border-radius: 4px; background: var(--raised); overflow: hidden; }
+.bar i { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 4px; background: var(--accent); }
+.bar i.below { background: var(--amber); }
+@media (max-width: 900px), (max-height: 560px) {
+  .asking { padding: 22px 12px 0; }
+  .asking > h1 { font-size: 1.5rem; }
+  .answered, .answered > .pane { display: block; }
+  .answered { overflow-y: auto; }
+}
+@media (max-width: 460px) {
+  /* The joining word and the button share a line, so that the condition below them gets the whole width. */
+  .ask-line, .condition > .ask-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .joint { padding-top: 7px; text-align: left; }
+  .joint + * { grid-area: 2 / 1 / auto / -1; }
+  .adding > span { display: none; }
+  .answered .switch .icon { display: none; }
+  /* The number has to be in view beside two groups, so the bar gives way. */
+  .numbers th[scope="row"] { min-width: 0; }
+  .numbers .measure { min-width: 100px; padding-left: 4px; }
+  .measure > div { gap: 7px; }
+  .measure > div > span:first-child { min-width: 30px; }
+}
+@media (forced-colors: active) { .bar i { background: CanvasText; } .class-chip { border: 1px solid; } }
 
 /* Query: beside each other where there is room, otherwise below each other */
 .split { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); }
@@ -44,8 +144,6 @@
   .split .editor { min-height: 190px; max-height: 60dvh; }
   /* A phone zooms into a field with smaller letters. */
   .split .layers { font-size: 16px; line-height: 24px; }
-  .numbered { width: max-content; min-width: 100%; }
-  .numbered td { max-width: 260px; }
 }
 
 /* The editor. The field and its coloured copy lie on each other, so whatever moves a letter has to be the same for both. */
