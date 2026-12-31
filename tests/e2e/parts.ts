@@ -20,3 +20,18 @@ export const card = (page: Page, name: string | RegExp) => page.getByRole("appli
 export const graph = (page: Page, holds: string) => page.getByRole("application", { name: "Graph of " + holds, exact: true });
 /** What the canvas says about the item under the pointer, or the one with the focus. */
 export const readout = (page: Page) => page.locator(".readout");
+
+/** How a question in Ask was understood, in one sentence above its answer. */
+export const question = (page: Page) => page.getByRole("heading", { level: 1 });
+/** What comes back in Ask and in Query. */
+export const answer = (page: Page) => page.getByRole("region", { name: "Answer" });
+/** Opens the menus of a question that already has an answer. */
+export async function reopen(page: Page) {
+  const edit = page.getByRole("button", { name: "Edit", exact: true });
+  if (await edit.isVisible()) await edit.click();
+}
+/** Asks in plain words. */
+export async function ask(page: Page, words: string) {
+  await page.getByLabel("In your own words").fill(words);
+  await page.keyboard.press("Enter");
+}

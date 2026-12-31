@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, surveyTest as test } from "./demo";
-import { details, find, graph, panel, section } from "./parts";
+import { ask, details, find, graph, panel, question, reopen, section } from "./parts";
 
 const map = (page: Page) => page.getByRole("application", { name: /^Map of/ });
 const places = (page: Page) => page.getByRole("region", { name: "Places on the map" });
@@ -8,6 +8,7 @@ const mark = (page: Page, name: string | RegExp) => map(page).getByRole("button"
 const show = (page: Page) => page.getByRole("button", { name: "Map", exact: true });
 async function findAll(page: Page, type: RegExp) {
   await section(page, "Ask").click();
+  await reopen(page);
   const option = await page.getByLabel("Find", { exact: true }).locator("option", { hasText: type }).getAttribute("value");
   await page.getByLabel("Find", { exact: true }).selectOption(option);
   await page.getByRole("button", { name: "Find records" }).click();
@@ -63,7 +64,7 @@ test("it moves and zooms by mouse, wheel, buttons and touch, and says when it ca
   await as("Reader");
   await findAll(page, /^Sample/);
   await show(page).click();
-  await expect(mark(page, "35 records, Basel + 3 more")).toBeVisible();
+  await expect(mark(page, "23 records, Basel + 2 more")).toBeVisible();
   const where = async (name: string | RegExp) => (await mark(page, name).boundingBox())!;
   const [box, before] = [(await map(page).boundingBox())!, await where("2 records, Cape Town")];
   // Dragging moves everything along, also when it starts on a mark, and doesn't open that mark.
@@ -77,23 +78,30 @@ test("it moves and zooms by mouse, wheel, buttons and touch, and says when it ca
   await page.getByRole("button", { name: "Show every place" }).click();
   expect((await where("2 records, Cape Town")).x).toBeCloseTo(before.x, 0);
 
-  // The wheel belongs to the page until someone uses the map.
-  const scrolled = () => page.locator(".page").evaluate(element => element.scrollTop);
-  const scale = () => page.locator(".yardstick").innerText();
-  const [top, wide] = [await scrolled(), await scale()];
-  await page.getByLabel("In your own words").focus();
+  // The map fills its place, so the wheel zooms at once. Where the page scrolls, it belongs to the page until someone uses the map.
+  const scrolled = () => page.locator("#main").evaluate(main => main.scrollTop), scale = () => page.locator(".yardstick").innerText();
+  const wide = await scale();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.wheel(0, -200);
-  await expect.poll(scrolled).toBeLessThan(top);
-  expect(await scale()).toBe(wide);
-  await map(page).focus();
   await page.mouse.wheel(0, -900);
   await expect.poll(scale).not.toBe(wide);
+  await page.setViewportSize({ width: 800, height: 500 });
+  await page.getByRole("button", { name: "Edit", exact: true }).focus();
+  // The map shows every place again as soon as its size changes.
+  const narrow = "5,000 km";
+  await expect.poll(scale).toBe(narrow);
+  const small = (await map(page).boundingBox())!;
+  await page.mouse.move(small.x + small.width / 2, small.y + 40);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  expect(await scale()).toBe(narrow);
+  await map(page).focus();
+  await page.mouse.wheel(0, 300);
+  await expect.poll(scale).not.toBe(narrow);
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // Places that share a mark come apart, down to where the outline ends.
   await page.getByRole("button", { name: "Show every place" }).click();
-  await mark(page, "35 records, Basel + 3 more").click();
-  await mark(page, "18 records, Basel + 1 more").click();
+  await mark(page, "23 records, Basel + 2 more").click();
   await expect(mark(page, "12 records, Basel")).toBeVisible();
   await expect(mark(page, "6 records, Zürich")).toBeVisible();
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Zoom in" }).click();
@@ -120,9 +128,9 @@ test("everything works with the keyboard alone, and the table says the same", as
   await map(page).focus();
   const line = page.locator(".map .detail-line"), spoken = page.locator(".map [aria-live=polite]");
   await page.keyboard.press("ArrowDown");
-  await expect(spoken).toContainText("Basel and 3 other places · 35 records. Select to come closer.");
+  await expect(spoken).toContainText("Basel and 2 other places · 23 records. Select to come closer.");
   await page.keyboard.press("ArrowDown");
-  await expect(line).toContainText("Lisbon · 11 records");
+  await expect(line).toContainText("Porto and 1 other place · 23 records. Select to come closer.");
   await page.keyboard.press("ArrowDown");
   await expect(line).toContainText("Cape Town · 2 records, linked by Taken at · 33.9249° S, 18.4241° E");
   await page.keyboard.press("Enter");
@@ -132,8 +140,7 @@ test("everything works with the keyboard alone, and the table says the same", as
   await expect(places(page).getByRole("listitem")).toHaveCount(2);
   const before = await page.locator(".yardstick").innerText();
   await map(page).focus();
-  await page.keyboard.press("+");
-  await page.keyboard.press("+");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("+");
   await expect(page.locator(".yardstick")).not.toHaveText(before);
   const at = async () => (await mark(page, "2 records, Cape Town").boundingBox())!.x;
   await page.keyboard.press("0");
@@ -149,10 +156,9 @@ test("everything works with the keyboard alone, and the table says the same", as
 test("asking where records are leads to the map", async ({ page, as }) => {
   await as("Reader");
   await section(page, "Ask").click();
-  await page.getByLabel("In your own words").fill("Where are the samples with status is stored?");
-  await page.keyboard.press("Enter");
+  await ask(page, "Where are the samples with status is stored?");
   await expect(map(page)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Answer" })).toContainText("Sample records with Status is “stored”");
+  await expect(question(page)).toHaveText("Sample records where Status is “stored”");
 });
 
 test("a place that only others may see is no place at all", async ({ page, as }) => {

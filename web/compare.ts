@@ -1,6 +1,6 @@
 /** Puts into words what to count or compare, and reads it from words. Like question.ts, it never guesses. */
 import { LIMITS, type Grouping, type Hop, type Inputs, type Measure } from "../contract/explorer";
-import { attributes, broader, farClass, fold, interpret, inWords, markNames, options, unmark, withNoun, type Named, type Question, type Schema } from "./question";
+import { attributes, broader, farClass, fold, interpret, inWords, markNames, options, unmark, withNoun, type Misread, type Named, type Question, type Schema } from "./question";
 
 /** What to say about the records of a question. Every measure but `records` is about the attribute `of`. */
 export interface Counting {
@@ -13,7 +13,7 @@ export interface Counting {
   down?: boolean;
 }
 export type Counted = { question: Question; counting: Counting };
-export type CountReading = Counted | { problem: string; choices?: Counted[] };
+export type CountReading = Counted | Misread & { choices?: Counted[] };
 
 const termOf = (schema: Schema, id: string) => schema.relationships.find(({ item }) => item.id === id);
 const labelOf = (schema: Schema, id: string) => [...schema.classes, ...schema.relationships].find(({ item }) => item.id === id)?.item.label ?? id;
@@ -48,7 +48,9 @@ export function countInWords({ question, counting: { measure, of, by, keep } }: 
   const group = (grouping: Grouping) => {
     const name = groupName(grouping, schema, question), links = (grouping.along ?? []).map(({ predicate, direction }) => labelOf(schema, predicate) + (direction === "in" ? " from another record" : ""));
     const small = grouping.by === "class" || grouping.by === "value" && grouping.per ? name[0].toLowerCase() + name.slice(1) : name;
-    return `${small}${links.length && links.at(-1) !== name ? ` (${links.join(", then ")})` : ""}`;
+    // A link that is called like the class it leads to needn't be named as well. After the name of a class there can be its source.
+    const same = links.length === 1 && (name === links[0] || name.startsWith(links[0] + " ("));
+    return `${small}${links.length && !same ? ` (${links.join(", then ")})` : ""}`;
   };
   const what = of ? measureName(measure, dates, labelOf(schema, of)) : "Number";
   const kept = keep && ` Only groups with ${keep.test === "from" ? "at least" : "at most"} ${keep.value} ${keep.measure === "records" ? "records" : `as their ${measureName(keep.measure, dates).toLowerCase()}`}.`;
@@ -80,8 +82,8 @@ export function toInput({ question, counting }: Counted, schema: Schema): Inputs
 const JOINED = "(?:per|by|grouped by|for (?:each|every)|in (?:each|every)|at (?:each|every)|each)";
 const TERM = "(?:(?:the )?(?:(year|month|day)(?: of (<a\\d+>))?|(class|kind|type)|(<[car]\\d+>)(?: of (?:the |an? )?(<c\\d+>))?))";
 const TAIL = new RegExp(`^(?:(.*?) )?${JOINED} ${TERM}(?:(?:,| and|, and) (?:${JOINED} )?${TERM})?$`);
-const HEAD = /^(?:what (?:is|are) |show(?: me)? )?(?:the )?(?:(how many|number of|count(?: of)?)|(average|mean|total|sum|smallest|lowest|minimum|earliest|largest|highest|maximum|latest)(?: of)?(?: the)? (<a\d+>)(?= |$))(?: (?:of|for|in) (?:all |the )?)? ?(.*)$/;
-const MEASURES: Record<string, Measure> = {
+const HEAD = /^(?:what (?:is|are) |show(?: me)? )?(?:the )?(?:(how many|number of|count(?: of)?)|(average|mean|total|sum|smallest|lowest|minimum|earliest|largest|highest|maximum|latest)(?: of)?(?: the)? (<[acr]\d+>)(?= |$))(?: (?:of|for|in) (?:all |the )?)? ?(.*)$/;
+export const MEASURES: Record<string, Measure> = {
   average: "average", mean: "average", total: "sum", sum: "sum", smallest: "smallest", lowest: "smallest", minimum: "smallest", earliest: "smallest",
   largest: "largest", highest: "largest", maximum: "largest", latest: "largest",
 };
@@ -100,10 +102,11 @@ export function readCount(input: string, schema: Schema): CountReading | undefin
   const measure = word ? MEASURES[word] : "records";
 
   const attribute = at(about);
+  if (attribute && !about!.startsWith("<a")) return { problem: `“${attribute.item.label}” has no numbers of its own, so there is no ${word} of it. Name an attribute that has.` };
   let questions: Question[];
   if (main) {
     const reading = interpret(`Which ${unmark(main, at)}`, schema);
-    if ("problem" in reading && !reading.choices) return { problem: reading.problem };
+    if ("problem" in reading && !reading.choices) return { problem: reading.problem, lost: reading.lost };
     questions = "problem" in reading ? reading.choices! : [reading.question];
   } else {
     // "Average dilution per isotype" doesn't say whose dilution, but the definitions may.
@@ -112,10 +115,10 @@ export function readCount(input: string, schema: Schema): CountReading | undefin
     questions = [...owners].map(type => ({ type, where: [] }));
   }
 
-  const found: Counted[] = [];
-  for (const question of questions) {
-    const of = attribute && attributes(schema, question.type).find(({ item }) => attribute.ids.includes(item.id));
-    if (attribute && !of) return { problem: `“${attribute.item.label}” isn't an attribute of ${withNoun(labelOf(schema, question.type), "record", true)}.` };
+  /** Everything that the words can mean for these records, or why they can't be counted like that. */
+  const count = (question: Question): Counted[] | { problem: string } => {
+    const records = withNoun(labelOf(schema, question.type), "record", true), of = attribute && attributes(schema, question.type).find(({ item }) => attribute.ids.includes(item.id));
+    if (attribute && !of) return { problem: `“${attribute.item.label}” isn't an attribute of ${records}.` };
     if (of?.holds === "text" || of?.holds === "dates" && (measure === "sum" || measure === "average")) {
       return { problem: `“${of.item.label}” holds ${of.holds}, so there is no ${measure} of it.` };
     }
@@ -123,16 +126,17 @@ export function readCount(input: string, schema: Schema): CountReading | undefin
     for (let i = 0; i < groups.length; i += 5) {
       const [per, date, own, mark, owner] = groups.slice(i, i + 5);
       if (!per && !own && !mark) continue;
-      const near = own ? [{ by: "class" as const }] : nearest(schema, question.type, at(mark ?? date), at(owner), per as "month" | undefined);
-      const records = withNoun(labelOf(schema, question.type), "record", true), said = mark ?? date;
+      const near = own ? [{ by: "class" as const }] : nearest(schema, question.type, at(mark ?? date), at(owner), per as "month" | undefined), said = mark ?? date;
       if (!near.length) return { problem: said ? `Nothing near ${records} fits “${unmark(said, at)}”.` : `${records} have no date of their own. Say which one, for example “per ${per} of …”.` };
       ways = ways.flatMap(way => near.map(one => [...way, one]));
     }
-    found.push(...ways.map(by => ({ question, counting: { measure, by, ...(of ? { of: of.item.id } : {}) } })));
-  }
+    return ways.map(by => ({ question, counting: { measure, by, ...(of ? { of: of.item.id } : {}) } }));
+  };
+  const tried = questions.map(count), found = tried.flatMap(one => "problem" in one ? [] : one);
+  // Of several classes with the same name, those that can't be counted like that aren't meant.
+  if (!found.length) return tried.find(one => "problem" in one);
   if (found.length === 1) return found[0];
-  return found.length > 8 ? { problem: "That fits many things in the definitions. Choose with the menus below." }
-    : { problem: "That fits more than one thing in the definitions. Which one do you mean?", choices: found };
+  return { problem: "That fits more than one thing in the definitions. Which one do you mean?", choices: found };
 }
 
 /**

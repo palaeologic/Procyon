@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { details, find, graph, results, search } from "./parts";
+import { answer, ask, details, find, graph, question, results, search, section } from "./parts";
 
 const { NODE_ENV: _, ...clean } = process.env;
 let folder: string, env: Record<string, string | undefined>;
@@ -94,12 +94,13 @@ test("your own files can be asked in SPARQL and GraphQL, and no process stays be
   await page.getByRole("button", { name: "Query" }).click();
   for (const language of ["SPARQL", "GraphQL"]) {
     await page.getByRole("group", { name: "Language" }).getByRole("button", { name: language }).click();
-    const examples = page.locator(".starts").getByRole("button");
-    await expect(examples).toHaveCount(3);
-    for (const example of await examples.all()) {
-      await example.click();
-      await page.getByRole("button", { name: "Run" }).click();
-      await expect(page.getByRole("region", { name: "Answer" }).getByRole("heading", { name: language === "SPARQL" ? /^[1-9]\d* rows?$/ : "Answer" })).toBeVisible();
+    const cards = page.getByRole("region", { name: "Examples" }).getByRole("button");
+    await expect(cards).toHaveCount(3);
+    const titles = await cards.locator("b").allInnerTexts();
+    await cards.first().click();
+    for (const title of titles) {
+      await page.getByRole("combobox", { name: "Examples" }).selectOption(title);
+      await expect(answer(page).getByRole("heading", { name: language === "SPARQL" ? /^[1-9]\d* rows?$/ : "Answer" })).toBeVisible();
     }
   }
   // Rules find further classes for some of these records. Each class has the same number of records, however someone asks.
@@ -148,20 +149,17 @@ test("a live database is asked for every answer, so a new row is there at once",
   await expect(details(page).getByRole("heading", { name: "Anti-CD4" })).toBeVisible();
 
   // Numbers come from the database as well, and each opens the records behind it.
-  await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Ask" }).click();
-  const ask = page.getByLabel("In your own words"), answer = page.getByRole("region", { name: "Answer" });
-  await ask.fill("How many antibodies per marker?");
-  await ask.press("Enter");
-  await expect(answer.getByRole("button", { name: "1 record, CD4" })).toBeVisible();
+  await section(page, "Ask").click();
+  await ask(page, "How many antibodies per marker?");
+  await expect(answer(page).getByRole("button", { name: "1 record, CD4" })).toBeVisible();
   write("INSERT INTO antibody VALUES (3, 'Another one', 2)");
   // The same question again gets the answer of now.
-  await ask.press("Enter");
-  await answer.getByRole("button", { name: "2 records, CD4" }).click();
+  await ask(page, "How many antibodies per marker?");
+  await answer(page).getByRole("button", { name: "2 records, CD4" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Another one" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await ask.fill("Where are the markers?");
-  await ask.press("Enter");
-  await expect(answer).toContainText("There is no map, because these records have no coordinates and link to none that have.");
+  await ask(page, "Where are the markers?");
+  await expect(answer(page)).toContainText("There is no map, because these records have no coordinates and link to none that have.");
   // Nothing was copied, so there is nothing to delete.
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
   expect(await opened.stop()).toBe(0);
@@ -181,6 +179,37 @@ test("tables from a spreadsheet and a database open the same way, linked to each
   expect(opened.output).not.toContain("hidden");
   expect(await opened.stop()).toBe(0);
   expect(readdirSync(folder).filter(name => name.startsWith("procyon-open-"))).toEqual([]);
+});
+
+test("classes of the same name in two sources are told apart wherever someone asks", async ({ page }) => {
+  const source = (name: string, title: string, statements: string) => {
+    writeFileSync(join(folder, name), `@prefix : <https://example.org/${name}#> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      <https://example.org/${name}> a owl:Ontology ; rdfs:label "${title}" . :Cell a owl:Class ; rdfs:label "Cell type" . ${statements}`);
+    return join(folder, name);
+  };
+  const opened = new Opened(
+    source("book.ttl", "A textbook", `:Molecule a owl:Class ; rdfs:label "Molecule" . :expresses a owl:ObjectProperty ; rdfs:label "Expresses" ; rdfs:domain :Cell ; rdfs:range :Molecule .
+      :CD3 a :Molecule ; rdfs:label "CD3" . :Lymphocyte a owl:Class ; rdfs:label "Lymphocyte" ; rdfs:subClassOf :Cell .
+      :T a :Lymphocyte ; rdfs:label "T cell" ; :expresses :CD3 . :B a :Lymphocyte ; rdfs:label "B cell" .`),
+    source("lab.ttl", "A laboratory", `:lineage a owl:DatatypeProperty ; rdfs:label "Lineage" ; rdfs:domain :Cell . :M a :Cell ; rdfs:label "Mast cell" ; :lineage "Myeloid" .`));
+  await page.goto(await opened.first());
+  await section(page, "Ask").click();
+  const classes = page.getByLabel("Find", { exact: true });
+  await expect(classes.locator("optgroup")).toHaveCount(3);
+  expect(await classes.locator("optgroup").evaluateAll(all => all.map(group => [(group as HTMLOptGroupElement).label, ...[...group.children].map(option => option.textContent)]))).toEqual([
+    ["A textbook", "Lymphocyte (2)", "Molecule (1)"], ["A laboratory", "Cell type, A laboratory (1)"], ["Broader or calculated", "Cell type, A textbook (2)"]]);
+
+  // What is asked for leaves only one of them, or else the page asks back.
+  await ask(page, "Which cell types have a lineage?");
+  await expect(question(page)).toHaveText("Cell type (A laboratory) records where Lineage has a value");
+  await expect(answer(page).getByRole("row")).toContainText(["Record", "Mast cell"]);
+  await ask(page, "Which cell types are there?");
+  await expect(page.getByRole("alert")).toContainText("More than one class is called “Cell type”. Which one do you mean?");
+  expect((await page.getByRole("alert").getByRole("button").allInnerTexts()).sort()).toEqual(["Cell type (A laboratory) records", "Cell type (A textbook) records"]);
+  await page.getByRole("button", { name: "Cell type (A textbook) records" }).click();
+  await expect(question(page)).toHaveText("Cell type (A textbook) records");
+  await expect(answer(page).getByRole("heading", { name: "2 records" })).toBeVisible();
+  expect(await opened.stop()).toBe(0);
 });
 
 test("a rule brings a table and an ontology together, and each fact still names its own source", async ({ page }) => {

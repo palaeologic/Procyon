@@ -1,5 +1,5 @@
 import { expect, surveyTest, test } from "./demo";
-import { details, find, graph, panel, readout, results, search, section } from "./parts";
+import { answer, ask, details, find, graph, panel, readout, reopen, results, search, section } from "./parts";
 import { check } from "./rules";
 
 // The checker is a script of its own, which the app's own policy would rightly refuse. Automated rules
@@ -24,7 +24,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     await check(page, "nothing found");
     await page.getByRole("button", { name: "Clear search" }).click();
     await page.getByRole("button", { name: /Try Target 014/ }).click();
-    const main = page.getByRole("main");
     await expect(details(page).getByText("Attributes")).toBeVisible();
     await check(page, "record");
     await details(page).getByRole("button", { name: /^Recorded association/ }).click();
@@ -46,12 +45,26 @@ for (const colorScheme of ["light", "dark"] as const) {
     await check(page, "about this data");
     await page.keyboard.press("Escape");
     await section(page, "Ask").click();
-    await page.getByLabel("In your own words").fill("Which targets have at least 14 receptors?");
-    await main.getByRole("button", { name: "Ask", exact: true }).click();
-    await page.getByRole("button", { name: /at least 14 Recorded receptor links/ }).click();
-    await expect(page.getByRole("region", { name: "Answer" }).getByRole("table")).toBeVisible();
-    await page.getByRole("button", { name: "Add an attribute", exact: true }).click();
+    await expect(page.getByRole("group", { name: "Examples" }).getByRole("button").first()).toBeVisible();
     await check(page, "ask");
+    await ask(page, "Which recep have a target?");
+    await expect(page.getByRole("alert")).toContainText("“recep” isn't a name here.");
+    await check(page, "a word that isn't a name");
+    await ask(page, "Which targets have at least 14 receptors?");
+    await page.getByRole("button", { name: /at least 14 Recorded receptor links/ }).click();
+    await expect(answer(page).getByRole("table")).toBeVisible();
+    await check(page, "answer");
+    await page.getByRole("button", { name: "Show the request" }).click();
+    await check(page, "request");
+    await page.keyboard.press("Escape");
+    await ask(page, "Which recep have a target?");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await check(page, "asked back after an answer");
+    await page.getByRole("button", { name: "Back to the answer" }).click();
+    await reopen(page);
+    await page.getByRole("button", { name: "Add an attribute", exact: true }).click();
+    await page.getByRole("button", { name: "And a link of theirs" }).click();
+    await check(page, "a question put together");
     await section(page, "Definitions").click();
     await page.getByRole("region", { name: "Classes" }).getByRole("button", { name: /^Target/ }).click();
     await expect(details(page)).toContainText("Suggest a change");
@@ -68,7 +81,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     page.setDefaultTimeout(10_000);
     await page.emulateMedia({ colorScheme });
     await as("Reader");
-    const answer = page.getByRole("region", { name: "Answer" });
     await find(page, "Antibody 05");
     await page.getByRole("button", { name: "Find a path" }).click();
     await page.getByLabel("Second record").fill("Basel");
@@ -99,19 +111,18 @@ for (const colorScheme of ["light", "dark"] as const) {
     await check(page, "map of the graph");
 
     await section(page, "Ask").click();
-    const ask = async (text: string) => { await page.getByLabel("In your own words").fill(text); await page.keyboard.press("Enter"); };
-    await ask("Average dilution per isotype");
-    await expect(answer.getByRole("row")).toHaveCount(5);
+    await ask(page, "Average dilution per isotype");
+    await expect(answer(page).getByRole("row")).toHaveCount(5);
     await page.getByRole("button", { name: "Leave out some groups" }).click();
     await check(page, "average");
-    await answer.getByRole("button", { name: "10 records, IgG1" }).click();
+    await answer(page).getByRole("button", { name: "10 records, IgG1" }).click();
     await expect(page.getByRole("dialog").getByRole("row")).toHaveCount(11);
     await check(page, "records behind a number");
     await page.keyboard.press("Escape");
-    await ask("Average storage temperature per site and month");
-    await expect(answer.getByRole("row").nth(3)).toBeVisible();
+    await ask(page, "Average storage temperature per site and month");
+    await expect(answer(page).getByRole("row").nth(3)).toBeVisible();
     await check(page, "negative numbers in two groups");
-    await ask("Where are the samples?");
+    await ask(page, "Where are the samples?");
     const map = page.getByRole("application");
     await map.waitFor();
     await page.getByRole("button", { name: "Moving around" }).click();

@@ -37,7 +37,7 @@ interface Props {
   list: (place: Place) => ReactNode;
   /** Identifier of the record that is selected elsewhere. */
   current?: string;
-  /** The page around the map scrolls, so the wheel belongs to the page until someone uses the map. */
+  /** The map is part of an answer. Where the page around it scrolls, the wheel belongs to the page until someone uses the map. */
   embedded?: boolean;
 }
 
@@ -177,7 +177,8 @@ function Atlas({ spots, chosen, dark, embedded, open, listOnly }: {
   };
   const wheel = useRef<(event: WheelEvent) => void>(undefined);
   wheel.current = event => {
-    if (embedded && !event.ctrlKey && !event.metaKey && !box.current!.contains(document.activeElement)) return;
+    const page = box.current!.closest("main")!;
+    if (embedded && page.scrollHeight > page.clientHeight && !event.ctrlKey && !event.metaKey && !box.current!.contains(document.activeElement)) return;
     event.preventDefault();
     const { x, y } = at(event);
     zoom(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002)), x, y);

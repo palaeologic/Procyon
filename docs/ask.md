@@ -10,7 +10,7 @@ bun run build && bun tests/survey/start.ts
 
 ## Ask a question
 
-Open **Ask**. Choose a class and add conditions from the menus, or write the question in your own words. The sentence below the menus always says what is really being asked.
+Open **Ask** and write the question in your own words, or put it together from the menus below. Once there is an answer, it takes the room of the page. Your words stay in the field above it, so you can change them or write the next question. The sentence beside them always says what was really asked, and **Edit** opens the menus with it.
 
 | In your own words | What it does |
 |---|---|
@@ -20,7 +20,11 @@ Open **Ask**. Choose a class and add conditions from the menus, or write the que
 | Average dilution per isotype | Compares an attribute |
 | Where are the samples? | Shows them on the map |
 
-Procyon understands the names in **Definitions**, also in the plural, and a small set of phrases. It does so in your browser and without a language model. It never guesses. If your words fit several things, it asks which one you mean.
+Procyon understands the names in **Definitions**, also in the plural, and a small set of phrases. It does so in your browser and without a language model. It never guesses:
+
+- **If a word isn't a name here**, it says which one, and offers the names that it could be a part of. "Average concentration per isotype" leads to "Concentration in mg/ml".
+- **If your words fit several things**, it asks which one you mean.
+- **If two sources have a class of the same name**, what you ask for often leaves only one of them. Otherwise it asks. The sentence and the menus say which source a class is from.
 
 ## Count and compare
 

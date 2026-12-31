@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { details, find, graph, results, search } from "./parts";
+import { answer, ask, details, find, graph, results, search } from "./parts";
 import { check } from "./rules";
 
 const { NODE_ENV: _, ...env } = process.env;
@@ -59,22 +59,18 @@ test("two live databases are one graph, and everything in it says that it is liv
   await check(page, "a live link");
 
   await page.getByRole("button", { name: "Ask", exact: true }).click();
-  await page.getByLabel("In your own words").fill("Which markers have no gene link?");
-  await page.getByRole("main").getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Answer" })).toContainText("1 record");
-  await expect(page.getByRole("region", { name: "Answer" }).getByRole("table")).toContainText("CD56");
+  await ask(page, "Which markers have no gene link?");
+  await expect(answer(page)).toContainText("1 record");
+  await expect(answer(page).getByRole("table")).toContainText("CD56");
 
   // Numbers and places work across both databases too.
-  await page.getByLabel("In your own words").fill("How many markers per gene?");
-  await page.getByRole("main").getByRole("button", { name: "Ask", exact: true }).click();
-  const answer = page.getByRole("region", { name: "Answer" });
-  await expect(answer.getByRole("row")).toHaveCount(4);
-  await answer.getByRole("button", { name: "1 record, CD4 molecule" }).click();
+  await ask(page, "How many markers per gene?");
+  await expect(answer(page).getByRole("row")).toHaveCount(4);
+  await answer(page).getByRole("button", { name: "1 record, CD4 molecule" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "CD4", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await check(page, "numbers from live databases");
-  await page.getByLabel("In your own words").fill("Where are the genes?");
-  await page.getByRole("main").getByRole("button", { name: "Ask", exact: true }).click();
+  await ask(page, "Where are the genes?");
   await expect(page.getByRole("application", { name: "Map of 2 places" })).toBeVisible();
   await check(page, "a map of live records");
 });
