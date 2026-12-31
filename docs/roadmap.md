@@ -5,7 +5,7 @@ What works today, what is missing, and what may come next. Nothing here is a pro
 ## Works today
 
 - **Data in**: RDF files of any common kind, tables from a spreadsheet, Django projects, GraphQL APIs, and PostgreSQL, MySQL, MariaDB and SQLite, as a checked snapshot or live
-- **Exploring**: search, graph, table, map, paths of up to 20 links, saved and shared views, export
+- **Exploring**: search, graph, table, map, paths of up to 20 links, saved and shared views, export, and the definitions on a canvas of their own
 - **Questions**: from menus or in plain words, with counts, sums and averages in groups
 - **Query languages**: SPARQL and GraphQL, in the app and for programs
 - **Reasoning**: OWL 2 RL with a few documented differences and some of what lies beyond it, rules of your own, also across several sources, SWRL, contradictions, and "Why?" for every step
@@ -31,6 +31,7 @@ What people who know large graph platforms may look for and not find:
 - **Reasoning, SPARQL, GraphQL and history on live data.** They need a snapshot, which can [renew itself](databases.md) every few minutes.
 - **Writing.** Procyon never changes data, neither its own nor that of a source.
 - **Data larger than memory.** Released data has to fit into the memory of one computer. We measured 500,000 records ([performance](performance.md)).
+- **A drawing of very large ontologies.** With more than 2,000 classes and links, **Definitions** has a search and details, but no tree and no picture.
 - **Similarity, clusters and other graph algorithms**, and full-text search inside long documents.
 - **An assistant** that turns free text into queries with a language model.
 - **More databases**, such as Oracle, SQL Server or MongoDB.

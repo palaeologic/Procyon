@@ -419,33 +419,36 @@ function size(value: unknown) {
 }
 
 /** Records by class for a record graph, and calculated statements by relationship for its conclusions. */
-function graphContents(scope: Scope, graph: number): Count[] {
-  const { at } = scope;
+function graphContents(scope: Scope, graph: number): Outputs["catalog"]["entries"][number]["contents"] {
+  const { at } = scope, { role } = scope.graphs[graph];
   const counts = new Map<number, number>();
   const add = (item: number) => { counts.set(item, (counts.get(item) ?? 0) + 1); };
-  if (scope.graphs[graph].role === "records") {
-    at.ids.forEach((_, item) => {
-      if (at.category[item] === ENTITY && scope.declaredIn(item).includes(graph)) scope.classesOf(item).forEach(add);
-    });
-  } else if (scope.graphs[graph].role === "conclusions") {
-    at.source.forEach((source, fact) => { if (source === graph) add(at.predicate[fact]); });
-  }
-  return [...counts].sort(([a, m], [b, n]) => n - m || at.rank[a] - at.rank[b])
-    .map(([item, count]) => ({ item: scope.item(item), count }));
+  if (role === "conclusions") at.source.forEach((source, fact) => { if (source === graph) add(at.predicate[fact]); });
+  if (role !== "records") return [...counts].sort(([a, m], [b, n]) => n - m || at.rank[a] - at.rank[b]).map(([item, count]) => ({ item: scope.item(item), count }));
+  at.ids.forEach((_, item) => {
+    if (at.category[item] === ENTITY && scope.declaredIn(item).includes(graph)) scope.classesOf(item).forEach(add);
+  });
+  const records = recordsOf(scope, graph), all = new Map(terms(scope, CLASS).map(item => [item, records(item)]));
+  // A class without records of its own says something only when no narrower one has all of them.
+  const same = new Set([...all].flatMap(([item, count]) => scope.broaderThan(item).filter(broader => all.get(broader) === count)));
+  return [...all].filter(([item, count]) => count > 0 && (counts.has(item) || !same.has(item))).sort(([a, m], [b, n]) => n - m || at.rank[a] - at.rank[b])
+    .map(([item, all]) => { const count = counts.get(item) ?? 0; return { item: scope.item(item), count, ...(all > count ? { all } : {}) }; });
 }
 
 /** Definitions of one kind, in label order. */
 const terms = ({ at }: Scope, category: number) => Array.from(at.byRank).filter(item => at.category[item] === category);
 
-/** Counts the records of a class, those of its narrower classes included. */
-function recordsOf(scope: Scope): (item: number) => number {
+/** Counts the records of a class, those of its narrower classes included: all of them, or those of one graph. */
+function recordsOf(scope: Scope, graph?: number): (item: number) => number {
   const { at } = scope;
+  const isHere = (item: number) => graph === undefined || scope.declaredIn(item).includes(graph);
   const direct = new Map<number, number>();
-  at.type.forEach((type, item) => { if (type >= 0 && !at.moreTypes.has(item)) direct.set(type, (direct.get(type) ?? 0) + 1); });
+  at.type.forEach((type, item) => { if (type >= 0 && !at.moreTypes.has(item) && isHere(item)) direct.set(type, (direct.get(type) ?? 0) + 1); });
   const groups = [...direct].map(([type, count]) => ({ types: [type], count }));
   // Records with several classes count once for each combination that they have in common.
   const mixed = new Map<string, (typeof groups)[number]>();
   for (const item of at.moreTypes.keys()) {
+    if (!isHere(item)) continue;
     const types = scope.classesOf(item), key = types.join();
     const known = mixed.get(key);
     if (known) known.count++;

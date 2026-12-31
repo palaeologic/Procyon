@@ -1,24 +1,32 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { LIMITS, type Item } from "../contract/explorer";
-import { Conditions, emptyQuestion, size } from "./builder";
-import { countInWords, readCount, usualGroup, type Counted, type Counting } from "./compare";
+import { ClassMenu, Conditions, emptyQuestion, focusOn, size, useSources, type SourceOf } from "./builder";
+import { countInWords, toInput, usualGroup, type Counting } from "./compare";
 import { useAnswer, useData } from "./data";
 import { AnswerMap } from "./map";
-import { Button, Icon, ListState, Mark, type IconName } from "./parts";
-import { interpret, inWords, isLink, withNoun, type Question, type Schema } from "./question";
+import { PaneBody } from "./pane";
+import { Button, Copy, Dialog, Icon, ListState, Mark, SourceName, type IconName } from "./parts";
+import { inWords, isLink, type Question, type Schema } from "./question";
+import { examplesFor, read, type Confused, type Example, type Understood } from "./reading";
 import { Compare } from "./totals";
-import { from, number, plural } from "./words";
+import { number, plural } from "./words";
+import "./questions.css";
 
 type Show = "records" | "compare" | "map";
 const SHOWS: [Show, string, IconName][] = [["records", "Records", "table"], ["compare", "Count and compare", "bars"], ["map", "Map", "map"]];
 
-const WHERE = /^\s*where (?:are|is|were|was) (?:all )?(?:the )?/i;
-
 /** What someone is asking. It is kept while they look at a record elsewhere, so they can come back to it. */
 export interface Asking {
+  /** The words in the field. */
   text: string;
+  /** Those that led to the answer. A question from the menus has none. */
+  said: string;
   question?: Question;
   asked?: Question;
+  /** The question is open again, and its answer waits. */
+  editing?: boolean;
+  /** What the words in the field leave open. */
+  problem?: Confused;
   /** Goes up with every question, also when it is the same one again. */
   round: number;
   show: Show;
@@ -26,119 +34,150 @@ export interface Asking {
   /** Labels of the records that conditions name. */
   names: Map<string, string>;
 }
-export const nothingAsked = (): Asking => ({ text: "", round: 0, show: "records", names: new Map() });
-interface Problem { problem: string; choices?: (Question | Counted)[]; starts?: string[] }
+export const nothingAsked = (): Asking => ({ text: "", said: "", round: 0, show: "records", names: new Map() });
 interface Props { state: Asking; change: (next: Partial<Asking>) => void; open: (item: Item) => void; dark: boolean }
+/** `told` has the same names as `schema`, except that classes with the same one say which source they are from. Questions are read with the first and shown with the second. */
+type Names = { schema: Schema; told: Schema; sourceOf: SourceOf };
 
-/** Questions without a query language: build one from menus, or write it and see how it was understood. */
+/** Questions without a query language: in plain words, or put together from menus. The page belongs to the question first. Then the answer takes the room, and the field stays above it for the next question. */
 export function Ask(props: Props) {
-  const schema = useAnswer("schema", {});
-  const known = schema.last?.data;
-  return <main className="page" id="main">
-    <h1>Ask</h1>
-    <p className="lead">Find records by how they are linked, then count and compare them. The answer only covers data you can see.</p>
-    {known ? known.classes.some(term => term.records > 0) ? <Builder schema={known} {...props}/> : <p>There are no records for you to ask about.</p>
-      : <ListState pages={schema} what="definitions"/>}
+  const found = useAnswer("schema", {}), schema = found.last?.data, sourceOf = useSources(schema);
+  const told = useMemo(() => schema && { ...schema, classes: schema.classes.map(term => {
+    const source = sourceOf(term.item.id);
+    return source ? { ...term, item: { ...term.item, label: `${term.item.label} (${source})` } } : term;
+  }) }, [schema, sourceOf]);
+  if (!schema || !told) return <main className="asking" id="main"><h1>What do you want to know?</h1><ListState pages={found} what="definitions"/></main>;
+  if (!schema.classes.some(({ records }) => records)) {
+    return <main className="asking" id="main"><h1>There is nothing to ask about yet</h1><p className="lead">You can't see any records. If you expected some, ask the person who manages access.</p></main>;
+  }
+  return <Page {...props} {...{ schema, told, sourceOf }}/>;
+}
+
+/** Leaves the field ready to go on from its words, or to replace them. On a phone the keyboard would cover half of the page, so there it closes. */
+function ready(field: HTMLInputElement, replace?: boolean) {
+  if (!matchMedia("(pointer: fine)").matches) return field.blur();
+  field.focus();
+  if (!replace) return;
+  field.select();
+  // Long words are read from their beginning.
+  field.scrollLeft = 0;
+}
+
+function Page(props: Props & Names) {
+  const { schema, told, sourceOf, state, change } = props;
+  const { text, said, question = emptyQuestion(schema), asked, editing, problem, round, show, counting, names } = state;
+  const { lookOf } = useData();
+  const page = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null), back = useRef<HTMLDivElement>(null);
+  const examples = useMemo(() => examplesFor(schema), [schema]);
+  // The next question replaces the last one, and its answer is seen from the top.
+  useEffect(() => { page.current!.scrollTo(0, 0); ready(field.current!, true); }, [round]);
+  useEffect(() => { if (problem) back.current!.scrollIntoView({ block: "nearest" }); }, [problem]);
+
+  const write = (text: string) => change({ text, problem: undefined });
+  const put = ({ question, counting, map }: Understood, words: string) => {
+    // What was counted for one class means nothing for another.
+    const kept = counting ?? (question.type === asked?.type ? state.counting : undefined);
+    change({ text: words, said: words, problem: undefined, question, asked: question, editing: false, round: round + 1, counting: kept, show: map ? "map" : counting ? "compare" : show === "compare" && !kept ? "records" : show });
+  };
+  const understand = (words: string) => {
+    const reading = read(words, schema, told);
+    if (!("problem" in reading)) return put(reading, words);
+    // The old answer goes, because it would look like the one to these words.
+    change({ text: words, problem: reading, editing: true });
+    ready(field.current!);
+  };
+
+  const answered = editing ? undefined : asked, counts = show === "compare" ? counting : undefined;
+  const incomplete = JSON.stringify(question.where).includes('"value":""'), find = () => put({ question }, "");
+  const askedBack = problem && <div role="alert" className="asked-back" ref={back}><p>{problem.problem}</p>
+    {problem.choices?.map(one => <button key={JSON.stringify(one)} type="button" onClick={() => put(one, text)}>{one.counting ? countInWords({ question: one.question, counting: one.counting }, told) : inWords(one.question, told)}</button>)}
+    {problem.names?.map(({ name, about, words }) => <button key={name} type="button" onClick={() => understand(words)}><b>{name}</b><small>{about}</small></button>)}
+    {problem.starts?.map(one => <button key={one} type="button" onClick={() => { write(one); field.current!.focus(); }}>{one}…</button>)}</div>;
+  const exampleList = <div className="ask-examples" role="group" aria-label="Examples">{examples.map(one => <button key={one.words} type="button" onClick={() => understand(one.words)}><Named {...one}/></button>)}</div>;
+  /** Whoever has typed a number or a value expects Enter to ask. The field that finds one record is only a step on the way. */
+  const onKeyDown = ({ key, target, nativeEvent }: KeyboardEvent) => {
+    if (key === "Enter" && !nativeEvent.isComposing && !incomplete && (target as HTMLElement).matches("input:not([type=search])")) find();
+  };
+  const menus = <section className="ask-card" aria-label="Question" onKeyDown={onKeyDown}>
+    <div className="ask-line"><label className="joint" htmlFor="class">Find</label><div className="fields">
+      <ClassMenu schema={schema} sourceOf={sourceOf} id="class" value={question.type} counts change={type => change({ question: { type, where: [] } })}/><span>records</span></div></div>
+    <Conditions schema={schema} sourceOf={sourceOf} where={question.where} type={question.type} depth={0} room={LIMITS.conditions - size(question.where)} names={names}
+      change={where => change({ question: { ...question, where } })}/>
+    <footer><Button kind="main" icon="search" label="Find records" disabled={incomplete} onClick={find}/>
+      {question.where.length > 0 && <p>{inWords(question, told, names)}</p>}</footer>
+  </section>;
+  return <main className={asked ? "pane answered" : "asking"} id="main" ref={page}>
+    <div className={asked && "pane-head"}>
+      {!answered && <h1 className={asked && "unseen"}>What do you want to know?</h1>}
+      <form className="search-bar" onSubmit={event => { event.preventDefault(); understand(text); }}>
+        <Icon name="ask"/>
+        <input ref={field} aria-label="In your own words" value={text} maxLength={300} autoComplete="off" placeholder={examples[0] && `For example: ${examples[0].words}`} onChange={event => write(event.target.value)}/>
+        <button type="submit" className="button main" disabled={!text.trim()}>Ask</button>
+      </form>
+      <div className="understood">
+        {/* It is there from the start, so that a screen reader says what comes into it. */}
+        <div role="status">{answered && <><Mark look={lookOf({ category: "entity", type: answered.type } as Item)}/>
+          <h1>{counts ? countInWords({ question: answered, counting: counts }, told, names).replace(/\.$/, "") : inWords(answered, told, names)}</h1></>}</div>
+        {answered ? <Button icon="edit" label="Edit" onClick={() => { change({ editing: true }); focusOn(page, "#class"); }}/>
+          : asked && <Button icon="back" label="Back to the answer" onClick={() => change({ text: said, question: asked, problem: undefined, editing: false })}/>}
+      </div>
+    </div>
+    {answered ? <Answer key={round} {...props} question={answered}/>
+      : asked ? <div className="asking">{askedBack}{problem && <h2>Or put it together</h2>}{menus}{!problem && <><h2>Or ask one of these</h2>{exampleList}</>}</div>
+      : <>{askedBack ?? exampleList}<p className="hint">Your words stay in this browser. An answer only covers data you can see.</p><h2>Or put it together</h2>{menus}</>}
   </main>;
 }
 
-function Builder({ schema, state, change, open, dark }: Props & { schema: Schema }) {
-  const { text, question = emptyQuestion(schema), asked, names } = state;
-  const [problem, setProblem] = useState<Problem>();
-  // A live source can have another answer to the same question by now.
-  const live = useData().graphs.some(graph => graph.live);
-  const edit = (next: Question) => { change({ question: next }); setProblem(undefined); };
-  // What was counted for one class means nothing for another.
-  const put = (next: Question | Counted, show?: Show) => {
-    const { question, counting } = "counting" in next ? next : { question: next, counting: next.type === asked?.type ? state.counting : undefined };
-    const fitting = show ?? ("counting" in next ? "compare" : state.show === "compare" && !counting ? "records" : state.show);
-    change({ question, asked: question, round: state.round + 1, counting, show: fitting });
-    setProblem(undefined);
-  };
-  const read = (words: string) => {
-    // "Where are the samples?" asks for all of them, on the map.
-    const all = words.replace(WHERE, "Which "), count = readCount(words, schema), reading = count ?? interpret(all, schema);
-    if ("problem" in reading) return setProblem(reading);
-    const counted = count && "counting" in count ? count : undefined, where = all !== words;
-    put(counted ?? reading.question, where ? "map" : undefined);
-  };
-  const incomplete = JSON.stringify(question.where).includes('"value":""');
-  const examples = examplesFor(schema);
-  return <>
-    <form className="words" onSubmit={event => { event.preventDefault(); read(text); }}>
-      <label htmlFor="question">In your own words</label>
-      <div className="row"><input id="question" value={text} maxLength={300} autoComplete="off" placeholder={examples[0]} onChange={event => { change({ text: event.target.value }); setProblem(undefined); }}/>
-        <button type="submit" className="button main" disabled={!text.trim()}>Ask</button></div>
-      {problem ? <div role="alert" className="problem"><p>{problem.problem}</p>
-        {problem.choices?.map(one => <Button key={JSON.stringify(one)} label={"counting" in one ? countInWords(one, schema) : inWords(one, schema)} onClick={() => put(one)}/>)}
-        {problem.starts?.map(one => <Button key={one} label={one + "…"} onClick={() => { change({ text: one }); setProblem(undefined); document.getElementById("question")?.focus(); }}/>)}</div>
-        : <><p className="hint">Your words stay in this browser. Only the question below is sent. For example:</p>
-          <div className="examples">{examples.map(one => <button key={one} type="button" className="link" onClick={() => { change({ text: one }); read(one); }}>{one}</button>)}</div></>}
-    </form>
-    <section className="builder" aria-label="Question">
-      <div className="fields"><label htmlFor="class">Find</label>
-        <select id="class" value={question.type} onChange={event => edit({ type: event.target.value, where: [] })}>
-          {schema.classes.filter(term => term.records > 0).map(({ item, records }) => <option key={item.id} value={item.id}>{item.label} ({number(records)})</option>)}</select>
-        <span>records{question.where.length ? " with" : ""}</span></div>
-      <Conditions schema={schema} where={question.where} type={question.type} depth={0} room={LIMITS.conditions - size(question.where)} names={names}
-        change={where => edit({ ...question, where })}/>
-      <p className="meaning"><Icon name="ask"/><span>{inWords(question, schema, names)}</span></p>
-      <div className="row"><Button kind="main" icon="search" label="Find records" disabled={incomplete} onClick={() => put(question)}/>
-        <details><summary>Show the request</summary><pre>{JSON.stringify({ v: 1, op: "pattern", input: question }, null, 2)}</pre></details></div>
-    </section>
-    {asked && <Answer key={JSON.stringify([asked, live && state.round])} question={asked} schema={schema} state={state} change={change} open={open} dark={dark}/>}
-  </>;
+/** An example, with the names in it in bold: they are what someone can change. */
+function Named({ words, names }: Example) {
+  let end = 0;
+  return <>{names.map(name => {
+    const start = words.indexOf(name, end), before = words.slice(end, start);
+    end = start + name.length;
+    return <span key={name}>{before}<b>{name}</b></span>;
+  })}{words.slice(end)}</>;
 }
 
-/** Examples made from this reader's own definitions. Only ones that are understood are shown. */
-function examplesFor(schema: Schema): string[] {
-  const label = (id: string) => schema.classes.find(({ item }) => item.id === id)?.item.label;
-  const links = schema.relationships.filter(term => !term.literal && term.links > 0 && term.from.length === 1 && label(term.from[0])).sort((a, b) => b.links - a.links);
-  const busy = links.find(term => term.links > 20), rare = links.at(-1), joining = links.find(term => term.to.length === 1 && label(term.to[0]));
-  const measured = schema.relationships.find(term => term.holds === "numbers" && term.from.length === 1 && !/^(?:decimal )?(?:lat|lng|lon)/i.test(term.item.label));
-  const counts = [
-    ...joining ? [`How many ${withNoun(label(joining.from[0])!, "record", true)} per ${label(joining.to[0])}?`] : [],
-    ...measured ? [`Average ${measured.item.label} of ${withNoun(label(measured.from[0])!, "record", true)}?`] : [],
-  ].filter(one => { const reading = readCount(one, schema); return reading && "question" in reading; });
-  return [
-    ...busy ? [`Which ${label(busy.from[0])} records have at least 5 ${withNoun(busy.item.label, "link", true)}?`] : [],
-    ...rare ? [`Which ${label(rare.from[0])} records have no ${withNoun(rare.item.label, "link", false)}?`] : [], ...counts,
-    ...joining && schema.places ? [`Where are the ${withNoun(label(joining.from[0])!, "record", true)}?`] : [],
-  ];
-}
-
-function Answer({ question, schema, state: { round, show, counting, names }, change, open, dark }: Omit<Props, "state"> & { question: Question; schema: Schema; state: Asking }) {
+/** What was found, and the ways to look at it. */
+function Answer({ question, schema, told, sourceOf, state: { show, counting, names }, change, open, dark }: Props & Names & { question: Question }) {
   const answer = useAnswer("pattern", { ...question, limit: 50 });
   // A live source doesn't always count, so there may be records without a total.
   const total = answer.last?.total, found = answer.all.some(page => page.data?.matches.length);
   const places = useAnswer("places", schema.places ? { ...question, limit: LIMITS.maxPage } : undefined);
   const mapped = !!places.all[0]?.total;
-  // What was asked for comes into view, also when someone returns from a record they looked at.
-  const place = useRef<HTMLElement>(null);
-  useEffect(() => { place.current!.scrollIntoView({ block: "start" }); }, [round]);
+  const [request, setRequest] = useState(false);
+  const counts = show === "compare" ? counting : undefined;
+  const sent = JSON.stringify(counts ? { v: 1, op: "totals", input: toInput({ question, counting: counts }, schema) } : { v: 1, op: "pattern", input: question }, null, 2);
   const usual = (): Counting => ({ measure: "records", by: [usualGroup(schema, question.type)] });
-  return <section className="answer" aria-label="Answer" ref={place}>
-    <h2>{total === undefined ? answer.loading ? "Looking…" : found ? "Records that match" : "No answer" : total ? plural(total, "record") : "No records match"}</h2>
-    <p className="hint">{inWords(question, schema, names)}. {!total && answer.last?.complete && "Something that isn't recorded here may still exist at the source."}</p>
-    {found && <div className="switch" role="group" aria-label="Show as">{SHOWS.filter(([key]) => key !== "map" || mapped).map(([key, label, icon]) =>
-      <Button key={key} icon={icon} label={label} pressed={show === key || key === "records" && show === "map" && !mapped} onClick={() => change({ show: key, ...(key === "compare" && !counting ? { counting: usual() } : {}) })}/>)}</div>}
-    {show === "map" && !mapped && !places.loading && <p className="hint">There is no map, because these records have no coordinates and link to none that have.</p>}
-    {show === "compare" && counting ? found && <Compare question={question} counting={counting} schema={schema} names={names} open={open} change={counting => change({ counting })}/>
+  return <section className="pane" aria-label="Answer">
+    <div className="pane-head">
+      <div role="status"><h2>{total === undefined ? answer.loading ? "Looking…" : found ? "Records that match" : "No answer" : total ? plural(total, "record") : "No records match"}</h2></div>
+      {found && <div className="switch" role="group" aria-label="Show as">{SHOWS.filter(([key]) => key !== "map" || mapped).map(([key, label, icon]) =>
+        <Button key={key} icon={icon} label={label} pressed={show === key || key === "records" && show === "map" && !mapped} onClick={() => change({ show: key, ...(key === "compare" && !counting ? { counting: usual() } : {}) })}/>)}</div>}
+      <Button icon="code" label="Show the request" kind="text" onClick={() => setRequest(true)}/>
+    </div>
+    {!found && answer.last?.complete && <p className="pane-note">Something that isn't recorded here may still exist at the source.</p>}
+    {show === "map" && !mapped && !places.loading && <p className="pane-note">There is no map, because these records have no coordinates and link to none that have.</p>}
+    {counts ? found && <Compare question={question} counting={counts} schema={schema} told={told} sourceOf={sourceOf} names={names} open={open} change={counting => change({ counting })}/>
       : show === "map" && mapped ? <AnswerMap question={question} pages={places} dark={dark} open={open}/>
       : <Records question={question} schema={schema} answer={answer} open={open}/>}
+    {request && <Dialog title="The request" onClose={() => setRequest(false)} wide><p>This is how the page asked the server.</p><pre>{sent}</pre><p className="row"><Copy text={sent} label="Copy"/></p></Dialog>}
   </section>;
 }
 
 function Records({ question, schema, answer, open }: { question: Question; schema: Schema; answer: ReturnType<typeof useAnswer<"pattern">>; open: (item: Item) => void }) {
   const { graphs, lookOf } = useData();
   const matches = answer.all.flatMap(page => page.data?.matches ?? []);
-  const links = question.where.filter(isLink);
-  const label = (id: string) => schema.relationships.find(({ item }) => item.id === id)?.item.label ?? id;
+  // Nobody has any of the links that were ruled out, so they need no column.
+  const links = question.where.filter(isLink).flatMap(({ predicate, count }, i) => count === "none" ? [] : [{ i, label: schema.relationships.find(({ item }) => item.id === predicate)?.item.label ?? predicate }]);
+  // The marks show the narrowest class of each record, so a column says what they mean as soon as there are several.
+  const mixed = matches.some(({ item }) => item.type !== question.type);
   return <>
-    {matches.length > 0 && <div className="scroll"><table><thead><tr><th scope="col">Record</th>{links.map((one, i) => <th scope="col" key={i}>{label(one.predicate)}</th>)}<th scope="col">Source</th></tr></thead>
+    {matches.length > 0 && <PaneBody answer={question} label="Records"><table className="wide">
+      <thead><tr><th scope="col">Record</th>{mixed && <th scope="col">Class</th>}{links.map(({ i, label }) => <th scope="col" key={i}>{label}</th>)}<th scope="col">Source</th></tr></thead>
       <tbody>{matches.map(({ item, counts }) => <tr key={item.id}><td><span className="named"><Mark look={lookOf(item)} size={24}/>
         <button type="button" className="cell" onClick={() => open(item)}>{item.label}</button></span></td>
-        {counts.map((count, i) => <td key={i}>{number(count)}</td>)}<td>{from(graphs, item.graph)}</td></tr>)}</tbody></table></div>}
+        {mixed && <td>{item.typeLabel}</td>}{links.map(({ i }) => <td key={i}>{number(counts[i])}</td>)}<td><SourceName graphs={graphs} id={item.graph}/></td></tr>)}</tbody></table></PaneBody>}
     <ListState pages={answer} what="matches"/>
   </>;
 }

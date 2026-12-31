@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type M
 import { LIMITS, type Item, type Outputs, type Place } from "../contract/explorer";
 import { ask } from "./api";
 import { draw, fit, gather, isNearest, markSize, placeNames, project, readOutline, within, yardstick, zoomed, type Cluster, type Outline, type Point, type Size, type View } from "./atlas";
-import { Steps } from "./canvas";
+import { Controls } from "./controls";
 import { useAnswer, useData } from "./data";
 import { useExplorer } from "./explorer";
 import type { Pages } from "./pages";
@@ -37,7 +37,7 @@ interface Props {
   list: (place: Place) => ReactNode;
   /** Identifier of the record that is selected elsewhere. */
   current?: string;
-  /** The page around the map scrolls, so the wheel belongs to the page until someone uses the map. */
+  /** The map is part of an answer. Where the page around it scrolls, the wheel belongs to the page until someone uses the map. */
   embedded?: boolean;
 }
 
@@ -106,7 +106,6 @@ function Atlas({ spots, chosen, dark, embedded, open, listOnly }: {
   const [view, setView] = useState<View>({ x: 0.5, y: 0.4, scale: 700 });
   const [outline, setOutline] = useState<Outline>();
   const [failed, setFailed] = useState(false);
-  const [help, setHelp] = useState(false);
   const [pointed, setPointed] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const { x, y, scale } = view;
@@ -134,8 +133,8 @@ function Atlas({ spots, chosen, dark, embedded, open, listOnly }: {
 
   const clusters = useMemo(() => gather(spots, scale), [spots, scale]);
   const names = useMemo(() => clusters.map(({ places: [{ place }, ...others] }) => nameOf(place) + (others.length ? ` + ${number(others.length)}` : "")), [clusters]);
-  const sides = useMemo(() => placeNames(clusters.map(({ x, y, count }, i) => ({ x, y, count, name: names[i] })), scale), [clusters, names, scale]);
   const { width, height } = size ?? { width: 0, height: 0 };
+  const sides = useMemo(() => placeNames(clusters.map(({ x, y, count }, i) => ({ x, y, count, name: names[i] })), scale, [x * scale - width / 2, x * scale + width / 2]), [clusters, names, scale, x, width]);
   const place = (point: Point) => ({ left: (point.x - x) * scale + width / 2, top: (point.y - y) * scale + height / 2 });
   const holds = (cluster: Cluster<Spot>, key?: string) => key !== undefined && cluster.places.some(spot => spot.key === key);
 
@@ -178,7 +177,8 @@ function Atlas({ spots, chosen, dark, embedded, open, listOnly }: {
   };
   const wheel = useRef<(event: WheelEvent) => void>(undefined);
   wheel.current = event => {
-    if (embedded && !event.ctrlKey && !event.metaKey && !box.current!.contains(document.activeElement)) return;
+    const page = box.current!.closest("main")!;
+    if (embedded && page.scrollHeight > page.clientHeight && !event.ctrlKey && !event.metaKey && !box.current!.contains(document.activeElement)) return;
     event.preventDefault();
     const { x, y } = at(event);
     zoom(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002)), x, y);
@@ -237,16 +237,8 @@ function Atlas({ spots, chosen, dark, embedded, open, listOnly }: {
           <span className={sides[i] ? `map-name ${sides[i]}` : "unseen"}>{names[i]}</span>{cluster.places.length > 1 && <span className="unseen"> more</span>}</button>;
       })}
     </div>
-    <div className="canvas-tools" role="group" aria-label="View">
-      <Button icon="add" label="Zoom in" hideLabel kind="quiet" onClick={() => zoom(1.6)}/>
-      <Button icon="remove" label="Zoom out" hideLabel kind="quiet" onClick={() => zoom(1 / 1.6)}/>
-      <Button icon="fit" label="Show every place" hideLabel kind="quiet" onClick={() => setView(fit(everywhere, size!))}/>
-      <Button icon="keyboard" label="Moving around" hideLabel kind="quiet" pressed={help} onClick={() => setHelp(!help)}/>
-    </div>
-    <div className={help ? "canvas-help" : "unseen"} id={helpId}>
-      <p>Arrow keys go from place to place. With Shift, they move the map. Enter opens a place, or comes closer where several share a mark. Plus and minus zoom, and 0 shows every place. The table holds the same records.</p>
-      {help && <Steps title="Move the map" go={([x, y]) => pan(-80 * x, -80 * y)}/>}
-    </div>
+    <Controls helpId={helpId} what="the map" all="Show every place" zoom={closer => zoom(closer ? 1.6 : 1 / 1.6)} fit={() => setView(fit(everywhere, size!))} pan={pan}
+      help="Arrow keys go from place to place. With Shift, they move the map. Enter opens a place, or comes closer where several share a mark. Plus and minus zoom, and 0 shows every place. The table holds the same records."/>
     <div className="map-foot"><span className="yardstick" style={{ width: pixels }}>{number(kilometres)} km</span>
       <p role="status">{failed ? "The outline of the world couldn't be loaded. The places are still where they belong." : isNearest(view) ? "This is as close as the map goes. It is for orientation, not for finding a street." : ""}</p></div></div>
     <p className="detail-line"><span>{line ?? "Point at a mark to read what is there."}</span><small>Outline: Natural Earth. Country lines are only for orientation.</small></p>

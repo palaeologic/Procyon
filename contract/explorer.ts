@@ -257,8 +257,12 @@ export interface Inputs {
 }
 
 export interface Outputs {
-  /** `contents` counts records by class, or calculated links by relationship. */
-  catalog: { entries: { graph: Graph; contents: Count[] }[]; types: Count[] };
+  /**
+   * `contents` counts records by class, or calculated links by relationship. `all` counts the records
+   * of narrower classes too, if there are more. A class that only has those is there as well, unless
+   * one narrower class has all of them.
+   */
+  catalog: { entries: { graph: Graph; contents: (Count & { all?: number })[] }[]; types: Count[] };
   /**
    * `places` counts the records with a position of their own. Rules aren't in it, since there can
    * be thousands. `search` lists them, page by page.

@@ -6,22 +6,24 @@ import { Names } from "./names.ts";
 import { ENTITY, type Scope } from "./scope.ts";
 
 const RDFS = "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>", RDF = "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>", PROV = "PREFIX prov: <http://www.w3.org/ns/prov#>";
+const DCTERMS = "PREFIX dcterms: <http://purl.org/dc/terms/>";
 
 export function examples(scope: Scope, schema: GraphQLSchema): Example[] {
   const { at } = scope, names = new Names(scope);
-  const sparql = (title: string, query: string): Example => ({ language: "sparql", title, query });
-  const graphql = (title: string, query: string): Example => ({ language: "graphql", title, query });
+  const sparql = (title: string, about: string, query: string): Example => ({ language: "sparql", title, about, query });
+  const graphql = (title: string, about: string, query: string): Example => ({ language: "graphql", title, about, query });
   const found = [
-    sparql("Classes, attributes and links you can use", `${RDFS}
+    sparql("Classes, attributes and links you can use", "Every name in the definitions, with its address and its meaning.", `${RDFS}
 ${RDF}
+${DCTERMS}
 
 SELECT ?name ?address ?meaning {
   VALUES ?kind { rdfs:Class rdf:Property }
   ?address a ?kind ; rdfs:label ?name .
-  OPTIONAL { ?address <http://purl.org/dc/terms/description> ?meaning }
+  OPTIONAL { ?address dcterms:description ?meaning }
 }
 ORDER BY ?name`),
-    graphql("What you can ask for", `{
+    graphql("What you can ask for", "The name of each list, and what is in it.", `{
   __schema {
     queryType {
       fields { name description }
@@ -33,7 +35,7 @@ ORDER BY ?name`),
   const recorded = busiest(scope, "records");
   if (recorded) {
     const { type, relationship } = recorded, [kind, link] = [at.labels[type], at.labels[relationship]];
-    found.push(sparql(`Records of the class “${kind}” with the most links called “${link}”`, `${RDFS}
+    found.push(sparql(`Records of the class “${kind}” with the most links called “${link}”`, "Counts the links of each record, and puts the largest number first.", `${RDFS}
 
 SELECT ?record ?name (COUNT(DISTINCT ?other) AS ?links) {
   ?class rdfs:label ${JSON.stringify(kind)} .
@@ -42,7 +44,7 @@ SELECT ?record ?name (COUNT(DISTINCT ?other) AS ?links) {
 }
 GROUP BY ?record ?name
 ORDER BY DESC(?links) ?name
-LIMIT 20`), graphql(`Records of the class “${kind}” with their links called “${link}”`, `{
+LIMIT 20`), graphql(`Records of the class “${kind}” with their links called “${link}”`, "The first ten records, with up to five links of each.", `{
   ${names.list(type)}(first: 10) {
     total
     records {
@@ -60,19 +62,20 @@ LIMIT 20`), graphql(`Records of the class “${kind}” with their links called 
 
   const calculated = busiest(scope, "conclusions");
   if (calculated) {
-    const { type, relationship } = calculated, link = at.labels[relationship];
-    found.push(sparql(`Why links called “${link}” were calculated`, `${RDFS}
+    const { type, relationship } = calculated, link = at.labels[relationship], about = "The rule behind each of them, and what it rests on.";
+    found.push(sparql(`Why links called “${link}” were calculated`, about, `${RDFS}
 ${RDF}
 ${PROV}
 
 SELECT ?from ?to ?rule ?source {
   ?link rdfs:label ${JSON.stringify(link)} .
-  ?fact rdf:subject/rdfs:label ?from ; rdf:predicate ?link ; rdf:object/rdfs:label ?to ;
-    prov:wasGeneratedBy ?proof .
-  ?proof prov:qualifiedAssociation/prov:hadPlan/rdfs:label ?rule ; prov:used ?source .
+  ?fact rdf:predicate ?link ; rdf:subject/rdfs:label ?from ;
+    rdf:object/rdfs:label ?to ; prov:wasGeneratedBy ?proof .
+  ?proof prov:used ?source ;
+    prov:qualifiedAssociation/prov:hadPlan/rdfs:label ?rule .
 }
 ORDER BY ?from ?to
-LIMIT 20`), graphql(`Why links called “${link}” were calculated`, `{
+LIMIT 20`), graphql(`Why links called “${link}” were calculated`, about, `{
   ${names.list(type)}(first: 3, where: { ${field(type, relationship)}: {} }) {
     records {
       id

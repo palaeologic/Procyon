@@ -261,6 +261,15 @@ class InstanceTests(DraftCase):
         self.assertEqual(records.types["t1"], "TCell")
         self.assertIn("20 classes that few or none of the instances belong to", report)
 
+    def test_classes_that_are_used_as_often_are_cut_down_the_same_way_every_time(self) -> None:
+        more = "".join(f':C{i} a owl:Class ; rdfs:label "C{i}" . :i{i} a :C{i} ; rdfs:label "One {i}" .'
+                       for i in range(9))
+        with patch("release.draft.MOST_CLASSES", 7):
+            definitions, _, _ = self.open(LAB + more, show="instances")
+        kept = [name for name in sorted(definitions.labels) if name[1:].isdigit()]
+        self.assertIn(len(kept), range(2, 8))
+        self.assertEqual(kept, [f"C{i}" for i in range(len(kept))])
+
 
 class ClassTests(DraftCase):
     TERMS = """

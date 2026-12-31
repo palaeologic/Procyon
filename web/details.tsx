@@ -4,22 +4,27 @@ import { useAnswer, useData } from "./data";
 import { useExplorer, type Selection } from "./explorer";
 import { Button, Copy, Icon, KindTag, ListState, Mark, Source, type IconName } from "./parts";
 import { from, moment, NOTES, number, plural } from "./words";
-import { ProposeButton } from "./propose";
+import { Definition } from "./term";
 import { contents, isItem, nameOf, opened, planFor, stopsOf, type Path, type Plan } from "./workspace";
 
-/** The right-hand panel: whatever is selected, where it comes from, and why it is there. */
+/** Beside the definitions, a record that was selected on the graph would be out of place. */
+export const isTerm = (selection?: Selection) => selection?.kind === "item" && selection.item.category !== "entity";
+
+/** The right-hand panel: whatever is selected, where it comes from, and why it is there. Without a selection there is none. */
 export function Details({ terms = false }: { terms?: boolean }) {
-  const { selection: chosen, canGoBack, back, work, show } = useExplorer();
-  // Beside the definitions, a record that was selected on the graph would be out of place.
-  const selection = terms && (chosen?.kind !== "item" || chosen.item.category === "entity") ? undefined : chosen;
+  const { selection: chosen, canGoBack, back, work, show, close } = useExplorer();
+  const selection = terms && !isTerm(chosen) ? undefined : chosen;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { panel.current?.scrollTo(0, 0); }, [selection]);
   const path = !terms && selection && selection.kind !== "path" ? work?.path : undefined;
+  if (!selection) return null;
   return <aside className="details" aria-label="Details" ref={panel}>
-    {canGoBack && selection && <Button icon="back" label="Back" kind="text" onClick={back}/>}
-    {path && !canGoBack && <Button icon="path" label="Back to the path" kind="text" onClick={() => show({ kind: "path", path })}/>}
-    {!selection && <p className="hint">{terms ? "Select a class, link or rule to read what it means." : work ? "Select a record or a link to see where it comes from." : "Details of what you select appear here."}</p>}
-    {selection && <Selected key={identity(selection)} selection={selection}/>}
+    <div className="details-top">
+      {canGoBack ? <Button icon="back" label="Back" kind="text" onClick={back}/>
+        : path && <Button icon="path" label="Back to the path" kind="text" onClick={() => show({ kind: "path", path })}/>}
+      <span className="spacer"/><Button icon="close" label="Close details" hideLabel kind="quiet" onClick={close}/>
+    </div>
+    <Selected key={identity(selection)} selection={selection}/>
   </aside>;
 }
 const identity = (selection: Selection) => selection.kind + ":" + (selection.kind === "item" ? selection.item.id
@@ -32,12 +37,12 @@ function Selected({ selection }: { selection: Selection }) {
   return selection.item.category === "entity" ? <RecordDetails item={selection.item}/> : <Definition item={selection.item}/>;
 }
 
-function Section({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
+export function Section({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
   return <section><h3>{title}{note}</h3>{children}</section>;
 }
 
 /** A name that opens what it names. */
-function ItemLink({ item }: { item: Item }) {
+export function ItemLink({ item }: { item: Item }) {
   const { follow } = useExplorer();
   return <button type="button" className="link" onClick={() => follow({ kind: "item", item })}>{item.label}</button>;
 }
@@ -51,18 +56,20 @@ export function Statement({ fact, plain = false }: { fact: Fact; plain?: boolean
 
 const NOTE_ICONS: Record<Note["reason"], IconName> = { missing: "info", repeated: "info", uncertain: "warning", limit: "info", contradiction: "warning", other: "info" };
 
-function Notes({ notes }: { notes: Note[] }) {
+export function Notes({ notes }: { notes: Note[] }) {
   const { graphs } = useData();
   return notes.map(({ reason, text, graph }) => <p key={graph + reason + text} className={`note ${reason}`}>
     <Icon name={NOTE_ICONS[reason]} size={16}/><span><b>{NOTES[reason]}.</b> {text} <small>{from(graphs, graph)}</small></span></p>);
 }
 
+/** A longer value than this gets lines of its own below its name. */
+const SHORT = 34;
 /** Values with their source. When all have the same one, it is said once. */
 function Attributes({ facts }: { facts: Fact[] }) {
   const { graphs } = useData();
   const [first] = facts, same = facts.every(({ graph }) => graph === first.graph);
   return <Section title="Attributes">
-    <dl className="attributes">{facts.map(fact => <div key={fact.id}><dt><ItemLink item={fact.predicate}/></dt>
+    <dl className="attributes">{facts.map(fact => <div key={fact.id} className={nameOf(fact.object).length > SHORT ? "long" : undefined}><dt><ItemLink item={fact.predicate}/></dt>
       <dd>{nameOf(fact.object)}{!same && <Source graphs={graphs} id={fact.graph} kind={fact.kind}/>}</dd></div>)}</dl>
     {same && <p><Source graphs={graphs} id={first.graph} kind={first.kind}/></p>}
   </Section>;
@@ -127,8 +134,8 @@ function Connections({ item }: { item: Item }) {
   </Section>;
 }
 
-/** Links that arrive here are called by where they start, such as "Target from Antibody". */
-export const From = ({ group: { direction, type } }: { group: Group }) => direction === "in" ? <em> from{type && ` ${type.label}`}</em> : null;
+/** Where links that arrive here start, such as "from Antibody" for "Target". */
+export const origin = ({ direction, type }: Group) => direction === "out" ? undefined : `from ${type?.label ?? "several classes"}`;
 
 function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters: Filters }) {
   const { work, expand, collapse, busy, startFrom, follow } = useExplorer();
@@ -141,8 +148,8 @@ function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters
     <button type="button" className="group-main" disabled={!!busy || !!open && !open.next} onClick={() => onGraph ? void expand(plan) : startFrom(item)}
       title={onGraph ? undefined : "Put this record on the graph first"}>
       <Icon name={direction === "out" ? "out" : "back"} size={15}/>
-      <span>{predicate.label}<From group={group}/>
-        <small>{open ? `${number(open.shown)} of ${number(count)} shown${open.next ? `. Show ${plural(Math.min(left, LIMITS.page), "more", "more")}` : ""}` : kinds.join(" and ")}</small></span>
+      <span>{predicate.label}
+        <small>{origin(group) && `${origin(group)} · `}{!open ? kinds.join(" and ") : !open.next ? "All shown" : `${number(open.shown)} of ${number(count)} shown. Show ${plural(Math.min(left, LIMITS.page), "more", "more")}`}</small></span>
       <b>{number(count)}</b><Icon name={open && !open.next ? "tick" : "add"} size={16}/>
     </button>
     {open && <Button icon="close" label={`Take ${predicate.label} off the graph`} hideLabel kind="quiet" onClick={() => collapse(plan)}/>}
@@ -226,27 +233,6 @@ function Why({ fact }: { fact: Fact }) {
         <code>{proof.fingerprint}</code><Copy text={proof.fingerprint} label="Copy"/></details>
     </>}
     <ListState pages={answer} what="the explanation"/>
-  </>;
-}
-
-const TITLES = { entity: "Record", class: "Class", relationship: "Relationship", rule: "Rule" };
-
-export function Definition({ item }: { item: Item }) {
-  const { graphs, can, types } = useData();
-  const answer = useAnswer("definitions", { id: item.id, limit: 100 });
-  const known = answer.last?.data?.item ?? item;
-  const facts = answer.all.flatMap(page => page.data?.facts ?? []);
-  const count = types.find(type => type.item.id === item.id)?.count ?? 0;
-  return <>
-    <p className="eyebrow">{TITLES[known.category]}</p>
-    <h2>{known.label}</h2>
-    {known.description && <p>{known.description}</p>}
-    {known.category === "class" && <p className="hint">{plural(count, "record")} you can see.</p>}
-    <Notes notes={answer.last?.data?.notes ?? []}/>
-    <p><Source graphs={graphs} id={known.graph} kind="Original"/></p>
-    {facts.length > 0 && <Section title="How it fits in"><ul className="list">{facts.map(fact => <li key={fact.id}><Statement fact={fact}/></li>)}</ul></Section>}
-    <ListState pages={answer} what="this definition"/>
-    {can("propose") && known.category !== "rule" && <ProposeButton item={known} facts={facts}/>}
   </>;
 }
 

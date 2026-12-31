@@ -448,7 +448,8 @@ test("the examples always have an answer, whatever things are called", async () 
       const examples = await (await call("/examples")).json() as Example[];
       expect(examples.map(({ language }) => language)).toEqual(i === 2 ? ["sparql", "graphql"] : ["sparql", "sparql", "sparql", "graphql", "graphql", "graphql"]);
       expect(JSON.stringify(examples)).not.toContain("Hidden");
-      for (const { language, query } of examples) {
+      for (const { language, about, query } of examples) {
+        expect(about).toMatch(/^[A-Z][^.]+\.$/);
         if (language === "sparql") expect((await rows(sparql(query))).length).toBeGreaterThan(0);
         else expect(await (await graphql(query)).text()).toMatch(/^{"data":.*"label":"(Target|Receptor) |^{"data":{"__schema":.*"name":"records"/);
       }

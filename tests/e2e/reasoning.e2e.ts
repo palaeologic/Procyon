@@ -4,6 +4,8 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import * as parts from "./parts";
+import { details, graph, results } from "./parts";
 
 let folder: string, server: ChildProcess, output = "";
 const links = () => output.match(/http:\S+#code=\S+/g) ?? [];
@@ -28,16 +30,12 @@ test.beforeEach(async ({ page }) => {
   await expect.poll(() => links().at(-1)).not.toBe(link);
 });
 
-const details = (page: Page) => page.getByRole("complementary", { name: "Details" });
-const find = async (page: Page, name: string) => {
-  await page.getByLabel("Search records, classes and relationships").fill(name);
-  // A record has its class after its name. The filter for a class ends with a number.
-  await page.getByRole("complementary", { name: "Search" }).getByRole("button", { name: new RegExp(`^${name} \\w`) }).click();
-};
+// A record has its class after its name, and nothing but its name before it.
+const find = (page: Page, name: string) => parts.find(page, name, new RegExp(`^${name} \\w`));
 
 test("\"Why?\" leads from a conclusion down to the recorded facts, one step at a time, and back", async ({ page }) => {
   await find(page, "Th1 cell");
-  await page.getByRole("main").getByRole("button", { name: /Influences Calculated/ }).click();
+  await details(page).getByRole("button", { name: /^Influences ?Calculated/ }).click();
   await page.getByRole("button", { name: "Table", exact: true }).click();
   await page.getByRole("row", { name: /Th1 cell Influences Macrophage/ }).getByRole("button", { name: "Why?" }).click();
 
@@ -57,7 +55,8 @@ test("\"Why?\" leads from a conclusion down to the recorded facts, one step at a
   await expect(why).toContainText("It follows from the original facts below.");
   await expect(why.getByRole("button", { name: "Why?" })).toHaveCount(0);
   await because.first().getByRole("button", { name: "Show on the graph" }).click();
-  await expect(page.locator(".detail-line")).toContainText("Original · Interferon gamma → Secreted by → Th1 cell");
+  await expect(why).toContainText(/Interferon gamma\s+Secreted by\s+Th1 cell\s*Original/);
+  await expect(graph(page, "3 records and 2 links")).toBeVisible();
 
   for (let i = 0; i < 2; i++) await why.getByRole("button", { name: "Back" }).click();
   await expect(because.first()).toContainText("Secretes");
@@ -66,10 +65,13 @@ test("\"Why?\" leads from a conclusion down to the recorded facts, one step at a
 
 test("a class that follows from a definition counts, and leads to its definition", async ({ page }) => {
   await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Definitions" }).click();
+  await page.getByRole("button", { name: /^Rules/ }).click();
   await page.getByRole("region", { name: "Rules" }).getByRole("button", { name: /Whatever is a T cell and expresses CD4 is a Helper T cell/ }).click();
-  await expect(details(page).getByRole("listitem")).toHaveText([/Definition of Helper T cell.*Concludes.*Helper T cell/]);
-  await page.getByRole("region", { name: "Classes" }).getByRole("row", { name: /^Helper T cell/ }).getByRole("button", { name: "1", exact: true }).click();
-  await page.getByRole("complementary", { name: "Search" }).getByRole("button", { name: /^Th1 cell Helper T cell/ }).click();
+  await expect(details(page)).toContainText(/What it adds\s*Helper T cell/);
+  await details(page).getByRole("button", { name: "Helper T cell", exact: true }).click();
+  await expect(details(page)).toContainText(/Rules that add it\s*Definition of Helper T cell/);
+  await details(page).getByRole("button", { name: "Browse 1 record" }).click();
+  await results(page).getByRole("button", { name: /^Th1 cell Helper T cell/ }).click();
   await expect(details(page).getByRole("heading", { name: "Th1 cell" })).toBeVisible();
 });
 

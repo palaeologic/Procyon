@@ -24,8 +24,8 @@ export interface SignedOut { mode: Session["mode"]; title: string }
 
 /** Lets a program ask in SPARQL and GraphQL as the person who made it. It is shown once, and does nothing else. */
 export interface ProgramToken { token: string; until: number }
-/** A question to start from, made from what this reader can see. */
-export interface Example { language: "sparql" | "graphql"; title: string; query: string }
+/** A question to start from, made from what this reader can see. `about` says in one sentence what its answer shows. */
+export interface Example { language: "sparql" | "graphql"; title: string; about: string; query: string }
 
 /**
  * A saved view is a list of instructions. It holds no results, labels, counts or access,

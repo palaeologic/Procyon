@@ -7,6 +7,9 @@ export const plural = (count: number, one: string, many = one + "s") => `${numbe
 export const day = (time: string) => new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 export const moment = (time: string) =>
   new Date(time).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+/** The time for something of today, else the day. The whole story is one click away. */
+export const lately = (time: string) => new Date(time).toDateString() === new Date().toDateString()
+  ? `today at ${new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : day(time);
 export const sentence = ({ subject, predicate, object }: Fact) => `${subject.label} → ${predicate.label} → ${nameOf(object)}`;
 /** The version of conclusions is made from the versions of all they rest on. "Why?" lists those, so it isn't here. */
 export const from = (graphs: Graph[], id: string) => {
@@ -37,6 +40,9 @@ export function explain({ reason }: Pick<Status, "reason">, what: string): strin
     default: return `Couldn't load ${what}.`;
   }
 }
+
+/** What a menu of classes calls those that don't belong to one source. */
+export const ELSEWHERE = { several: "In several sources", others: "Broader or calculated" };
 
 export const NOTES: Record<Note["reason"], string> = {
   missing: "Missing in the source", repeated: "Repeated in the source", uncertain: "Uncertain", limit: "Calculation limit",

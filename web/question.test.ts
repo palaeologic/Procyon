@@ -71,7 +71,7 @@ describe("a question in words", () => {
 
   test("uses the direction the definitions allow", () => {
     expect(read("receptors with a recorded link from a target")).toEqual({ type: "Receptor", where: [{ predicate: "recorded", direction: "in", type: "Target" }] });
-    expect(read("receptors with a recorded link to a target")).toHaveProperty("problem");
+    expect(read("receptors with a recorded link to a target")).toEqual({ problem: "Receptor records have no link called “Recorded link” like that. It leads from Target to Receptor." });
   });
 
   test("never picks a winner when several links fit, and says what would settle it", () => {
@@ -86,6 +86,13 @@ describe("a question in words", () => {
     // A link that could join anything doesn't compete with one that is defined for these classes.
     expect(read("targets with at least 2 receptors")).toEqual({ type: "Target", where: [{ ...recorded, type: "Receptor", count: 2 }] });
     expect(read("targets with at least 2 receptors through recorded link")).toEqual({ type: "Target", where: [{ ...recorded, type: "Receptor", count: 2 }] });
+  });
+
+  test("the sentence that says what was understood can be read again", () => {
+    for (const text of ["targets with at least 2 recorded links to receptors, no association and status is recorded", "receptors with a recorded link from a target", "targets where size is at least 3, and with a recorded link"]) {
+      const question = read(text) as Question;
+      expect(read(inWords(question, schema))).toEqual(question);
+    }
   });
 
   test("says what it doesn't understand, and never sends the words themselves", () => {
@@ -103,7 +110,9 @@ describe("a question in words", () => {
     }
     expect(inWords({ type: "Target", where: [{ ...recorded, type: "Receptor", count: 3 }, { predicate: "associated", direction: "out", count: "none" },
       { predicate: "status", test: "is", value: "Recorded" }] }, schema))
-      .toBe("Target records with at least 3 Recorded links to Receptor records, and no Association link, and Status is “Recorded”");
+      .toBe("Target records with at least 3 Recorded links to Receptor records, and no Association link, and where Status is “Recorded”");
+    expect(inWords({ type: "Target", where: [{ predicate: "status", test: "absent" }, { predicate: "size", test: "from", value: "3" }, recorded] }, schema))
+      .toBe("Target records where Status has no value, and Size is at least “3”, and with a Recorded link");
     expect(inWords({ type: "Target", where: [{ ...recorded, where: [{ predicate: "near", direction: "out", item: "x" }] }] }, schema, new Map([["x", "Receptor 7"]])))
       .toBe("Target records with a Recorded link with a Next to link to Receptor 7");
     expect(inWords({ type: "Target", where: [{ predicate: "associated", direction: "out", type: "Receptor" }] }, schema)).toBe("Target records with an Association link to a Receptor");

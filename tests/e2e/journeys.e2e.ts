@@ -2,15 +2,12 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./demo";
+import { answer, details, find, graph, question, results, search, section } from "./parts";
 
-const details = (page: Page) => page.getByRole("complementary", { name: "Details" });
-const section = (page: Page, name: string) => page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name });
-const search = (page: Page) => page.getByLabel("Search records, classes and relationships");
-const status = (page: Page) => page.locator(".detail-line small");
 async function openTarget(page: Page) {
   await page.getByRole("button", { name: /Try Target 014/ }).click();
-  await page.getByRole("main").getByRole("button", { name: /Recorded receptor link/ }).click();
-  await expect(status(page)).toHaveText("26 records, 25 links");
+  await details(page).getByRole("button", { name: /^Recorded receptor link/ }).click();
+  await expect(graph(page, "26 records and 25 links")).toBeVisible();
 }
 const table = async (page: Page) => {
   await page.getByRole("button", { name: "Table", exact: true }).click();
@@ -28,9 +25,9 @@ test("someone new can find out why a calculated link exists, in at most eight st
   await as("Reader");
   const hands = new Hands();
   await hands.type(search(page), "target 014");
-  await hands.click(page.getByRole("complementary", { name: "Search" }).getByRole("button", { name: /^Target 014/ }));
-  await hands.click(page.getByRole("main").getByRole("button", { name: /Recorded association Calculated/ }));
-  await expect(page.getByRole("main").getByText("+1 more").or(page.getByText("Added 25 records. 1 more to show."))).toBeVisible();
+  await hands.click(results(page).getByRole("button", { name: /^Target 014/ }));
+  await hands.click(details(page).getByRole("button", { name: /^Recorded association ?Calculated/ }));
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("Added 25 records. 1 more to show.");
   await hands.click(page.getByRole("button", { name: "Table", exact: true }));
   await hands.click(page.getByRole("row", { name: /Target 014 Recorded association Receptor 008/ }).getByRole("button", { name: "Why?" }));
 
@@ -45,7 +42,8 @@ test("someone new can find out why a calculated link exists, in at most eight st
 
   // From the explanation to the original link on the graph, and to the meaning of the word.
   await why.getByRole("button", { name: "Show on the graph" }).click();
-  await expect(page.locator(".detail-line")).toContainText("Original · Target 014 → Recorded receptor link → Receptor 008 · Record set A, version 2");
+  await expect(details(page)).toContainText(/Target 014\s+Recorded receptor link\s+Receptor 008.*Record set A, version 2/);
+  await expect(graph(page, "26 records and 26 links")).toBeVisible();
   await why.getByRole("button", { name: "Back" }).click();
   await why.getByRole("button", { name: "Read the definition" }).click();
   await expect(why).toContainText("no evidence of safety, potency, specificity or clinical suitability");
@@ -55,8 +53,8 @@ test("a class and its relationships can be found and read in at most eight steps
   await as("Reader");
   const hands = new Hands();
   await hands.click(section(page, "Definitions"));
-  await hands.click(page.getByRole("region", { name: "Classes" }).getByRole("button", { name: "Target", exact: true }));
-  await expect(details(page)).toContainText("24 records you can see.");
+  await hands.click(page.getByRole("region", { name: "Classes" }).getByRole("button", { name: /^Target/ }));
+  await expect(details(page).getByRole("button", { name: "Browse 24 records" })).toBeVisible();
   await expect(details(page)).toContainText("Recorded receptor link");
   expect(hands.count).toBeLessThanOrEqual(8);
   // Nothing on this page can change a definition.
@@ -72,11 +70,12 @@ test("a question in plain words is answered in at most twelve steps, and asks ba
   await hands.click(page.getByRole("main").getByRole("button", { name: "Ask", exact: true }));
   await expect(page.getByRole("alert")).toContainText("Which one do you mean?");
   await hands.click(page.getByRole("button", { name: "Target records with at least 14 Recorded receptor links to Receptor records" }));
-  const answer = page.getByRole("region", { name: "Answer" });
-  await expect(answer.getByRole("row", { name: /Target 014/ })).toContainText("26");
+  await expect(question(page)).toHaveText("Target records with at least 14 Recorded receptor links to Receptor records");
+  await expect(answer(page).getByRole("row", { name: /Target 014/ })).toContainText("26");
   await page.getByText("Show the request").click();
   await expect(page.locator("pre")).toContainText("\"op\": \"pattern\"");
-  await hands.click(answer.getByRole("button", { name: "Target 014" }));
+  await page.keyboard.press("Escape");
+  await hands.click(answer(page).getByRole("button", { name: "Target 014" }));
   await expect(details(page).getByRole("heading", { name: "Target 014" })).toBeVisible();
   expect(hands.count).toBeLessThanOrEqual(12);
 });
@@ -91,22 +90,22 @@ test("the graph always says when something is left out, and the table shows the 
   await rows.getByRole("button", { name: "Show 1 more" }).click();
   await expect(rows.getByRole("table", { name: "26 links" })).toBeVisible();
   await expect(rows).not.toContainText("showing");
-  await expect(details(page)).toContainText("26 of 26 shown");
+  await expect(details(page)).toContainText("All shown");
 });
 
 test("undo, redo, taking things off and arranging leave the rest alone", async ({ page, as }) => {
   await as("Reader");
   await openTarget(page);
   await details(page).getByRole("button", { name: /^Includes peptide/ }).click();
-  await expect(status(page)).toHaveText("27 records, 26 links");
+  await expect(graph(page, "27 records and 26 links")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(status(page)).toHaveText("26 records, 25 links");
+  await expect(graph(page, "26 records and 25 links")).toBeVisible();
   await page.getByRole("button", { name: "Redo" }).click();
   await details(page).getByRole("button", { name: "Take Recorded receptor link off the graph" }).click();
-  await expect(status(page)).toHaveText("2 records, 1 link");
+  await expect(graph(page, "2 records and 1 link")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await page.getByLabel("Arrange").selectOption("In columns");
-  await expect(status(page)).toHaveText("27 records, 26 links");
+  await expect(graph(page, "27 records and 26 links")).toBeVisible();
 });
 
 test("a path between two records is shown step by step", async ({ page, as }) => {
@@ -122,10 +121,9 @@ test("a path between two records is shown step by step", async ({ page, as }) =>
 
 test("a chain of links explains every step, and says where calculation stops", async ({ page, as }) => {
   await as("Reader");
-  await search(page).fill("collection 01");
-  await page.getByRole("complementary", { name: "Search" }).getByRole("button", { name: /^Collection 01/ }).click();
+  await find(page, "collection 01");
   await expect(details(page)).toContainText("Calculation limit.");
-  await page.getByRole("main").getByRole("button", { name: /Contained in/ }).click();
+  await details(page).getByRole("button", { name: /^Contained in/ }).first().click();
   await (await table(page)).getByRole("row", { name: /Collection 01 Contained in Collection 05/ }).getByRole("button", { name: "Why?" }).click();
   await expect(details(page).getByRole("listitem")).toHaveCount(5);
   await expect(details(page).getByRole("listitem").nth(3)).toContainText("Collection 04");
@@ -133,16 +131,12 @@ test("a chain of links explains every step, and says where calculation stops", a
 
 test("missing, repeated and uncertain links are context, and a class can be calculated", async ({ page, as }) => {
   await as("Reader");
-  const open = async (text: string, name: RegExp) => {
-    await search(page).fill(text);
-    await page.getByRole("complementary", { name: "Search" }).getByRole("button", { name }).click();
-  };
-  await open("target 015", /^Target 015/);
+  await find(page, "target 015");
   await expect(details(page)).toContainText("Missing in the source. No allele is recorded for this target.");
-  await open("target 014", /^Target 014/);
+  await find(page, "target 014");
   await expect(details(page)).toContainText("Repeated in the source.");
   await expect(details(page)).toContainText("Uncertain.");
-  await open("receptor 025", /^Receptor 025/);
+  await find(page, "receptor 025");
   await expect(details(page)).toContainText("Calculated from Record set A");
   await details(page).getByRole("button", { name: "Why?" }).first().click();
   await expect(details(page)).toContainText("Leads to");
@@ -152,10 +146,10 @@ test.describe("readers with different access", () => {
   test("each see their own numbers, and nothing hints at the rest", async ({ page, as }) => {
     await as("Reader");
     await search(page).fill("receptor 027");
-    await expect(page.getByText("Nothing found.")).toBeVisible();
+    await expect(results(page)).toContainText("No record is called “receptor 027”.");
     await search(page).fill("receptor 999");
-    await expect(page.getByText("Nothing found.")).toBeVisible();
-    await openTargetFrom(page);
+    await expect(results(page)).toContainText("No record is called “receptor 999”.");
+    await find(page, "target 014");
     await expect(details(page).getByRole("button", { name: /^Recorded receptor link/ })).toContainText("26");
     await page.getByRole("button", { name: /Up to date/ }).click();
     await expect(page.getByRole("dialog")).not.toContainText("Record set B");
@@ -166,18 +160,19 @@ test.describe("readers with different access", () => {
 
     await as("Reviewer");
     await search(page).fill("receptor 027");
-    await expect(page.getByText("1 result")).toBeVisible();
-    await openTargetFrom(page);
+    await expect(results(page).getByRole("status").first()).toHaveText("1 record");
+    await find(page, "target 014");
     await expect(details(page).getByRole("button", { name: /^Recorded receptor link/ })).toContainText("27");
   });
 
   test("someone without access finds nothing, and is told what to do about it", async ({ page, as }) => {
     await as("Visitor");
     await expect(page.getByRole("heading", { name: "There is nothing here for you yet" })).toBeVisible();
-    await search(page).fill("target");
-    await expect(page.getByText("There is nothing to search yet.")).toBeVisible();
+    await expect(search(page)).toHaveCount(0);
     await section(page, "Definitions").click();
     await expect(page.getByText("There are no definitions you can see.")).toBeVisible();
+    await section(page, "Ask").click();
+    await expect(page.getByRole("heading", { name: "There is nothing to ask about yet" })).toBeVisible();
     await expect(section(page, "Saved views")).toHaveCount(0);
   });
 
@@ -204,10 +199,6 @@ test.describe("readers with different access", () => {
     expect(problems.pop()).toContain("404 (Not Found)");
   });
 });
-async function openTargetFrom(page: Page) {
-  await search(page).fill("target 014");
-  await page.getByRole("complementary", { name: "Search" }).getByRole("button", { name: /^Target 014/ }).click();
-}
 
 test("the sign-in page is quiet, and a second link opened in the same tab works", async ({ page, as }) => {
   const asked: string[] = [];
@@ -236,7 +227,7 @@ test("saved views can be reopened and deleted", async ({ page, as }) => {
   await section(page, "Saved views").click();
   const row = page.getByRole("row", { name: /Target 014 1 step.*Only you/ }).first();
   await row.getByRole("button", { name: "Target 014", exact: true }).click();
-  await expect(status(page)).toHaveText("26 records, 25 links");
+  await expect(graph(page, "26 records and 25 links")).toBeVisible();
   await section(page, "Saved views").click();
   await expect(row).toBeVisible();
   const before = await page.getByRole("row").count();
@@ -258,7 +249,7 @@ test("a release or rollback arrives while someone is exploring, and their steps 
   const release = (...args: string[]) => execFileSync(".venv/bin/python", ["-m", "release", ...args, "--to", ".local/releases"]);
   await as("Reader");
   await openTarget(page);
-  await expect(page.getByRole("button", { name: /Record set A version 2/ })).toBeVisible();
+  await expect(details(page)).toContainText("Record set A, version 2");
   try {
     release("rollback");
     // The next questions notice. What is on screen stays until the reader chooses to update.
@@ -267,10 +258,10 @@ test("a release or rollback arrives while someone is exploring, and their steps 
       await search(page).fill("receptor 026");
       await expect(page.getByText("Your data has been updated since you opened it.")).toBeVisible({ timeout: 700 });
     }).toPass();
-    await expect(status(page)).toHaveText("26 records, 25 links");
+    await expect(graph(page, "26 records and 25 links")).toBeVisible();
     await page.getByRole("button", { name: "Update" }).click();
-    await expect(page.getByRole("button", { name: /Record set A version 1/ })).toBeVisible();
-    await expect(details(page)).toContainText("25 of 25 shown");
+    await expect(details(page)).toContainText("Record set A, version 1");
+    await expect(details(page)).toContainText("All shown");
   } finally {
     release("publish", "demo/release-2.json");
   }
@@ -279,7 +270,8 @@ test("a release or rollback arrives while someone is exploring, and their steps 
 test("steward proposals leave the definitions alone and give a file to review", async ({ page, as }) => {
   await as("Reviewer");
   await section(page, "Definitions").click();
-  await page.getByRole("region", { name: "Links and attributes" }).getByRole("button", { name: "Catalogued in" }).click();
+  await page.getByRole("button", { name: /^Links and attributes/ }).click();
+  await page.getByRole("region", { name: "Links and attributes" }).getByRole("button", { name: /^Catalogued in/ }).click();
   await details(page).getByRole("button", { name: "Suggest a change" }).click();
   await page.getByLabel("New text").fill("Listed in");
   await page.getByLabel("Why").fill("Matches the wording our curators use.");

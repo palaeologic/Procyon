@@ -333,7 +333,9 @@ class Draft:
             return current
         types, kept = self._types, self._needed
         while len(kept) > MOST_CLASSES:
-            types = Counter(dict(types.most_common(len(types) * 9 // 10)))
+            # By name where they are used as often, so that the same files give the same classes.
+            often = sorted(types.items(), key=lambda one: (-one[1], one[0]))
+            types = Counter(dict(often[:len(types) * 9 // 10]))
             kept = self._broader(types)
         self._left["classes that few or none of the instances belong to"] += (
             len(current) - len(kept))

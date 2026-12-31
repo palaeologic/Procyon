@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { details, find, results, search } from "./parts";
 
 const LISTEN = "127.0.0.1:8461", ORIGIN = "https://localhost:8462", ISSUER = "https://localhost:8463";
 let folder: string;
@@ -116,10 +117,6 @@ async function signIn(page: Page) {
   await page.getByRole("link", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "What are you looking for?" })).toBeVisible();
 }
-const open = async (page: Page, name: string) => {
-  await page.getByLabel("Search records, classes and relationships").fill(name);
-  await page.getByRole("complementary", { name: "Search" }).getByRole("button", { name: new RegExp("^" + name, "i") }).click();
-};
 
 test("someone signs in through the provider, and a shared link survives the trip", async ({ page, context }) => {
   await page.goto("/#view=" + "x".repeat(43));
@@ -142,7 +139,7 @@ test("someone signs in through the provider, and a shared link survives the trip
 test("a session that is about to end can be renewed without losing what is on screen", async ({ page, context }) => {
   await page.clock.install();
   await signIn(page);
-  await open(page, "Target 014");
+  await find(page, "Target 014");
   const record = page.getByRole("complementary", { name: "Details" }).getByRole("heading", { name: "Target 014" });
   await expect(record).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -159,11 +156,11 @@ test("a session that is about to end can be renewed without losing what is on sc
 
 test("access follows the file: less than everything means nothing on a dedicated server", async ({ page }) => {
   await signIn(page);
-  await open(page, "Target 014");
-  await expect(page.getByRole("complementary", { name: "Details" })).toContainText("Recorded receptor link");
+  await find(page, "Target 014");
+  await expect(details(page)).toContainText("Recorded receptor link");
   try {
     allow("definitions", "set-a", "set-a-calculated");
-    await page.getByLabel("Search records, classes and relationships").fill("receptor");
+    await search(page).fill("receptor");
     await expect(page.getByRole("heading", { name: "There is nothing here for you yet" })).toBeVisible();
     await expect(page.locator("body")).not.toContainText("Target 014");
   } finally {
@@ -203,8 +200,8 @@ test("without access rules everyone who signs in sees everything, and the log sa
   log = "";
   await start(open);
   await signIn(page);
-  await page.getByLabel("Search records, classes and relationships").fill("receptor 027");
-  await expect(page.getByText("1 result")).toBeVisible();
+  await search(page).fill("receptor 027");
+  await expect(results(page).getByRole("status").first()).toHaveText("1 record");
   expect(log).toContain("No access rules: everyone who signs in can read every graph");
 });
 
@@ -238,15 +235,14 @@ test("live databases take the place of a release, under the same access rules", 
   await start({ ...others, PROCYON_LIVE: file("live.json") });
   await signIn(page);
   await expect(page.getByRole("button", { name: "Live · Example lab" })).toBeVisible();
-  await open(page, "Blue box");
-  const details = page.getByRole("complementary", { name: "Details" });
-  await expect(details.getByRole("button", { name: /^Box from/ })).toBeVisible();
+  await find(page, "Blue box");
+  await expect(details(page).getByRole("button", { name: /^Box from/ })).toBeVisible();
   // What someone else writes is there with the next question.
   change("INSERT INTO tube VALUES (2, 'Second tube', 1)");
-  await open(page, "Second tube");
-  await expect(details.getByRole("heading", { name: "Second tube" })).toBeVisible();
+  await find(page, "Second tube");
+  await expect(details(page).getByRole("heading", { name: "Second tube" })).toBeVisible();
   allow();
-  await page.getByLabel("Search records, classes and relationships").fill("tube");
+  await search(page).fill("tube");
   await expect(page.getByRole("heading", { name: "There is nothing here for you yet" })).toBeVisible();
   for (const line of log.trim().split("\n")) expect(JSON.parse(line)).toMatchObject({ event: "started" });
 });

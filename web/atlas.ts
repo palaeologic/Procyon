@@ -83,8 +83,8 @@ export function gather<T extends Point & { count: number }>(places: T[], scale: 
 export const markSize = (count: number) => Math.round(Math.min(28 + 6 * Math.log10(count), 46));
 
 export type Side = "right" | "left" | "below";
-/** On which side of its mark each name fits without covering another mark or name. Undefined where there is no room. */
-export function placeNames(marks: (Point & { count: number; name: string })[], scale: number): (Side | undefined)[] {
+/** On which side of its mark each name fits without covering another mark or name, and within the view if it can. Undefined where there is no room. */
+export function placeNames(marks: (Point & { count: number; name: string })[], scale: number, [from, to] = [-Infinity, Infinity]): (Side | undefined)[] {
   type Box = [left: number, top: number, right: number, bottom: number];
   const taken: Box[] = marks.map(({ x, y, count }) => {
     const half = markSize(count) / 2;
@@ -96,7 +96,7 @@ export function placeNames(marks: (Point & { count: number; name: string })[], s
     if (i >= 300) return undefined;
     const [px, py, half, width] = [x * scale, y * scale, markSize(count) / 2, name.length * 7 + 8];
     const boxes: [Side, Box][] = [["right", [px + half, py - 9, px + half + width, py + 9]], ["left", [px - half - width, py - 9, px - half, py + 9]], ["below", [px - width / 2, py + half, px + width / 2, py + half + 19]]];
-    const [side, box] = boxes.find(([, box]) => free(box, i)) ?? [];
+    const fitting = boxes.filter(([, box]) => free(box, i)), [side, box] = fitting.find(([, [left, , right]]) => left >= from && right <= to) ?? fitting[0] ?? [];
     if (box) taken.push(box);
     return side;
   });
