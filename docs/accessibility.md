@@ -22,6 +22,8 @@ The graph itself also works without a mouse. A line at its lower edge says what 
 
 The map works the same way. Arrow keys go to the next mark, and with Shift they move the map. Enter opens a place, or comes closer where several places share a mark. It has the same button with the same help.
 
+**Definitions** has the same keys: from class to class, with Shift through the links of a class. Enter opens one, and Escape closes it again. The list beside the graph holds everything that is drawn, and more. There, the arrow keys go from line to line, and to the right and left they unfold and fold a class. The / key goes to its search field.
+
 **Query** has a plain text field. Tab leaves it, as it does everywhere, and Ctrl+Enter runs the query. A mistake comes as a message, with a button that takes you to its place in your text.
 
 ## How it is made
@@ -39,7 +41,7 @@ The map works the same way. Arrow keys go to the next mark, and with Shift they 
 |---|---|
 | More than twenty screens, in light and dark | IBM's accessibility checker with its WCAG 2.2 rules, in Chrome |
 | The way from a search to an explanation | A test that only uses the keyboard |
-| Counting, and the map | Tests that only use the keyboard |
+| Counting, the map, and the definitions | Tests that only use the keyboard |
 | Moving a record, and moving the map | A test with keys, and one with buttons |
 | 320 pixels wide, which equals 400% zoom | A test of every section, also with a wide font |
 | Buttons and fields of at least 24 by 24 pixels | A test that measures them |

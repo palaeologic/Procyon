@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Item } from "../contract/explorer";
-import { cardOf, linesOf, widthOf } from "./canvas";
+import { cardOf, clipped, widthOf } from "./canvas";
 import { Controls } from "./controls";
 import { useData } from "./data";
 import { draw, toward, type Part } from "./drawing";
@@ -9,10 +9,10 @@ import { ITEM } from "./layout";
 import { marksOf, tiesOf, type Ontology, type Tie } from "./ontology";
 import { Icon, type Look } from "./parts";
 import { revealed, useGestures, whole, zoomed, type Room, type View } from "./sheet";
-import { plural, shorten } from "./words";
+import { plural } from "./words";
 
 /** The name of a link. Its place is large enough to be hit with a finger. */
-const NAME = { size: 11, width: 92, line: 13, room: { x: 10, y: 11 } };
+const NAME = { size: 11, width: 92, line: 13, most: 4, room: { x: 10, y: 11 } };
 /** Room for the controls in the corner, and a little on every other side. On a narrow canvas the controls are above everything. */
 const EDGE = { wide: { left: 66, top: 18, other: 18 }, narrow: { left: 10, top: 62, other: 10 } };
 
@@ -21,13 +21,13 @@ function pictureOf(ontology: Ontology, ids: ReadonlySet<string>): Picture {
   const parts = ontology.sections.map(({ title, classes }): Part => ({ title, boxes: classes.flatMap(({ item }) => ids.has(item.id) ? item.id : []) })).filter(({ boxes }) => boxes.length);
   return { parts, ties: tiesOf(ontology, ids).map(tie => {
     if (!tie.link) return { ...tie, text: "" };
-    const lines = linesOf(shorten(tie.link.label, 60), NAME.size, NAME.width), width = Math.max(...lines.map(line => widthOf(line, NAME.size)));
-    return { ...tie, text: lines.join("\n"), name: { width: Math.ceil(width) + NAME.room.x, height: lines.length * NAME.line + NAME.room.y } };
+    const text = clipped(tie.link.label, NAME.size, NAME.width, NAME.most), lines = text.split("\n"), width = Math.max(...lines.map(line => widthOf(line, NAME.size)));
+    return { ...tie, text, name: { width: Math.ceil(width) + NAME.room.x, height: lines.length * NAME.line + NAME.room.y } };
   }) };
 }
 
 /** The classes and the links between them on an endless canvas. The list beside it holds the same, and more. */
-export function Diagram({ ontology, ids, selected, dark, choose }: { ontology: Ontology; ids: ReadonlySet<string>; selected?: string; dark: boolean; choose: (item: Item) => void }) {
+export function Diagram({ ontology, ids, selected, dark, choose, close }: { ontology: Ontology; ids: ReadonlySet<string>; selected?: string; dark: boolean; choose: (item: Item) => void; close: () => void }) {
   const { lookOf } = useData();
   const box = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), helpId = useId();
   const picture = useMemo(() => pictureOf(ontology, ids), [ontology, ids]);
@@ -108,7 +108,7 @@ export function Diagram({ ontology, ids, selected, dark, choose }: { ontology: O
     else if (event.key === "Enter" || event.key === " ") { const item = ontology.classes.get(focused ?? "")?.item ?? ties.get(focused ?? "")?.link; if (item) choose(item); } else if (event.key === "+" || event.key === "=") zoom(1.25);
     else if (event.key === "-") zoom(0.8);
     else if (event.key === "0" || event.key === "Home") fit();
-    else if (event.key === "Escape") setFocused(undefined);
+    else if (event.key === "Escape") { if (focused && !marks?.chosen.has(focused)) setFocused(undefined); else if (selected) close(); }
     else return;
     event.preventDefault();
   }
@@ -125,9 +125,11 @@ export function Diagram({ ontology, ids, selected, dark, choose }: { ontology: O
   const state = (id: string) => [marks && (marks.ids.has(id) ? "marked" : "faded"), marks?.chosen.has(id) && "chosen", id === pointed && "pointed", id === focused && "focused"].filter(Boolean).map(name => " " + name).join("");
   const point = (id: string) => ({ onPointerEnter: () => setPointed(id), onPointerLeave: () => setPointed(undefined) });
   const lines = drawn ? [...ties.values()].map(tie => ({ ...tie, route: drawn.drawing.lines.get(tie.id)! })) : [], named = lines.filter(({ link }) => link);
+  // All kinds of a class arrive at one tip, which is drawn once, or faded ones would add up. A marked one goes first.
+  const tips = new Map(lines.toSorted((a, b) => Number(marks?.ids.has(a.id)) - Number(marks?.ids.has(b.id))).map(line => [`${line.route.tip.x} ${line.route.tip.y}`, line]));
   return <div className="canvas">
     <div ref={box} className="drawing diagram" tabIndex={0} role="application" aria-roledescription="graph" aria-label={`Graph of ${plural(drawn?.drawing.boxes.size ?? 0, "class", "classes")} and ${plural(named.length, "link")}`} aria-describedby={helpId}
-      onKeyDown={onKeyDown} onBlur={() => setFocused(undefined)} {...gestures} onMouseDown={event => { event.preventDefault(); box.current!.focus({ preventScroll: true }); }}>
+      onKeyDown={onKeyDown} onBlur={() => setFocused(undefined)} {...gestures} onClick={event => { if (selected && !(event.target as Element).closest("button, .tie-line")) close(); }} onMouseDown={event => { event.preventDefault(); box.current!.focus({ preventScroll: true }); }}>
       <div ref={sheet} className="sheet">
         {drawn?.drawing.frames.map(({ title, x, y, width, height }) => <div key={title} className="frame" style={{ left: x, top: y, width, height }}>{title}</div>)}
         <svg aria-hidden="true">{lines.map(({ id, link, route: { path } }) => <g key={id} className={(link ? "tie-line" : "tie-line is-kind") + state(id)} {...point(id)} onClick={link && (() => choose(link))}>
@@ -139,12 +141,12 @@ export function Diagram({ ontology, ids, selected, dark, choose }: { ontology: O
           return <Card key={id} item={item} look={lookOf({ ...item, category: "entity", type: id })} dark={dark} state={state(id)} at={{ left: x, top: y }} {...point(id)} onClick={() => choose(item)}/>;
         })}
         {/* Above the classes, or the ring around the selected one would hide which way a line points. */}
-        <svg aria-hidden="true" className="tips">{lines.map(({ id, link, route: { tip, turn } }) =>
+        <svg aria-hidden="true" className="tips">{[...tips.values()].map(({ id, link, route: { tip, turn } }) =>
           <path key={id} className={(link ? "tip" : "tip is-kind") + state(id)} transform={`translate(${tip.x} ${tip.y}) rotate(${turn})`} d={link ? "M0 0L-9 -4.5V4.5Z" : "M-1 0L-11 -6V6Z"}/>)}</svg>
       </div>
     </div>
     <Controls helpId={helpId} what="the view" zoom={closer => zoom(closer ? 1.25 : 0.8)} fit={() => fit()} pan={move}
-      help="Arrow keys go from class to class. With Shift, they go through the links of a class. Enter shows what it means. Plus and minus zoom, and 0 shows everything. The list beside the graph holds the same classes and links."/>
+      help="Arrow keys go from class to class. With Shift, they go through the links of a class. Enter shows what it means, and Escape closes that again. Plus and minus zoom, and 0 shows everything. The list beside the graph holds the same classes and links."/>
     {line && <p className={isLow ? "readout above" : "readout"}>{line}</p>}
     <p className="unseen" aria-live="polite">{describe(focused)}</p>
   </div>;

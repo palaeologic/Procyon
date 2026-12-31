@@ -110,6 +110,13 @@ test("what is selected in one place is selected in the other, and closing the de
   await expect(details(page)).toHaveCount(0);
   await expect(faded).toHaveCount(0);
   expect(await view(page)).toEqual(before);
+
+  // A click beside everything closes them too.
+  await card(page, "Interleukin").click();
+  await expect(faded).not.toHaveCount(0);
+  await canvas(page).locator(".frame").first().click({ position: { x: 8, y: 60 } });
+  await expect(details(page)).toHaveCount(0);
+  await expect(faded).toHaveCount(0);
 });
 
 test("the canvas zooms by wheel, button and key, moves by dragging, and keeps its view when the window changes", async ({ page }) => {
@@ -193,6 +200,8 @@ test("everything works without a mouse", async ({ page }) => {
   const name = (await said.innerText()).split(" → ")[1];
   await page.keyboard.press("Enter");
   await expect(details(page).getByRole("heading", { level: 2 })).toHaveText(name);
+  await page.keyboard.press("Escape");
+  await expect(details(page)).toHaveCount(0);
   await page.keyboard.press("0");
 
   // In the tree, arrows go up and down, open and close.
@@ -242,6 +251,8 @@ test("on a phone the list and the graph take turns, and details come from below"
   await expect(canvas(page)).toBeHidden();
   await row(page, /^Lymphoid cell/).click();
   await expect(details(page)).toContainText("Lymphoid cell");
+  // It can still be seen and pressed in the little that is left of the list.
+  await row(page, /^Lymphoid cell/).click({ trial: true, timeout: 2000 });
   expect(await wide()).toBeLessThanOrEqual(320);
   await panel(page, "Graph").click();
   await expect(card(page, "Lymphoid cell")).toBeInViewport({ ratio: 0.99 });

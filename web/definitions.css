@@ -14,7 +14,8 @@
 .page .terms h2 { position: static; margin: 18px 0 0; background: none; }
 
 /* The list */
-.terms { scroll-padding: 42px 0 84px; hyphens: auto; hyphenate-limit-chars: 14 4 4; }
+.terms { hyphens: auto; hyphenate-limit-chars: 14 4 4; }
+.search > .terms { container: terms / size; }
 .terms h2 { position: sticky; top: -2px; z-index: 1; margin: 0 -8px; padding: 0 8px; background: var(--paper); font-size: .95rem; letter-spacing: 0; }
 /* The titles of the lists that follow wait at the bottom until it is their turn. */
 .terms h2:nth-of-type(2) { bottom: 18px; }
@@ -30,6 +31,13 @@
 .terms .entry > button[aria-current] { background: var(--accent-soft); color: var(--accent); }
 .terms .entry > button.unfold { flex: none; display: grid; place-items: center; width: 24px; min-height: 34px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); }
 .terms .leaf { flex: none; width: 24px; }
+/* What is brought into view must not end up behind a title. */
+.search .entry > button { scroll-margin: 42px 0 84px; }
+/* In a low window the titles would leave no room for anything else. */
+@container terms (max-height: 260px) {
+  .search .terms h2 { position: static; }
+  .search .entry > button { scroll-margin: 0; }
+}
 
 /* The canvas */
 .diagram { overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
@@ -57,6 +65,8 @@
 .focused .halo { stroke: var(--ink); }
 .gap { stroke: var(--raised); stroke-width: 7.5; }
 .sheet .faded { opacity: .14; }
+/* It still covers its line. */
+.sheet .link-name.faded { opacity: 1; color: color-mix(in srgb, var(--muted) 18%, transparent); }
 .marked .line { stroke: var(--accent); stroke-width: 2; }
 .marked .tip { fill: var(--accent); }
 .marked:is(.is-kind .tip, .tip.is-kind) { fill: var(--raised); stroke: var(--accent); }
@@ -98,4 +108,9 @@
   .explore.definitions { grid-template-rows: minmax(0, 1fr) auto; }
   .explore.definitions > .details { display: block; width: auto; max-height: 45dvh; border: solid var(--strong-line); border-width: 1px 0 0; box-shadow: var(--shadow); }
   .definitions:has(> .details) .toolbar { display: none; }
+}
+@media (forced-colors: active) {
+  /* The drawing keeps its own colours, as the one of Explore does. */
+  .sheet { forced-color-adjust: none; }
+  .terms .entry > button[aria-current] { outline: 2px solid; outline-offset: -2px; }
 }

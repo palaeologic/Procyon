@@ -48,7 +48,7 @@ export function Definitions({ dark, browse, find = "" }: { dark: boolean; browse
           <span className="legend"><svg width="30" height="12" aria-hidden="true" className="is-kind"><path className="line" d="M1 6H18"/><path className="tip" d="M28 6L18 1V11Z"/></svg>Kind of</span>
           <span className="legend"><svg width="30" height="12" aria-hidden="true"><path className="line" d="M1 6H20"/><path className="tip" d="M28 6L19 1.5V10.5Z"/></svg>Link</span>
         </div>
-        <Diagram ontology={ontology} ids={drawn.ids} selected={selected} dark={dark} choose={choose}/>
+        <Diagram ontology={ontology} ids={drawn.ids} selected={selected} dark={dark} choose={choose} close={close}/>
       </main>
       <Details terms/>
     </div>
