@@ -4,7 +4,14 @@ import type { Condition, Inputs, Item, LinkCondition, Outputs, RelationshipTerm,
 export type Schema = Outputs["schema"];
 export type Question = Pick<Inputs["pattern"], "type" | "where">;
 /** What was understood, or what wasn't. When a question could mean several things, each of them is offered. */
-export type Reading = { question: Question } | { problem: string; choices?: Question[]; starts?: string[] };
+export type Reading = { question: Question } | Misread & { choices?: Question[] };
+export interface Misread {
+  problem: string;
+  /** Beginnings that would be understood. */
+  starts?: string[];
+  /** Where something wasn't understood, with marks in place of the known names, and whether a class has to stand there. */
+  lost?: { text: string; first?: true };
+}
 
 const TESTS: Record<ValueCondition["test"], string> = {
   present: "has a value", absent: "has no value", is: "is", contains: "contains", from: "is at least", to: "is at most",
@@ -49,6 +56,10 @@ export const withNoun = (label: string, noun: string, many: boolean) =>
 /** "An Antibody", but "a Unit": by the first letter, except where it sounds different. */
 const a = (name: string) => `${/^(?!uni|use|eu|one)[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
 
+/** Conditions in one sentence: "with 2 links, and no other link, and where Status is new". */
+const joined = (where: Condition[], say: (one: Condition) => string, and: string) => where.map((one, i) =>
+  (i ? and : " ") + (i && isLink(where[i - 1]) === isLink(one) ? "" : isLink(one) ? "with " : "where ") + say(one)).join("");
+
 /** One sentence that means exactly what the question asks. */
 export function inWords({ type, where }: Question, schema: Schema, names: ReadonlyMap<string, string> = new Map()): string {
   const label = (id: string) => [...schema.classes, ...schema.relationships].find(({ item }) => item.id === id)?.item.label ?? names.get(id) ?? id;
@@ -58,9 +69,9 @@ export function inWords({ type, where }: Question, schema: Schema, names: Readon
     const many = typeof count === "number" && count > 1, name = withNoun(label(predicate), "link", many);
     const end = item ? label(item) : type ? many ? withNoun(label(type), "record", true) : a(label(type)) : "";
     const link = count === "none" ? `no ${name}` : many ? `at least ${count} ${name}` : a(name);
-    return `${link}${end ? ` ${direction === "out" ? "to" : "from"} ${end}` : direction === "in" ? " from another record" : ""}${where.length ? ` with ${where.map(condition).join(" and ")}` : ""}`;
+    return `${link}${end ? ` ${direction === "out" ? "to" : "from"} ${end}` : direction === "in" ? " from another record" : ""}${joined(where, condition, " and ")}`;
   };
-  return `${withNoun(label(type), "record", true)}${where.length ? ` with ${where.map(condition).join(", and ")}` : ""}`;
+  return withNoun(label(type), "record", true) + joined(where, condition, ", and ");
 }
 
 export const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -114,15 +125,26 @@ export function interpret(input: string, schema: Schema): Reading {
   const at = (mark?: string) => mark === undefined ? undefined : marks[Number(mark.slice(2, -1))];
   // A question starts with a class, also when a link has the same name.
   const text = marked.replace(ANY, first => meanings(first, at).find(mark => mark.startsWith("<c")) ?? first);
-  const [, start, rest] = /^(?:which|what|find|show(?: me)?|list|all|every)?(?: all| every| the)? ?(<c\d+>)(?: records?)?(?: (?:that |which |who )?(?:(?:have|has|with|having|where|whose)\b)?(.*))?$/.exec(text) ?? [];
-  if (!start) return { problem: "Start with the class you are looking for.", starts: schema.classes.filter(term => term.records > 0).slice(0, 4).map(({ item }) => `Which ${withNoun(item.label, "record", true)} have `) };
-  const type = at(start)!.item.id;
+  const [, start, rest] = /^(?:which|what|find|show(?: me)?|list|all|every)?(?: all| every| the)? ?(<c\d+>)(?: records?)?(?: (?:that |which |who )?(?:(?:have|has|with|having|where|whose|are|is|was|were)\b)?(.*))?$/.exec(text) ?? [];
+  if (!start) return { problem: "Start with the class you are looking for.", starts: schema.classes.filter(term => term.records > 0).slice(0, 4).map(({ item }) => `Which ${withNoun(item.label, "record", true)} have `), lost: { text: marked, first: true } };
+  const clauses = (rest ?? "").trim().split(/\s*(?:,\s*and\s|,|\sand\s|\sbut\s)\s*/).map(clause => clause.replace(/^(?:that |which )?(?:have|has|with|having|whose|where|are|is|was|were)\b/, "").trim()).filter(Boolean);
+  const { item: { label }, ids } = at(start)!;
+  const readings = ids.map(type => conditions(type, clauses, at, schema));
+  // Several classes can have this name. Often the definitions leave only one, because only its records can have what is asked for.
+  const possible = readings.flatMap(one => "question" in one ? [one.question] : one.choices ?? []), fitting = possible.filter(({ type, where }) => where.every(one => isLink(one) || attributes(schema, type).some(({ item }) => item.id === one.predicate)));
+  const choices = fitting.length ? fitting : possible;
+  if (choices.length === 1) return { question: choices[0] };
+  return new Set(choices.map(({ type }) => type)).size > 1 ? { problem: `More than one class is called “${label}”. Which one do you mean?`, choices }
+    : readings.find(one => "problem" in one && one.choices) ?? readings[0];
+}
+
+/** Everything that is asked of the records of one class. */
+function conditions(type: string, clauses: string[], at: At, schema: Schema): Reading {
   const readings: (Condition | Condition[])[] = [];
-  const clauses = (rest ?? "").trim().split(/\s*(?:,\s*and\s|,|\sand\s|\sbut\s)\s*/).map(clause => clause.replace(/^(?:that |which )?(?:have|has|with|having|whose|where)\b/, "").trim()).filter(Boolean);
   for (const clause of clauses) {
     const tried = meanings(clause, at).map(one => value(one, at, type, schema) ?? link(one, at, type, schema));
     const reading = tried.find(one => !("problem" in one)) ?? tried[0];
-    if ("problem" in reading) return { problem: unmark(reading.problem, at) };
+    if ("problem" in reading) return { ...reading, problem: unmark(reading.problem, at) };
     readings.push(reading);
   }
   const unclear = readings.findIndex(Array.isArray);
@@ -154,9 +176,9 @@ function value(clause: string, at: At, type: string, schema: Schema): ValueCondi
 }
 
 /** One condition, or several when the words fit more than one relationship. */
-function link(clause: string, at: At, type: string, schema: Schema): LinkCondition | LinkCondition[] | { problem: string } {
+function link(clause: string, at: At, type: string, schema: Schema): LinkCondition | LinkCondition[] | Misread {
   const parts = LINK.exec(clause);
-  const unknown = { problem: `“${clause}” wasn't understood. Use the names of links and classes from Definitions.` };
+  const unknown = { problem: `“${clause}” wasn't understood. Say it in another way, or use the menus below.`, lost: { text: clause } };
   if (!parts) return unknown;
   const [, none, least, orMore, moreThan, way, first, secondWay, second, via] = parts;
   const count = none ? "none" as const : least || orMore ? Number(least ?? orMore) : moreThan ? Number(moreThan) + 1 : 1;
@@ -166,16 +188,15 @@ function link(clause: string, at: At, type: string, schema: Schema): LinkConditi
   const said = secondWay ?? way;
   const wanted = said === undefined ? undefined : said === "to" ? "out" : "in";
   if (!relationship && !target) return unknown;
-  const inFamily = (classes: string[]) => !classes.length || classes.some(one => broader(schema, target!.item.id).includes(one));
-  const possible = options(schema, type).filter(({ term, direction }) =>
-    (!relationship || relationship.ids.includes(term.item.id)) && (!wanted || direction === wanted) &&
-    (!target || inFamily(direction === "out" ? term.to : term.from)));
+  const leadsTo = (classes: string[], id: string) => !classes.length || classes.some(one => broader(schema, id).includes(one));
+  const possible = options(schema, type).filter(({ term, direction }) => (!relationship || relationship.ids.includes(term.item.id)) && (!wanted || direction === wanted))
+    .flatMap(one => (target ? target.ids.filter(id => leadsTo(one.direction === "out" ? one.term.to : one.term.from, id)) : [undefined]).map(far => ({ ...one, far })));
   // Links that the definitions tie to these classes come before ones that could join anything.
   const tied = possible.filter(({ term }) => term.from.length > 0 && term.to.length > 0);
   // Said without a direction, a link that could go either way is one that starts from these records.
   const readings = (tied.length ? tied : possible).filter(({ term, direction }, _, all) =>
-    direction === "out" || !all.some(other => other.term === term && other.direction === "out")).map(({ term, direction }): LinkCondition => ({
-    predicate: term.item.id, direction, ...(target ? { type: target.item.id } : {}), ...(count === 1 ? {} : { count }),
+    direction === "out" || !all.some(other => other.term === term && other.direction === "out")).map(({ term, direction, far }): LinkCondition => ({
+    predicate: term.item.id, direction, ...(far ? { type: far } : {}), ...(count === 1 ? {} : { count }),
   }));
   if (!readings.length) return { problem: `No link in the definitions fits “${clause}”.` };
   return readings.length === 1 ? readings[0] : readings;

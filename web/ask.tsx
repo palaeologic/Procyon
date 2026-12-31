@@ -1,18 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LIMITS, type Item } from "../contract/explorer";
 import { Conditions, emptyQuestion, size } from "./builder";
-import { countInWords, readCount, usualGroup, type Counted, type Counting } from "./compare";
+import { countInWords, usualGroup, type Counting } from "./compare";
 import { useAnswer, useData } from "./data";
 import { AnswerMap } from "./map";
 import { Button, Icon, ListState, Mark, type IconName } from "./parts";
-import { interpret, inWords, isLink, withNoun, type Question, type Schema } from "./question";
+import { inWords, isLink, type Question, type Schema } from "./question";
+import { examplesFor, read, type Confused, type Understood } from "./reading";
 import { Compare } from "./totals";
 import { from, number, plural } from "./words";
 
 type Show = "records" | "compare" | "map";
 const SHOWS: [Show, string, IconName][] = [["records", "Records", "table"], ["compare", "Count and compare", "bars"], ["map", "Map", "map"]];
-
-const WHERE = /^\s*where (?:are|is|were|was) (?:all )?(?:the )?/i;
 
 /** What someone is asking. It is kept while they look at a record elsewhere, so they can come back to it. */
 export interface Asking {
@@ -27,7 +26,6 @@ export interface Asking {
   names: Map<string, string>;
 }
 export const nothingAsked = (): Asking => ({ text: "", round: 0, show: "records", names: new Map() });
-interface Problem { problem: string; choices?: (Question | Counted)[]; starts?: string[] }
 interface Props { state: Asking; change: (next: Partial<Asking>) => void; open: (item: Item) => void; dark: boolean }
 
 /** Questions without a query language: build one from menus, or write it and see how it was understood. */
@@ -44,36 +42,35 @@ export function Ask(props: Props) {
 
 function Builder({ schema, state, change, open, dark }: Props & { schema: Schema }) {
   const { text, question = emptyQuestion(schema), asked, names } = state;
-  const [problem, setProblem] = useState<Problem>();
+  const [problem, setProblem] = useState<Confused>();
   // A live source can have another answer to the same question by now.
   const live = useData().graphs.some(graph => graph.live);
   const edit = (next: Question) => { change({ question: next }); setProblem(undefined); };
   // What was counted for one class means nothing for another.
-  const put = (next: Question | Counted, show?: Show) => {
-    const { question, counting } = "counting" in next ? next : { question: next, counting: next.type === asked?.type ? state.counting : undefined };
-    const fitting = show ?? ("counting" in next ? "compare" : state.show === "compare" && !counting ? "records" : state.show);
-    change({ question, asked: question, round: state.round + 1, counting, show: fitting });
+  const put = ({ question, counting, map }: Understood) => {
+    const kept = counting ?? (question.type === asked?.type ? state.counting : undefined);
+    change({ question, asked: question, round: state.round + 1, counting: kept, show: map ? "map" : counting ? "compare" : state.show === "compare" && !kept ? "records" : state.show });
     setProblem(undefined);
   };
-  const read = (words: string) => {
-    // "Where are the samples?" asks for all of them, on the map.
-    const all = words.replace(WHERE, "Which "), count = readCount(words, schema), reading = count ?? interpret(all, schema);
-    if ("problem" in reading) return setProblem(reading);
-    const counted = count && "counting" in count ? count : undefined, where = all !== words;
-    put(counted ?? reading.question, where ? "map" : undefined);
+  const understand = (words: string) => {
+    change({ text: words });
+    const reading = read(words, schema);
+    if ("problem" in reading) setProblem(reading);
+    else put(reading);
   };
   const incomplete = JSON.stringify(question.where).includes('"value":""');
-  const examples = examplesFor(schema);
+  const examples = useMemo(() => examplesFor(schema).map(({ words }) => words), [schema]);
   return <>
-    <form className="words" onSubmit={event => { event.preventDefault(); read(text); }}>
+    <form className="words" onSubmit={event => { event.preventDefault(); understand(text); }}>
       <label htmlFor="question">In your own words</label>
       <div className="row"><input id="question" value={text} maxLength={300} autoComplete="off" placeholder={examples[0]} onChange={event => { change({ text: event.target.value }); setProblem(undefined); }}/>
         <button type="submit" className="button main" disabled={!text.trim()}>Ask</button></div>
       {problem ? <div role="alert" className="problem"><p>{problem.problem}</p>
-        {problem.choices?.map(one => <Button key={JSON.stringify(one)} label={"counting" in one ? countInWords(one, schema) : inWords(one, schema)} onClick={() => put(one)}/>)}
+        {problem.choices?.map(one => <Button key={JSON.stringify(one)} label={one.counting ? countInWords({ question: one.question, counting: one.counting }, schema) : inWords(one.question, schema)} onClick={() => put(one)}/>)}
+        {problem.names?.map(({ name, about, words }) => <Button key={name} label={name} title={about} onClick={() => understand(words)}/>)}
         {problem.starts?.map(one => <Button key={one} label={one + "…"} onClick={() => { change({ text: one }); setProblem(undefined); document.getElementById("question")?.focus(); }}/>)}</div>
         : <><p className="hint">Your words stay in this browser. Only the question below is sent. For example:</p>
-          <div className="examples">{examples.map(one => <button key={one} type="button" className="link" onClick={() => { change({ text: one }); read(one); }}>{one}</button>)}</div></>}
+          <div className="examples">{examples.map(one => <button key={one} type="button" className="link" onClick={() => understand(one)}>{one}</button>)}</div></>}
     </form>
     <section className="builder" aria-label="Question">
       <div className="fields"><label htmlFor="class">Find</label>
@@ -83,28 +80,11 @@ function Builder({ schema, state, change, open, dark }: Props & { schema: Schema
       <Conditions schema={schema} where={question.where} type={question.type} depth={0} room={LIMITS.conditions - size(question.where)} names={names}
         change={where => edit({ ...question, where })}/>
       <p className="meaning"><Icon name="ask"/><span>{inWords(question, schema, names)}</span></p>
-      <div className="row"><Button kind="main" icon="search" label="Find records" disabled={incomplete} onClick={() => put(question)}/>
+      <div className="row"><Button kind="main" icon="search" label="Find records" disabled={incomplete} onClick={() => put({ question })}/>
         <details><summary>Show the request</summary><pre>{JSON.stringify({ v: 1, op: "pattern", input: question }, null, 2)}</pre></details></div>
     </section>
     {asked && <Answer key={JSON.stringify([asked, live && state.round])} question={asked} schema={schema} state={state} change={change} open={open} dark={dark}/>}
   </>;
-}
-
-/** Examples made from this reader's own definitions. Only ones that are understood are shown. */
-function examplesFor(schema: Schema): string[] {
-  const label = (id: string) => schema.classes.find(({ item }) => item.id === id)?.item.label;
-  const links = schema.relationships.filter(term => !term.literal && term.links > 0 && term.from.length === 1 && label(term.from[0])).sort((a, b) => b.links - a.links);
-  const busy = links.find(term => term.links > 20), rare = links.at(-1), joining = links.find(term => term.to.length === 1 && label(term.to[0]));
-  const measured = schema.relationships.find(term => term.holds === "numbers" && term.from.length === 1 && !/^(?:decimal )?(?:lat|lng|lon)/i.test(term.item.label));
-  const counts = [
-    ...joining ? [`How many ${withNoun(label(joining.from[0])!, "record", true)} per ${label(joining.to[0])}?`] : [],
-    ...measured ? [`Average ${measured.item.label} of ${withNoun(label(measured.from[0])!, "record", true)}?`] : [],
-  ].filter(one => { const reading = readCount(one, schema); return reading && "question" in reading; });
-  return [
-    ...busy ? [`Which ${label(busy.from[0])} records have at least 5 ${withNoun(busy.item.label, "link", true)}?`] : [],
-    ...rare ? [`Which ${label(rare.from[0])} records have no ${withNoun(rare.item.label, "link", false)}?`] : [], ...counts,
-    ...joining && schema.places ? [`Where are the ${withNoun(label(joining.from[0])!, "record", true)}?`] : [],
-  ];
 }
 
 function Answer({ question, schema, state: { round, show, counting, names }, change, open, dark }: Omit<Props, "state"> & { question: Question; schema: Schema; state: Asking }) {
