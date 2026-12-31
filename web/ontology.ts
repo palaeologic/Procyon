@@ -37,7 +37,8 @@ export function readOntology({ classes: all, relationships }: Pick<Outputs["sche
   return ontology;
 }
 
-const UNUSED = "Only in the definitions";
+/** The title for classes that no source has records of. */
+export const UNUSED = "Only in the definitions";
 /**
  * The sources, each with the families of classes that it is about. A family goes to the source with
  * the largest part of its own records in it, so that a large source doesn't take over a family that

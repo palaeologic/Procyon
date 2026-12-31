@@ -74,7 +74,7 @@ test("each source has its tree and its frame, so two classes of the same name ca
   await expect(details(page)).toContainText("A kind of cell that the lab has a tube of.");
   // What is in another source than the class itself says so.
   await row(page, /^Antibody 1/).click();
-  await expect(details(page).getByRole("listitem")).toHaveText(["RecognisesCell type· Immunology, a teaching example", "TargetMarker1", "Clonetext"]);
+  await expect(details(page).getByRole("listitem")).toHaveText(["RecognisesCell typein Immunology, a teaching example", "TargetMarker1", "Clonetext"]);
   await terms(page).fill("cell type");
   await expect(row(page, /^Cell type/)).toHaveText([/Immunology, a teaching example/, /Teaching lab/]);
 

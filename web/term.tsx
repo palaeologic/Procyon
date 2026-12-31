@@ -2,7 +2,7 @@ import { createContext, Fragment, useContext, useMemo, useState, type ReactNode 
 import { UNCOUNTED, type ClassTerm, type Fact, type Item, type RelationshipTerm } from "../contract/explorer";
 import { useAnswer, useData } from "./data";
 import { ItemLink, Notes, Section, Statement } from "./details";
-import { endsOf, readOntology, type Ontology } from "./ontology";
+import { endsOf, readOntology, UNUSED, type Ontology } from "./ontology";
 import { Button, Icon, ListState, Mark, Source, type IconName } from "./parts";
 import { ProposeButton } from "./propose";
 import { number, plural } from "./words";
@@ -52,8 +52,11 @@ export function Definition({ item }: { item: Item }) {
   </div>;
 }
 
-/** The source of a class, when these details are about something from another one. Both may have a class of the same name. */
-const elsewhere = ({ home }: Ontology, id: string, about: string) => home.has(about) && home.get(id) !== home.get(about) ? home.get(id)?.title : undefined;
+/** Where a class is, when these details are about something from another source. Both may have a class of the same name. */
+function elsewhere({ home }: Ontology, id: string, about: string): string | undefined {
+  const place = home.get(id);
+  return place?.title && place.title !== UNUSED && home.has(about) && place !== home.get(about) ? `in ${place.title}` : undefined;
+}
 
 function ClassGroups({ ontology, term: { item: { id }, broader } }: { ontology: Ontology; term: ClassTerm }) {
   const links = [...ontology.links.values()].map(link => ({ link, ...endsOf(ontology, link) }));
@@ -101,12 +104,12 @@ function Pieces({ item, facts }: { item: Item; facts: Fact[] }) {
 function Others({ item, facts, ontology }: { item: Item; facts: Fact[]; ontology?: Ontology }) {
   const rules = facts.filter(({ predicate, object }) => predicate.id === CONCLUDES && isItem(object) && object.id === item.id);
   const others = facts.filter(fact => !rules.includes(fact)).map(fact => {
-    const { subject, predicate, object } = fact, isOwn = subject.id === item.id, end = isOwn ? object : subject, source = ontology && isItem(end) && elsewhere(ontology, end.id, item.id);
+    const { subject, predicate, object } = fact, isOwn = subject.id === item.id, end = isOwn ? object : subject, place = ontology && isItem(end) && elsewhere(ontology, end.id, item.id);
     if (item.category === "rule" && isItem(end)) return <li key={fact.id}><Icon name={end.category === "class" ? "class" : "out"} size={16}/><ItemLink item={end}/></li>;
     // What kind of link it is says enough without the word "type".
     if (isOwn && predicate.id === "rdf_type" && isItem(end)) return <li key={fact.id}><span><ItemLink item={end}/><small>{end.description}</small></span></li>;
     if (!isOwn && !MUTUAL.has(predicate.id)) return <li key={fact.id}><Statement fact={fact}/></li>;
-    return <li key={fact.id}><span><ItemLink item={predicate}/> <Icon name="out" size={14}/> {isItem(end) ? <ItemLink item={end}/> : end.value}{source && <small>{source}</small>}</span></li>;
+    return <li key={fact.id}><span><ItemLink item={predicate}/> <Icon name="out" size={14}/> {isItem(end) ? <ItemLink item={end}/> : end.value}{place && <small>{place}</small>}</span></li>;
   });
   return <>
     <Rows title={item.category === "rule" ? "What it adds" : "What else is said about it"} rows={others}/>
@@ -123,11 +126,11 @@ function Rows({ title, rows }: { title: string; rows: ReactNode[] }) {
 }
 
 function classRows(ontology: Ontology, ids: string[], about: string) {
-  return ids.flatMap(id => { const term = ontology.classes.get(id); return term ? [<ClassLine key={id} term={term} source={elsewhere(ontology, id, about)}/>] : []; });
+  return ids.flatMap(id => { const term = ontology.classes.get(id); return term ? [<ClassLine key={id} term={term} place={elsewhere(ontology, id, about)}/>] : []; });
 }
-function ClassLine({ term: { item, records }, source }: { term: Pick<ClassTerm, "item" | "records">; source?: string }) {
+function ClassLine({ term: { item, records }, place }: { term: Pick<ClassTerm, "item" | "records">; place?: string }) {
   const { lookOf } = useData();
-  return <li><Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={22}/><span><ItemLink item={item}/>{source && <small>{source}</small>}</span>{records > 0 && <b>{number(records)}</b>}</li>;
+  return <li><Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={22}/><span><ItemLink item={item}/>{place && <small>{place}</small>}</span>{records > 0 && <b>{number(records)}</b>}</li>;
 }
 function LinkLine({ icon, link: { item, links }, to }: { icon: IconName; link: Pick<RelationshipTerm, "item" | "links">; to?: ReactNode }) {
   return <li><Icon name={icon} size={16}/><span className="tie"><ItemLink item={item}/>{to}</span>{links > 0 && <b>{number(links)}</b>}</li>;
@@ -136,7 +139,7 @@ function Ends({ ontology, ids, about }: { ontology: Ontology; ids: string[]; abo
   const { lookOf } = useData(), items = ids.flatMap(id => ontology.classes.get(id)?.item ?? []);
   if (!items.length) return <em>any record</em>;
   return items.map((item, i) => {
-    const source = elsewhere(ontology, item.id, about);
-    return <Fragment key={item.id}>{i > 0 && <em>or</em>}<span className="end"><Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={18}/><ItemLink item={item}/></span>{source && <em>· {source}</em>}</Fragment>;
+    const place = elsewhere(ontology, item.id, about);
+    return <Fragment key={item.id}>{i > 0 && <em>or</em>}<span className="end"><Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={18}/><ItemLink item={item}/></span>{place && <em>{place}</em>}</Fragment>;
   });
 }

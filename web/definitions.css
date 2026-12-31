@@ -34,11 +34,11 @@
 .terms .entry > button.unfold { flex: none; display: grid; place-items: center; width: 24px; min-height: 34px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); }
 .terms .leaf { flex: none; width: 24px; }
 /* What is brought into view must not end up behind a title. */
-.search .entry > button { scroll-margin: 42px 0 84px; }
+.search > .terms .entry > button { scroll-margin: 42px 0 84px; }
 /* In a low window the titles would leave no room for anything else. */
 @container terms (max-height: 260px) {
-  .search .terms h2 { position: static; }
-  .search .entry > button { scroll-margin: 0; }
+  .search > .terms h2 { position: static; }
+  .search > .terms .entry > button { scroll-margin: 0; }
 }
 
 /* The canvas */
@@ -49,7 +49,7 @@
 .sheet > * { position: absolute; }
 .sheet > svg { width: 1px; height: 1px; overflow: visible; }
 .frame { padding: 11px 20px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--paper) 65%, transparent); color: var(--muted); font-size: .9rem; font-weight: 600; }
-.line { fill: none; stroke: var(--tie); stroke-width: 1.5; }
+path.line { fill: none; stroke: var(--tie); stroke-width: 1.5; }
 .is-kind .line { stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: .1 4.4; }
 .tip { fill: var(--tie); }
 :is(.is-kind .tip, .tip.is-kind) { fill: var(--raised); stroke: var(--tie); stroke-width: 1.4; stroke-linejoin: round; }
