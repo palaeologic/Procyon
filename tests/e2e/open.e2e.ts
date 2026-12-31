@@ -98,11 +98,12 @@ test("your own files can be asked in SPARQL and GraphQL, and no process stays be
   await page.getByRole("button", { name: "Query" }).click();
   for (const language of ["SPARQL", "GraphQL"]) {
     await page.getByRole("group", { name: "Language" }).getByRole("button", { name: language }).click();
-    const examples = page.locator(".starts").getByRole("button");
-    await expect(examples).toHaveCount(3);
-    for (const example of await examples.all()) {
-      await example.click();
-      await page.getByRole("button", { name: "Run" }).click();
+    const cards = page.getByRole("region", { name: "Examples" }).getByRole("button");
+    await expect(cards).toHaveCount(3);
+    const titles = await cards.locator("b").allInnerTexts();
+    await cards.first().click();
+    for (const title of titles) {
+      await page.getByRole("combobox", { name: "Examples" }).selectOption(title);
       await expect(page.getByRole("region", { name: "Answer" }).getByRole("heading", { name: language === "SPARQL" ? /^[1-9]\d* rows?$/ : "Answer" })).toBeVisible();
     }
   }

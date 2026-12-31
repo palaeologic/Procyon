@@ -22,7 +22,7 @@ The graph itself also works without a mouse. The line below it always says what 
 
 The map works the same way. Arrow keys go to the next mark, and with Shift they move the map. Enter opens a place, or comes closer where several places share a mark. It has the same button with the same help.
 
-**Query** has a plain text field. Tab leaves it, as it does everywhere, and Ctrl+Enter runs the query. A mistake comes as a message, with a button that takes you to its place in your text.
+**Query** has an ordinary text field. Its colours and line numbers only repeat what is in it, so a screen reader leaves them out. Tab leaves the field, as it does everywhere, and Ctrl+Enter runs the query. A mistake comes as a message, with a button that takes you to its place in your text.
 
 ## How it is made
 

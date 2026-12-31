@@ -4,7 +4,7 @@ For people who know one of these languages, and for programs such as a notebook 
 
 You need the capability `query` ([access](deploy.md#access)). For anyone else neither language is there. The same goes for a server that shows live databases, because both languages need released data.
 
-- **In the app**, open **Query**. It has examples made from your own data, and the records in an answer open in Explore. It is also there when you open files of your own with `bun run open`.
+- **In the app**, open **Query**. It has examples made from your own data, an editor that marks the line with a mistake, and the answer beside it. The records in an answer open in Explore. It is also there when you open files of your own with `bun run open`.
 - **From a program**, send a request with a token. See [From a program](#from-a-program).
 
 | | SPARQL | GraphQL |
@@ -267,7 +267,7 @@ The same ontology always gives the same names. To see them, ask for the schema i
 
 ## From a program
 
-A program needs a **token**. Open **Query** in the app and choose **Create a token**. You see it once.
+A program needs a **token**. Open **Query** in the app and choose **Ask from a program**, then **Create a token**. You see it once.
 
 - With it, a program asks as you, and gets what you can see at that moment. If your access changes, the next answer follows.
 - It works for `/sparql` and `/graphql` only. It can't sign in, open saved views, or make another token.

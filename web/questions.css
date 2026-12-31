@@ -1,0 +1,82 @@
+/* Panes: a part of the page with its head in place, where only the middle scrolls */
+.pane { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--paper); }
+.pane-head, .pane-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 14px; border: solid var(--line); border-width: 0 0 1px; }
+.pane-head { min-height: 60px; }
+.pane-foot { justify-content: space-between; min-height: 42px; padding: 4px 14px; border-width: 1px 0 0; color: var(--muted); font-size: .87rem; }
+.pane-head > [role="status"] { flex: 1; }
+.pane-head h2 { display: inline; }
+.pane-head .menu { width: 118px; border-color: var(--line); }
+.pane-body { position: relative; flex: 1; min-height: 0; overflow: auto; }
+.pane-body:focus-visible { outline-offset: -3px; }
+.pane-body th { position: sticky; top: 0; z-index: 1; background: var(--raised); }
+.pane-body :is(th, td) { padding: 7px 14px; }
+
+/* Query: beside each other where there is room, otherwise below each other */
+.split { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); }
+.split > .pane + .pane { border-left: 1px solid var(--line); }
+.split .editor { flex: 1; min-height: 0; }
+.numbered { counter-reset: row; font-size: .93rem; }
+.numbered tr > :first-child { padding-left: 58px; }
+.numbered tbody tr { counter-increment: row; }
+.numbered tbody tr > :first-child { position: relative; }
+.numbered tbody tr > :first-child::before { content: counter(row); position: absolute; left: 0; width: 44px; color: var(--muted); font-size: .84rem; text-align: right; font-variant-numeric: tabular-nums; }
+.numbered td { min-width: 14ch; vertical-align: top; overflow-wrap: anywhere; }
+.pane-body pre { margin: 0; padding: 14px; border-radius: 0; background: none; font: 13px/20px ui-monospace, Menlo, Consolas, monospace; }
+.pane-body pre .link { min-height: 0; padding: 0; }
+.token:not(:empty) { display: grid; gap: 9px; justify-items: start; }
+.token label { width: 100%; }
+.token input { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.problems { display: grid; gap: 14px; padding: 16px 14px; }
+.problems > div { padding: 12px 14px; border-radius: 10px; background: var(--red-soft); color: var(--red); }
+.problems .button { margin-top: 9px; color: var(--ink); }
+.pane.beginning-query { overflow-y: auto; padding: clamp(20px, 5vh, 44px) clamp(16px, 3vw, 44px) 30px; background: radial-gradient(var(--dots) 1px, transparent 1.4px) 0 0 / 22px 22px, var(--base); }
+.beginning-query ul { list-style: none; display: grid; gap: 10px; margin: 18px 0; }
+.beginning-query button { display: grid; gap: 3px; width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); text-align: left; }
+.beginning-query button:hover { border-color: var(--accent); box-shadow: var(--shadow); }
+.beginning-query button span { color: var(--muted); font-size: .92rem; }
+@media (max-width: 1099px) {
+  .split { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .split > .pane + .pane { border-width: 1px 0 0; border-top: 1px solid var(--line); }
+  .split .editor { flex: none; min-height: 126px; max-height: 38dvh; }
+}
+@media (max-width: 900px), (max-height: 560px) {
+  .split { display: block; overflow-y: auto; }
+  .split .editor { min-height: 190px; max-height: 60dvh; }
+  /* A phone zooms into a field with smaller letters. */
+  .split .layers { font-size: 16px; line-height: 24px; }
+  .numbered { width: max-content; min-width: 100%; }
+  .numbered td { max-width: 260px; }
+}
+
+/* The editor. The field and its coloured copy lie on each other, so whatever moves a letter has to be the same for both. */
+.editor { display: grid; overflow: auto; background: var(--paper); }
+.editor:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.editor .layers { --gutter: calc(var(--digits) * 1ch + 24px); display: grid; font: 13px/20px ui-monospace, Menlo, Consolas, monospace; font-variant-ligatures: none; tab-size: 2; background: linear-gradient(to right, var(--raised) var(--gutter), var(--line) 0, var(--line) calc(var(--gutter) + 1px), transparent 0); }
+.editor .layers > * { grid-area: 1 / 1; min-width: 0; min-height: 0; max-height: none; margin: 0; border: 0; border-radius: 0; background: none; font: inherit; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.editor .layers textarea { width: 100%; padding: 12px 14px 12px calc(var(--gutter) + 12px); resize: none; overflow: hidden; color: transparent; caret-color: var(--ink); }
+.editor .layers textarea:focus-visible { outline: 0; }
+.editor textarea::placeholder { color: var(--muted); }
+.editor textarea::selection { background: color-mix(in srgb, var(--accent) 32%, transparent); color: transparent; }
+.editor .layers pre { padding: 12px 0 12px var(--gutter); pointer-events: none; counter-reset: line; }
+.editor .line { position: relative; display: block; min-height: 1lh; padding: 0 14px 0 12px; counter-increment: line; }
+.editor .line::before { content: counter(line); position: absolute; right: calc(100% + 5px); padding: 0 4px; border-radius: 4px; color: var(--muted); white-space: nowrap; }
+.editor .wrong { background: color-mix(in srgb, var(--red) 13%, transparent); }
+.editor .wrong::before { background: var(--red); color: var(--paper); }
+.editor .slip { position: absolute; inset: 0; padding: inherit; color: transparent; }
+.editor .slip u { text-decoration: underline wavy var(--red); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.paint-comment { color: var(--muted); }
+.paint-name { color: var(--accent); }
+.paint-text { color: var(--amber); }
+.paint-keyword { color: var(--violet); }
+.paint-variable { color: #1a5c97; }
+.paint-number { color: #9c2f55; }
+[data-theme="dark"] .paint-variable { color: #a8d6ff; }
+[data-theme="dark"] .paint-number { color: #ffb8cf; }
+/* Then the system chooses the colours, so the field shows its own letters, and only the numbers of the copy stay. */
+@media (forced-colors: active) {
+  .editor .layers textarea { color: FieldText; }
+  .editor .line { visibility: hidden; }
+  .editor .line::before { visibility: visible; }
+  .editor .wrong::before { outline: 2px solid; }
+  .switch .button[aria-pressed="true"] { outline: 2px solid; outline-offset: 1px; }
+}
