@@ -4,6 +4,7 @@ import { ClassMenu, Conditions, emptyQuestion, size } from "./builder";
 import { countInWords, toInput, usualGroup, type Counting } from "./compare";
 import { useAnswer, useData } from "./data";
 import { AnswerMap } from "./map";
+import { PaneBody } from "./pane";
 import { Button, Copy, Dialog, Icon, ListState, Mark, SourceName, type IconName } from "./parts";
 import { inWords, isLink, type Question, type Schema } from "./question";
 import { examplesFor, read, type Confused, type Example, type Understood } from "./reading";
@@ -148,11 +149,11 @@ function Records({ question, schema, answer, open }: { question: Question; schem
   // The marks show the narrowest class of each record, so a column says what they mean as soon as there are several.
   const mixed = matches.some(({ item }) => item.type !== question.type);
   return <>
-    {matches.length > 0 && <div className="pane-body" role="region" aria-label="Records" tabIndex={0}><table className="wide">
+    {matches.length > 0 && <PaneBody answer={question} label="Records"><table className="wide">
       <thead><tr><th scope="col">Record</th>{mixed && <th scope="col">Class</th>}{links.map(({ i, label }) => <th scope="col" key={i}>{label}</th>)}<th scope="col">Source</th></tr></thead>
       <tbody>{matches.map(({ item, counts }) => <tr key={item.id}><td><span className="named"><Mark look={lookOf(item)} size={24}/>
         <button type="button" className="cell" onClick={() => open(item)}>{item.label}</button></span></td>
-        {mixed && <td>{item.typeLabel}</td>}{links.map(({ i }) => <td key={i}>{number(counts[i])}</td>)}<td><SourceName graphs={graphs} id={item.graph}/></td></tr>)}</tbody></table></div>}
+        {mixed && <td>{item.typeLabel}</td>}{links.map(({ i }) => <td key={i}>{number(counts[i])}</td>)}<td><SourceName graphs={graphs} id={item.graph}/></td></tr>)}</tbody></table></PaneBody>}
     <ListState pages={answer} what="matches"/>
   </>;
 }

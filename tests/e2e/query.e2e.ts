@@ -221,6 +221,12 @@ test("a long list is shown part by part, and downloaded as a whole", async ({ pa
   await answer(page).getByRole("button", { name: "Show more" }).click();
   await expect(rows).toHaveCount(450);
   await expect(answer(page).getByRole("button", { name: "Show more" })).toHaveCount(0);
+  // Whoever looks at something else in between finds the same rows again.
+  await rows.nth(420).scrollIntoViewIfNeeded();
+  await section(page, "Explore").click();
+  await section(page, "Query").click();
+  await expect(rows).toHaveCount(450);
+  await expect(rows.nth(420)).toBeInViewport();
 
   const download = async (name: string) => {
     const [file] = await Promise.all([page.waitForEvent("download"), answer(page).getByRole("button", { name }).click()]);

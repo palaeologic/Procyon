@@ -7,6 +7,7 @@ import { useData } from "./data";
 import { Editor, goTo, insert, type Place } from "./editor";
 import { cell, save } from "./export";
 import { paint } from "./paint";
+import { PaneBody } from "./pane";
 import { Button, Copy, Dialog } from "./parts";
 import { curl, python, SENT, type Language } from "./programs";
 import { moment, number, plural, shorten } from "./words";
@@ -35,11 +36,13 @@ export function useQueries() {
   const [texts, setTexts] = useState<Record<Language, string>>({ sparql: "", graphql: "" });
   const [state, setState] = useState<"running" | "stopped">();
   const [result, setResult] = useState<Result>();
+  /** How many parts of a long answer are on screen. */
+  const [parts, setParts] = useState(1);
   const task = useRef<AbortController | undefined>(undefined);
   const turn = useRef(0);
   useEffect(() => () => task.current?.abort(), []);
   return {
-    language, choose, text: texts[language], state, result,
+    language, choose, text: texts[language], state, result, parts, setParts,
     write: (text: string) => setTexts(old => ({ ...old, [language]: text })),
     /** Goes on when the reader looks at another section meanwhile. */
     async run(query = texts[language]) {
@@ -48,6 +51,7 @@ export function useQueries() {
       const { signal } = task.current = new AbortController();
       setState("running");
       setResult(undefined);
+      setParts(1);
       const answer = await send(language, query, signal).catch(() => ({ problems: [{ message: "That didn't work. Check your connection." }], took: 0 }));
       if (signal.aborted) return;
       setState(undefined);
@@ -89,7 +93,7 @@ function read(response: Response, text: string, graphql: boolean): Answer {
 }
 
 export function Expert({ queries, open }: { queries: ReturnType<typeof useQueries>; open: (item: Item) => void }) {
-  const { language, choose, text, write, state, result, run, stop } = queries;
+  const { language, choose, text, write, state, result, parts, setParts, run, stop } = queries;
   const area = useRef<HTMLTextAreaElement>(null), answer = useRef<HTMLElement>(null);
   const [examples, setExamples] = useState<Example[]>([]);
   const [programs, setPrograms] = useState(false);
@@ -132,7 +136,7 @@ export function Expert({ queries, open }: { queries: ReturnType<typeof useQuerie
         {state === "running" && <Button label="Stop" onClick={() => { stop(); area.current!.focus(); }}/>}
         {shown && <Files result={shown}/>}
       </div>
-      {shown && <Shown key={shown.turn} result={shown} open={open} area={area}/>}
+      {shown && <Shown key={shown.turn} result={shown} parts={parts} setParts={setParts} open={open} area={area}/>}
     </section>}
     {programs && <Programs language={language} query={empty ? mine[0]?.query ?? "" : text} close={() => setPrograms(false)}/>}
   </main>;
@@ -150,8 +154,7 @@ function Beginning({ examples, start }: { examples: Example[]; start: (example: 
 }
 
 /** It can be long, so it isn't drawn again while someone types beside it. */
-const Shown = memo(function Shown({ result, open, area }: { result: Result; open: (item: Item) => void; area: RefObject<HTMLTextAreaElement | null> }) {
-  const [parts, setParts] = useState(1);
+const Shown = memo(function Shown({ result, parts, setParts, open, area }: { result: Result; parts: number; setParts: (parts: number) => void; open: (item: Item) => void; area: RefObject<HTMLTextAreaElement | null> }) {
   if ("yes" in result) return null;
   if ("problems" in result) {
     return <div role="alert" className="problems">{result.problems.map((one, i) => <div key={i}><p>{one.message}</p>{one.line && <Button label={`Go to line ${one.line}, column ${one.column}`} onClick={() => goTo(area, one)}/>}</div>)}</div>;
@@ -159,9 +162,9 @@ const Shown = memo(function Shown({ result, open, area }: { result: Result; open
   const table = "rows" in result, whole = table ? result.rows.length : result.text.length;
   const cut = table ? Math.min(parts * ROWS, whole) : parts * TEXT >= whole ? whole : result.text.lastIndexOf("\n", parts * TEXT) + 1 || parts * TEXT;
   return <>
-    {whole > 0 && <div className="pane-body" role="region" aria-label={table ? "Rows" : "Text"} tabIndex={0}>{!table ? <Text text={result.text.slice(0, cut)} file={result.file} open={open}/> : <table className="wide numbered">
+    {whole > 0 && <PaneBody answer={result} label={table ? "Rows" : "Text"}>{!table ? <Text text={result.text.slice(0, cut)} file={result.file} open={open}/> : <table className="wide numbered">
       <thead><tr>{result.names.map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
-      {Array.from({ length: Math.ceil(cut / ROWS) }, (_, i) => <Rows key={i} names={result.names} rows={result.rows.slice(i * ROWS, (i + 1) * ROWS)} open={open}/>)}</table>}</div>}
+      {Array.from({ length: Math.ceil(cut / ROWS) }, (_, i) => <Rows key={i} names={result.names} rows={result.rows.slice(i * ROWS, (i + 1) * ROWS)} open={open}/>)}</table>}</PaneBody>}
     {cut < whole && <div className="pane-foot" role="status"><span>{table ? `Showing the first ${number(cut)} of ${number(whole)} rows` : "Showing the first part"}</span><Button label="Show more" onClick={() => setParts(parts + 1)}/></div>}
   </>;
 });
@@ -176,12 +179,13 @@ function Files({ result }: { result: Result }) {
 /** A number, a date, true and false show by themselves what they are. */
 const EVIDENT = /#(?:integer|decimal|double|float|boolean|date|dateTime)$/;
 function Rows({ names, rows, open }: { names: string[]; rows: Row[]; open: (item: Item) => void }) {
+  const { apart } = useData();
   const items = useItems(rows.flatMap(row => names.map(name => row[name])).filter(term => term?.type === "uri").map(term => term!.value as string));
   return <tbody>{rows.map((row, i) => <tr key={i}>{names.map(name => {
     const term = row[name], item = term?.type === "uri" ? items.get(term.value as string) : undefined;
     const kind = term?.["xml:lang"] ?? (EVIDENT.test(term?.datatype ?? "") ? undefined : term?.datatype?.replace(/^.*[#/]/, ""));
-    if (item) return <td key={name}><button type="button" className="cell" onClick={() => open(item)}>{item.label}</button><br/><small>{address(written(term!))}</small></td>;
-    return <td key={name}>{term && address(shorten(written(term), 500))}{kind && <small> {kind}</small>}</td>;
+    if (item) return <td key={name} className="address"><button type="button" className="cell" onClick={() => open(item)}>{item.label}</button>{item.category === "class" && apart(item) && <small> {apart(item)}</small>}<br/><small>{address(written(term!))}</small></td>;
+    return <td key={name} className={term?.type === "uri" ? "address" : undefined}>{term && address(shorten(written(term), 500))}{kind && <small> {kind}</small>}</td>;
   })}</tr>)}</tbody>;
 }
 

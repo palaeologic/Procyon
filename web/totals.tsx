@@ -4,6 +4,7 @@ import { ask } from "./api";
 import { classAt, countInWords, dateInWords, groupName, holdsDates, measureName, orderOf, shortNumber, toInput, usualGroup, type Counting } from "./compare";
 import { useAnswer, useData } from "./data";
 import { cell, save } from "./export";
+import { PaneBody } from "./pane";
 import { Button, Dialog, ListState, Mark, SourceName } from "./parts";
 import { attributes, farClass, options, type Question, type Schema } from "./question";
 import { from, number, plural } from "./words";
@@ -121,8 +122,8 @@ function Numbers({ question, counting, schema, told, names, change, open }: Prop
     <button type="button" onClick={() => change({ ...counting, order: key, down: order === key ? !down : key !== "name" })}>{title}<span aria-hidden="true">{order !== key ? "" : down ? " ↓" : " ↑"}</span></button></th>;
   const records = (row: Row) => <button type="button" className="link" onClick={() => setBehind(row)} aria-label={`${plural(row.totals.records, "record")}, ${row.key.map((key, i) => keyInWords(key, shown.by[i], schema)).join(", ")}`}>{number(row.totals.records)}</button>;
   return <>
-    <div className={last === answer.last ? "pane-body numbers" : "pane-body numbers old"} role="region" aria-label="Numbers" tabIndex={0} aria-busy={answer.loading}>
-      {data && <Whole data={data} attribute={attribute} shown={rows.length ? last!.total : undefined} open={() => setBehind({ key: [], totals: data.whole })}/>}
+    {data && <PaneBody answer={shown} label="Numbers" className={last === answer.last ? "numbers" : "numbers old"} busy={answer.loading}>
+      <Whole data={data} attribute={attribute} shown={rows.length ? last!.total : undefined} open={() => setBehind({ key: [], totals: data.whole })}/>
       {rows.length > 0 && <table>
         <caption className="unseen">{countInWords({ question, counting: shown }, told, names)}</caption>
         <thead><tr>{shown.by.map((one, i) => i ? <th key={i} scope="col">{groupName(one, told, question)}</th> : heading("name", groupName(one, told, question)))}
@@ -134,8 +135,8 @@ function Numbers({ question, counting, schema, told, names, change, open }: Prop
             {!(dates && shown.of) && isGroup(row) && row.totals[shown.measure] !== undefined && <span className="bar" aria-hidden="true"><i className={sizes[i] < 0 ? "below" : undefined} style={{ left: `${100 * (Math.min(sizes[i], 0) - low) / (high - low || 1)}%`, width: `${100 * Math.abs(sizes[i]) / (high - low || 1)}%` }}/></span>}</div></td>
           {shown.of && <td className="beside">{records(row)}</td>}{some("missing") && <td className="beside">{number(row.totals.missing ?? 0)}</td>}{some("unreadable") && <td className="beside">{number(row.totals.unreadable ?? 0)}</td>}
         </tr>)}</tbody></table>}
-      {data && by.length > 0 && !rows.length && data.groups > 0 && <p className="hint">None of the {plural(data.groups, "group")} meets that condition.</p>}
-    </div>
+      {by.length > 0 && !rows.length && data.groups > 0 && <p className="hint">None of the {plural(data.groups, "group")} meets that condition.</p>}
+    </PaneBody>}
     <div className="pane-foot"><ListState pages={answer} what="groups"/>
       {can("export") && rows.length > 0 && <Export input={input} attribute={attribute?.label} name={countInWords({ question, counting }, told, names)} heads={by.map(one => groupName(one, told, question))} words={(key, i) => keyInWords(key, by[i], schema)}
         sources={graphs.filter(({ role }) => role !== "ontology").map(({ id }) => from(graphs, id)).join(". ")} notice={notice} snapshot={snapshot}/>}</div>

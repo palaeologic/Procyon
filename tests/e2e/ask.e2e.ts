@@ -1,7 +1,7 @@
 /** Ask: the question on a page of its own, then its answer in the room that it needs. */
 import type { Page } from "@playwright/test";
 import { expect, surveyTest as test } from "./demo";
-import { answer, ask, question, reopen, section } from "./parts";
+import { answer, ask, details, question, reopen, section } from "./parts";
 
 const field = (page: Page) => page.getByLabel("In your own words");
 const examples = (page: Page) => page.getByRole("group", { name: "Examples" }).getByRole("button");
@@ -57,6 +57,22 @@ test("the question makes room for its answer, and comes back as it was", async (
   // The words that were typed before don't say this any more.
   await reopen(page);
   await expect(field(page)).toHaveValue("");
+});
+
+test("whoever comes back from a record finds the list where it was", async ({ page, as }) => {
+  await as("Reader");
+  await section(page, "Ask").click();
+  for (const [words, far] of [["Which samples have a taken at link?", "Sample 048"], ["How many samples per site and month?", "Reykjavík"]] as const) {
+    await ask(page, words);
+    const row = answer(page).getByRole("row", { name: far }).first();
+    await expect(row).not.toBeInViewport();
+    await row.scrollIntoViewIfNeeded();
+    await row.getByRole("button").first().click();
+    if (words.startsWith("How")) await page.getByRole("dialog").getByRole("button", { name: /^Sample/ }).first().click();
+    await expect(details(page)).toBeVisible();
+    await section(page, "Ask").click();
+    await expect(row).toBeInViewport();
+  }
 });
 
 test("a word that isn't a name here is pointed out, and a choice goes on from there, by keyboard alone", async ({ page, as }) => {
