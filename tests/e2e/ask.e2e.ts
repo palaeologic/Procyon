@@ -125,9 +125,9 @@ test("the question makes room for its answer, and comes back as it was", async (
   await page.getByRole("button", { name: "Find records" }).click();
   await expect(question(page)).toHaveText("Sample records with at least 2 Taken at links");
   await expect(answer(page).getByRole("heading", { name: "1 record" })).toBeVisible();
-  // The words that were typed before don't say this any more, so the field shows what one can write.
+  // The words that were typed before don't say this any more, so the field shows what one can write, and that it is only an example.
   await expect(field(page)).toHaveValue("");
-  await expect(field(page)).toHaveAttribute("placeholder", /^Which .+\?$/);
+  await expect(field(page)).toHaveAttribute("placeholder", /^For example: Which .+\?$/);
   await expect(field(page)).toBeFocused();
 });
 

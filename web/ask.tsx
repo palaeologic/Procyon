@@ -107,7 +107,7 @@ function Page(props: Props & Names) {
       {!answered && <h1 className={asked && "unseen"}>What do you want to know?</h1>}
       <form className="search-bar" onSubmit={event => { event.preventDefault(); understand(text); }}>
         <Icon name="ask"/>
-        <input ref={field} aria-label="In your own words" value={text} maxLength={300} autoComplete="off" placeholder={examples[0]?.words} onChange={event => write(event.target.value)}/>
+        <input ref={field} aria-label="In your own words" value={text} maxLength={300} autoComplete="off" placeholder={examples[0] && `For example: ${examples[0].words}`} onChange={event => write(event.target.value)}/>
         <button type="submit" className="button main" disabled={!text.trim()}>Ask</button>
       </form>
       <div className="understood">
