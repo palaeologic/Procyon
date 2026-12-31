@@ -12,8 +12,8 @@ import { isItem, nameOf } from "./workspace";
 export const TermsContext = createContext<{ ontology?: Ontology; browse?: (type: string) => void }>({});
 
 const TITLES = { entity: "Record", class: "Class", relationship: "Link", rule: "Rule" };
-/** Statements that have a place of their own in what follows. */
-const SAID = new Set(["rdfs_subClassOf", "rdfs_subPropertyOf", "rdfs_domain", "rdfs_range"]);
+/** The groups for what an ontology is made of: what a class or a link says itself, and what others say about it. */
+const GROUPS: Record<string, [string, string]> = { rdfs_subClassOf: ["Kind of", "Kinds of it"], rdfs_subPropertyOf: ["Kind of", "Kinds of it"], rdfs_domain: ["From", "Links from it"], rdfs_range: ["To", "Links to it"] };
 const CONCLUDES = "procyon_concludes";
 /** What attributes hold, in words for people who don't know the names of data types. */
 const VALUES: Record<string, string> = {
@@ -25,25 +25,27 @@ const MUTUAL = new Set(["owl_inverseOf", "owl_disjointWith", "owl_propertyDisjoi
 
 /** What a class, a link, an attribute or a rule means, and how it fits in with the others. */
 export function Definition({ item }: { item: Item }) {
-  const { graphs, can, origins, lookOf } = useData();
+  const { graphs, can, types, origins, lookOf } = useData();
   const { ontology: given, browse } = useContext(TermsContext);
-  const schema = useAnswer("schema", given ? undefined : {}).last?.data;
+  const whole = useAnswer("schema", given ? undefined : {}), schema = whole.last?.data;
   const ontology = useMemo(() => given ?? (schema && readOntology(schema, origins)), [given, schema, origins]);
   const answer = useAnswer("definitions", { id: item.id, limit: 100 });
   const known = answer.last?.data?.item ?? item, facts = answer.all.flatMap(page => page.data?.facts ?? []);
   const shares = origins.flatMap(({ name, classes }) => classes.filter(one => one.item.id === item.id).map(({ count }) => `${number(count)} from ${name}`));
+  const records = types.find(type => type.item.id === item.id)?.count ?? 0;
   const term = ontology?.classes.get(item.id), link = ontology?.links.get(item.id), source = ontology && ontology.sections.length > 1 && ontology.home.get(item.id)?.title;
   return <div className="term-details">
-    <header className="record-head"><Mark look={term ? lookOf({ ...item, category: "entity", type: item.id }) : { ...lookOf(item), ...link?.literal ? { icon: "table" } : {} }} size={42}/>
+    <header className="record-head"><Mark look={known.category === "class" ? lookOf({ ...item, category: "entity", type: item.id }) : { ...lookOf(item), ...link?.literal ? { icon: "table" } : {} }} size={42}/>
       <div><h2>{known.label}</h2><p>{link?.literal ? "Attribute" : TITLES[known.category]}{source && ` · ${source}`}</p></div></header>
     {known.description && <p>{known.description}</p>}
     <Notes notes={answer.last?.data?.notes ?? []}/>
-    {term && (!term.records ? <p className="hint">There are no records of this class that you can see.</p>
-      : browse ? <Button icon="search" label={term.records === UNCOUNTED ? "Browse its records" : `Browse ${plural(term.records, "record")}`} kind="main" onClick={() => browse(item.id)}/> : <p className="hint">{plural(term.records, "record")} you can see.</p>)}
+    {(term || !ontology && known.category === "class") && (!records ? <p className="hint">There are no records of this class that you can see.</p>
+      : browse ? <Button icon="search" label={records === UNCOUNTED ? "Browse its records" : `Browse ${plural(records, "record")}`} kind="main" onClick={() => browse(item.id)}/> : <p className="hint">{plural(records, "record")} you can see.</p>)}
     {shares.length > 1 && <p className="hint">{shares.join(", ")}</p>}
     {ontology && term && <ClassGroups ontology={ontology} term={term}/>}
     {ontology && link && <LinkGroups ontology={ontology} link={link} facts={facts}/>}
-    <Others item={known} facts={facts}/>
+    {!ontology && whole.last && <Pieces item={known} facts={facts}/>}
+    <Others item={known} facts={facts.filter(({ predicate }) => !(predicate.id in GROUPS))}/>
     <ListState pages={answer} what="this definition"/>
     <p className="said-by"><Source graphs={graphs} id={known.graph} kind="Original"/></p>
     {can("propose") && known.category !== "rule" && <ProposeButton item={known} facts={facts}/>}
@@ -81,10 +83,21 @@ function LinkGroups({ ontology, link, facts }: { ontology: Ontology; link: Relat
   </>;
 }
 
+/** The largest ontologies are never here as a whole, so the groups are made of what is said about this one alone. */
+function Pieces({ item, facts }: { item: Item; facts: Fact[] }) {
+  const { types } = useData(), groups = new Map<string, ReactNode[]>(["Kind of", "Kinds of it", "From", "To", "Links from it", "Links to it"].map(title => [title, []]));
+  for (const { id, subject, predicate, object } of facts) {
+    const isOwn = subject.id === item.id, end = isOwn ? object : subject;
+    groups.get(GROUPS[predicate.id]?.[isOwn ? 0 : 1])?.push(!isItem(end) ? <li key={id}>{VALUES[end.value] ?? end.value}</li>
+      : end.category === "class" ? <ClassLine key={id} term={{ item: end, records: types.find(({ item }) => item.id === end.id)?.count ?? 0 }}/> : <LinkLine key={id} icon="out" link={{ item: end, links: 0 }}/>);
+  }
+  return [...groups].map(([title, rows]) => <Rows key={title} title={title} rows={rows}/>);
+}
+
 /** Whatever else the ontology says about it, and the rules that add it. */
 function Others({ item, facts }: { item: Item; facts: Fact[] }) {
-  const rest = facts.filter(({ predicate }) => !SAID.has(predicate.id)), rules = rest.filter(({ predicate, object }) => predicate.id === CONCLUDES && isItem(object) && object.id === item.id);
-  const others = rest.filter(fact => !rules.includes(fact)).map(fact => {
+  const rules = facts.filter(({ predicate, object }) => predicate.id === CONCLUDES && isItem(object) && object.id === item.id);
+  const others = facts.filter(fact => !rules.includes(fact)).map(fact => {
     const { subject, predicate, object } = fact, isOwn = subject.id === item.id, end = isOwn ? object : subject;
     if (item.category === "rule" && isItem(end)) return <li key={fact.id}><Icon name={end.category === "class" ? "class" : "out"} size={16}/><ItemLink item={end}/></li>;
     // What kind of link it is says enough without the word "type".
@@ -109,11 +122,11 @@ function Rows({ title, rows }: { title: string; rows: ReactNode[] }) {
 function classRows(ontology: Ontology, ids: string[]) {
   return ids.flatMap(id => { const term = ontology.classes.get(id); return term ? [<ClassLine key={id} term={term}/>] : []; });
 }
-function ClassLine({ term: { item, records } }: { term: ClassTerm }) {
+function ClassLine({ term: { item, records } }: { term: Pick<ClassTerm, "item" | "records"> }) {
   const { lookOf } = useData();
   return <li><Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={22}/><span><ItemLink item={item}/></span>{records > 0 && <b>{number(records)}</b>}</li>;
 }
-function LinkLine({ icon, link: { item, links }, to }: { icon: IconName; link: RelationshipTerm; to?: ReactNode }) {
+function LinkLine({ icon, link: { item, links }, to }: { icon: IconName; link: Pick<RelationshipTerm, "item" | "links">; to?: ReactNode }) {
   return <li><Icon name={icon} size={16}/><span className="tie"><ItemLink item={item}/>{to}</span>{links > 0 && <b>{number(links)}</b>}</li>;
 }
 function Ends({ ontology, ids }: { ontology: Ontology; ids: string[] }) {

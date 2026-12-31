@@ -1,4 +1,4 @@
-/** The page of definitions: a list beside an endless canvas. Two files of the same field are open, and in the last test a large one. */
+/** The page of definitions: a list beside an endless canvas. Two files of the same field are open, and in the last tests a large one and a huge one. */
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,10 +18,12 @@ const LAB = `${PREFIXES}
   :carries a owl:ObjectProperty ; rdfs:label "Carries" ; rdfs:domain :CellType ; rdfs:range :Marker . :target a owl:ObjectProperty ; rdfs:label "Target" ; rdfs:domain :Antibody ; rdfs:range :Marker .
   :clone a owl:DatatypeProperty ; rdfs:label "Clone" ; rdfs:domain :Antibody .
   :c1 a :CellType ; rdfs:label "Cells from blood" ; :carries :m1 . :m1 a :Marker ; rdfs:label "First marker" . :a1 a :Antibody ; rdfs:label "First antibody" ; :target :m1 ; :clone "EX-1" .`;
-/** 160 classes below each other, ten to each, and one that is linked. */
-const LARGE = `${PREFIXES}
+/** Classes below each other, ten to each, with one record each. One of them is linked. */
+const kinds = (count: number) => `${PREFIXES}
   :C0 a owl:Class ; rdfs:label "Kind 0" . :Place a owl:Class ; rdfs:label "Place" . :p a :Place ; rdfs:label "Here" . :found a owl:ObjectProperty ; rdfs:label "Found at" ; rdfs:domain :C77 ; rdfs:range :Place .
-  ${Array.from({ length: 160 }, (_, i) => `:C${i + 1} a owl:Class ; rdfs:label "Kind ${i + 1}" ; rdfs:subClassOf :C${Math.floor(i / 10)} . :r${i} a :C${i + 1} ; rdfs:label "Record ${i + 1}" .`).join("\n")}`;
+  ${Array.from({ length: count }, (_, i) => `:C${i + 1} a owl:Class ; rdfs:label "Kind ${i + 1}" ; rdfs:subClassOf :C${Math.floor(i / 10)} . :r${i} a :C${i + 1} ; rdfs:label "Record ${i + 1}" .`).join("\n")}`;
+/** One answer holds at most 2,000 classes and links. */
+const HUGE = kinds(1000) + Array.from({ length: 1000 }, (_, i) => `:v${i} a owl:DatatypeProperty ; rdfs:label "Value ${i}" ; rdfs:domain :C${i} .`).join("\n");
 
 async function start(...files: string[]) {
   output = "";
@@ -34,17 +36,18 @@ async function stop() {
   server.kill("SIGINT");
   await ended;
 }
-async function open(page: Page) {
+async function open(page: Page, shows = card(page, /./).first()) {
   const link = links().at(-1)!;
   await page.goto(link);
   await section(page, "Definitions").click();
-  await expect(card(page, /./).first()).toBeVisible();
+  await expect(shows).toBeVisible();
   await expect.poll(() => links().at(-1)).not.toBe(link);
 }
 test.beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), "procyon-definitions-test-"));
   writeFileSync(join(folder, "lab.ttl"), LAB);
-  writeFileSync(join(folder, "large.ttl"), LARGE);
+  writeFileSync(join(folder, "large.ttl"), kinds(160));
+  writeFileSync(join(folder, "huge.ttl"), HUGE);
   await start(join(folder, "lab.ttl"), "examples/immunology.ttl");
 });
 test.afterAll(async () => {
@@ -246,6 +249,29 @@ test("on a phone the list and the graph take turns, and details come from below"
   expect(await wide()).toBeLessThanOrEqual(320);
 });
 
+test("fingers move the canvas, and two of them zoom around the place between them", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await open(page);
+  const before = await view(page), area = (await canvas(page).boundingBox())!, fingers = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...points: number[][]) => fingers.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x: area.x + x, y: area.y + y, id })) });
+  await touch("touchStart", [150, 200]);
+  for (let step = 1; step <= 5; step++) await touch("touchMove", [150 + step * 8, 200 + step * 20]);
+  await touch("touchEnd");
+  const moved = await view(page);
+  expect(moved).toEqual({ zoom: before.zoom, x: expect.closeTo(before.x + 40, 0), y: expect.closeTo(before.y + 100, 0) });
+
+  await touch("touchStart", [150, 300]);
+  await touch("touchStart", [150, 300], [250, 300]);
+  for (let step = 1; step <= 5; step++) await touch("touchMove", [150 - step * 10, 300], [250 + step * 10, 300]);
+  await touch("touchEnd");
+  const close = await view(page);
+  expect(close.zoom).toBeCloseTo(moved.zoom * 2);
+  expect((200 - close.x) / close.zoom).toBeCloseTo((200 - moved.x) / moved.zoom, 0);
+  // Neither of them has selected anything, and the page itself hasn't zoomed.
+  await expect(details(page)).toHaveCount(0);
+  expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+});
+
 test("a large ontology shows its largest classes first, and around any other one what belongs to it", async ({ page }) => {
   await stop();
   await start(join(folder, "large.ttl"));
@@ -269,4 +295,24 @@ test("a large ontology shows its largest classes first, and around any other one
   await page.getByRole("button", { name: "Show the overview" }).click();
   await expect(graph(page, "40 classes and 0 links")).toBeVisible();
   await expect(details(page)).toHaveCount(0);
+});
+
+test("an ontology that is too large for a drawing can still be searched and read", async ({ page }) => {
+  await stop();
+  await start(join(folder, "huge.ttl"));
+  await open(page, page.getByText("There are too many classes and links here to draw them"));
+  await expect(row(page, "Kind 0 1,000 records")).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(terms(page)).toBeFocused();
+  await page.keyboard.type("kind 77");
+  await expect(page.getByRole("status").filter({ hasText: "found" })).toHaveText("11 found");
+  await page.keyboard.press("Enter");
+  await expect(row(page, "Kind 77 11 records")).toHaveAttribute("aria-current", "true");
+  await expect(details(page).getByRole("heading")).toHaveText(["Kind 77", "Kind of", "Kinds of it", "Links from it"]);
+  await expect(details(page).locator("section").first()).toHaveText("Kind of" + "Kind 7" + "111");
+  await check(page, "a huge ontology");
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await details(page).getByRole("button", { name: "Found at" }).click();
+  await expect(details(page)).toContainText(/From\s*Kind 77.*To\s*Place/s);
 });
