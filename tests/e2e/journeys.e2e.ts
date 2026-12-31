@@ -89,7 +89,7 @@ test("the graph always says when something is left out, and the table shows the 
   await rows.getByRole("button", { name: "Show 1 more" }).click();
   await expect(rows.getByRole("table", { name: "26 links" })).toBeVisible();
   await expect(rows).not.toContainText("showing");
-  await expect(details(page)).toContainText("26 of 26 shown");
+  await expect(details(page)).toContainText("All shown");
 });
 
 test("undo, redo, taking things off and arranging leave the rest alone", async ({ page, as }) => {
@@ -258,7 +258,7 @@ test("a release or rollback arrives while someone is exploring, and their steps 
     await expect(graph(page, "26 records and 25 links")).toBeVisible();
     await page.getByRole("button", { name: "Update" }).click();
     await expect(details(page)).toContainText("Record set A, version 1");
-    await expect(details(page)).toContainText("25 of 25 shown");
+    await expect(details(page)).toContainText("All shown");
   } finally {
     release("publish", "demo/release-2.json");
   }

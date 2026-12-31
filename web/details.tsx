@@ -62,12 +62,14 @@ export function Notes({ notes }: { notes: Note[] }) {
     <Icon name={NOTE_ICONS[reason]} size={16}/><span><b>{NOTES[reason]}.</b> {text} <small>{from(graphs, graph)}</small></span></p>);
 }
 
+/** A longer value than this gets lines of its own below its name. */
+const SHORT = 34;
 /** Values with their source. When all have the same one, it is said once. */
 function Attributes({ facts }: { facts: Fact[] }) {
   const { graphs } = useData();
   const [first] = facts, same = facts.every(({ graph }) => graph === first.graph);
   return <Section title="Attributes">
-    <dl className="attributes">{facts.map(fact => <div key={fact.id}><dt><ItemLink item={fact.predicate}/></dt>
+    <dl className="attributes">{facts.map(fact => <div key={fact.id} className={nameOf(fact.object).length > SHORT ? "long" : undefined}><dt><ItemLink item={fact.predicate}/></dt>
       <dd>{nameOf(fact.object)}{!same && <Source graphs={graphs} id={fact.graph} kind={fact.kind}/>}</dd></div>)}</dl>
     {same && <p><Source graphs={graphs} id={first.graph} kind={first.kind}/></p>}
   </Section>;
@@ -132,8 +134,8 @@ function Connections({ item }: { item: Item }) {
   </Section>;
 }
 
-/** Links that arrive here are called by where they start, such as "Target from Antibody". */
-export const From = ({ group: { direction, type } }: { group: Group }) => direction === "in" ? <em> from{type && ` ${type.label}`}</em> : null;
+/** Where links that arrive here start, such as "from Antibody" for "Target". */
+export const origin = ({ direction, type }: Group) => direction === "out" ? undefined : `from ${type?.label ?? "several classes"}`;
 
 function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters: Filters }) {
   const { work, expand, collapse, busy, startFrom, follow } = useExplorer();
@@ -146,8 +148,8 @@ function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters
     <button type="button" className="group-main" disabled={!!busy || !!open && !open.next} onClick={() => onGraph ? void expand(plan) : startFrom(item)}
       title={onGraph ? undefined : "Put this record on the graph first"}>
       <Icon name={direction === "out" ? "out" : "back"} size={15}/>
-      <span>{predicate.label}<From group={group}/>
-        <small>{open ? `${number(open.shown)} of ${number(count)} shown${open.next ? `. Show ${plural(Math.min(left, LIMITS.page), "more", "more")}` : ""}` : kinds.join(" and ")}</small></span>
+      <span>{predicate.label}
+        <small>{origin(group) && `${origin(group)} · `}{!open ? kinds.join(" and ") : !open.next ? "All shown" : `${number(open.shown)} of ${number(count)} shown. Show ${plural(Math.min(left, LIMITS.page), "more", "more")}`}</small></span>
       <b>{number(count)}</b><Icon name={open && !open.next ? "tick" : "add"} size={16}/>
     </button>
     {open && <Button icon="close" label={`Take ${predicate.label} off the graph`} hideLabel kind="quiet" onClick={() => collapse(plan)}/>}

@@ -14,7 +14,9 @@ describe("the name on a card", () => {
 
   test("breaks a word that is wider than the card after a hyphen or underscore, or wherever it must", () => {
     expect(clipped("sample_long-identifier", 10, 80, 3)).toBe("sample_long-\nidentifier");
-    expect(clipped("a".repeat(30), 10, 80, 3).split("\n").every(line => line.length <= 14)).toBe(true);
+    expect(clipped("a".repeat(30), 10, 80, 3)).toBe(["a".repeat(14), "a".repeat(14), "aa"].join("\n"));
+    // Smaller letters are better than a word in two pieces.
+    expect(nameOf("hematopoietic cell")).toMatchObject({ label: "hematopoietic\ncell", size: 10 });
   });
 
   test("gets smaller letters before anything is left out, and then says that something is", () => {
