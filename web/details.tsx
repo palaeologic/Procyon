@@ -7,19 +7,24 @@ import { from, moment, NOTES, number, plural } from "./words";
 import { ProposeButton } from "./propose";
 import { contents, isItem, nameOf, opened, planFor, stopsOf, type Path, type Plan } from "./workspace";
 
-/** The right-hand panel: whatever is selected, where it comes from, and why it is there. */
+/** Beside the definitions, a record that was selected on the graph would be out of place. */
+export const isTerm = (selection?: Selection) => selection?.kind === "item" && selection.item.category !== "entity";
+
+/** The right-hand panel: whatever is selected, where it comes from, and why it is there. Without a selection there is none. */
 export function Details({ terms = false }: { terms?: boolean }) {
-  const { selection: chosen, canGoBack, back, work, show } = useExplorer();
-  // Beside the definitions, a record that was selected on the graph would be out of place.
-  const selection = terms && (chosen?.kind !== "item" || chosen.item.category === "entity") ? undefined : chosen;
+  const { selection: chosen, canGoBack, back, work, show, close } = useExplorer();
+  const selection = terms && !isTerm(chosen) ? undefined : chosen;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { panel.current?.scrollTo(0, 0); }, [selection]);
   const path = !terms && selection && selection.kind !== "path" ? work?.path : undefined;
+  if (!selection) return null;
   return <aside className="details" aria-label="Details" ref={panel}>
-    {canGoBack && selection && <Button icon="back" label="Back" kind="text" onClick={back}/>}
-    {path && !canGoBack && <Button icon="path" label="Back to the path" kind="text" onClick={() => show({ kind: "path", path })}/>}
-    {!selection && <p className="hint">{terms ? "Select a class, link or rule to read what it means." : work ? "Select a record or a link to see where it comes from." : "Details of what you select appear here."}</p>}
-    {selection && <Selected key={identity(selection)} selection={selection}/>}
+    <div className="details-top">
+      {canGoBack ? <Button icon="back" label="Back" kind="text" onClick={back}/>
+        : path && <Button icon="path" label="Back to the path" kind="text" onClick={() => show({ kind: "path", path })}/>}
+      <span className="spacer"/><Button icon="close" label="Close details" hideLabel kind="quiet" onClick={close}/>
+    </div>
+    <Selected key={identity(selection)} selection={selection}/>
   </aside>;
 }
 const identity = (selection: Selection) => selection.kind + ":" + (selection.kind === "item" ? selection.item.id

@@ -2,6 +2,7 @@ import cytoscape, { type Core, type ElementDefinition, type StylesheetJson } fro
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Fact, Graph, Item } from "../contract/explorer";
 import type { Layout } from "../contract/session";
+import { Controls, Steps } from "./controls";
 import { useData } from "./data";
 import { useExplorer, type Selection } from "./explorer";
 import { ITEM, type Position } from "./layout";
@@ -198,7 +199,6 @@ export function Canvas({ dark }: { dark: boolean }) {
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [pointed, setPointed] = useState<string>();
   const [focused, setFocused] = useState<string>();
-  const [help, setHelp] = useState(false);
   /** The record that arrow keys move, and whether they already have. */
   const [moving, setMoving] = useState<{ id: string; begun: boolean }>();
   const box = useRef<HTMLDivElement>(null);
@@ -323,20 +323,13 @@ export function Canvas({ dark }: { dark: boolean }) {
   return <div className="canvas">
     <div ref={box} className="drawing __________cytoscape_container" tabIndex={0} role="application" aria-roledescription="graph" onKeyDown={onKeyDown}
       aria-label={`Graph of ${plural(items.length, "record")} and ${plural(facts.length, "link")}`} aria-describedby="canvas-help" onBlur={() => { setFocused(undefined); setMoving(undefined); }}/>
-    <div className="canvas-tools" role="group" aria-label="View">
-      <Button icon="add" label="Zoom in" hideLabel kind="quiet" onClick={() => zoom(1.25)}/>
-      <Button icon="remove" label="Zoom out" hideLabel kind="quiet" onClick={() => zoom(0.8)}/>
-      <Button icon="fit" label="Show everything" hideLabel kind="quiet" onClick={() => fitGraph(graph.current!)}/>
-      <Button icon="keyboard" label="Moving around" hideLabel kind="quiet" pressed={help} onClick={() => setHelp(!help)}/>
-    </div>
+    <Controls helpId="canvas-help" what="the view" zoom={closer => zoom(closer ? 1.25 : 0.8)} fit={() => fitGraph(graph.current!)} pan={pan}
+      help="Arrow keys move between records. With Shift, they move between the links of a record. Enter shows the details. M starts and stops moving a record with the arrow keys. Plus and minus zoom, and 0 shows everything. The table holds the same records and links.">
+      {selected?.startsWith("n:") && work.positions.has(selected.slice(2)) && <Steps title="Move the selected record" go={step => nudge(selected, step)}/>}
+    </Controls>
     <div className="canvas-layout"><select aria-label="Arrange" value={work.layout} onChange={event => explorer.relayout(event.target.value as Layout)}>
       <option value="radial">Around the start</option><option value="layers">In columns</option><option value="grid">In a grid</option></select>
       <Button label="Tidy" title="Arrange everything again" onClick={() => explorer.relayout(work.layout)}/></div>
-    <div className={help ? "canvas-help" : "unseen"} id="canvas-help">
-      <p>Arrow keys move between records. With Shift, they move between the links of a record. Enter shows the details. M starts and stops moving a record with the arrow keys. Plus and minus zoom, and 0 shows everything. The table holds the same records and links.</p>
-      {help && <Steps title="Move the view" go={([x, y]) => pan(-80 * x, -80 * y)}/>}
-      {help && selected?.startsWith("n:") && work.positions.has(selected.slice(2)) && <Steps title="Move the selected record" go={step => nudge(selected, step)}/>}
-    </div>
     <div className="key" role="group" aria-label="Key. Select an entry to fade it on the graph.">
       {classes.map(item => {
         const look = lookOf(item), key = "class " + (item.type ?? item.category);
@@ -349,12 +342,6 @@ export function Canvas({ dark }: { dark: boolean }) {
     <p className="detail-line"><span>{line ?? "Point at a record or link to read it here."}</span><small>{plural(items.length, "record")}, {plural(facts.length, "link")}</small></p>
     <p className="unseen" aria-live="polite">{spoken}</p>
   </div>;
-}
-
-/** Four buttons that do what dragging does, for people who can't drag. */
-export function Steps({ title, go }: { title: string; go: (step: number[]) => void }) {
-  return <div className="steps" role="group" aria-label={title}><span>{title}</span>
-    <Button label="Left" onClick={() => go([-1, 0])}/><Button label="Right" onClick={() => go([1, 0])}/><Button label="Up" onClick={() => go([0, -1])}/><Button label="Down" onClick={() => go([0, 1])}/></div>;
 }
 
 /** Keeps one mark on the elements it belongs to, and takes it off again. A link brings the records at its ends with it. */

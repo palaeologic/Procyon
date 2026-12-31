@@ -40,6 +40,7 @@ export function useExplorerState() {
   /** Follows a link inside the details, so the reader can come back. */
   const follow = useCallback((next: Selection) =>
     setSelected(old => ({ selection: next, trail: old.selection ? [...old.trail.slice(-20), old.selection] : [] })), []);
+  const close = useCallback(() => setSelected({ trail: [] }), []);
   const back = useCallback(() => setSelected(old => ({ selection: old.trail.at(-1) ?? old.selection, trail: old.trail.slice(0, -1) })), []);
 
   /** `same` continues the last change instead of making another, so one undo takes back both. */
@@ -50,11 +51,19 @@ export function useExplorerState() {
   const travel = useCallback((forward: boolean) => {
     setMessage(undefined);
     setLine(old => {
-      const next = (forward ? old.future : old.past).at(-1);
-      if (!next || !old.work) return old;
-      return forward ? { work: next, past: [...old.past, old.work], future: old.future.slice(0, -1) }
-        : { work: next, past: old.past.slice(0, -1), future: [...old.future, old.work] };
+      const next = (forward ? old.future : old.past).at(-1), here = old.work ? [old.work] : [];
+      if (!next) return old;
+      return forward ? { work: next, past: [...old.past, ...here], future: old.future.slice(0, -1) }
+        : { work: next, past: old.past.slice(0, -1), future: [...old.future, ...here] };
     });
+  }, []);
+  /** Back to the first page. Undo brings the graph back. */
+  const clear = useCallback(() => {
+    task.current?.abort();
+    setBusy(undefined);
+    setMessage(undefined);
+    setSelected({ trail: [] });
+    setLine(old => old.work ? { past: [...old.past.slice(-DEPTH), old.work], future: [] } : old);
   }, []);
 
   // The details follow when a path that they tell is undone, or another one comes back.
@@ -184,7 +193,7 @@ export function useExplorerState() {
 
   return {
     work, selection, canGoBack: trail.length > 0, shown, filters, busy, message, canUndo: past.length > 0, canRedo: future.length > 0,
-    show, follow, back, setShown, setFilters, openItem, openView, cancel, update, dismiss,
+    show, follow, back, close, clear, setShown, setFilters, openItem, openView, cancel, update, dismiss,
     undo: () => travel(false), redo: () => travel(true), ...actions,
   };
 }
