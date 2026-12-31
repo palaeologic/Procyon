@@ -46,6 +46,15 @@ export function revealed(view: View, spots: Point[], size: Size, room: Room, isF
   return { zoom, x: along("x", x, room.left, room.width), y: along("y", y, room.top, room.height) };
 }
 
+/** Moved so far that no room is left empty on one side while something is cut off on the other. */
+export function filled(view: View, { width, height }: Size, room: Room): View {
+  const along = (place: number, from: number, length: number, size: number) => {
+    const to = from + length - size;
+    return Math.max(Math.min(from, to), Math.min(Math.max(from, to), place));
+  };
+  return { ...view, x: along(view.x, room.left, room.width, width * view.zoom), y: along(view.y, room.top, room.height, height * view.zoom) };
+}
+
 /** Fingers and the mouse move the sheet, a second finger and the wheel zoom. Letting go over something is no click on it. */
 export function useGestures(window: RefObject<HTMLElement | null>, move: (dx: number, dy: number) => void, zoom: (factor: number, at: Point) => void) {
   const pointers = useRef(new Map<number, Point>()), start = useRef<Point>({ x: 0, y: 0 }), moved = useRef(false);

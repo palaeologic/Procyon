@@ -8,7 +8,7 @@ import type { Drawing, Line, Point, Size } from "./layers";
 import { ITEM } from "./layout";
 import { marksOf, type Ontology, type Tie } from "./ontology";
 import { Icon, type Look } from "./parts";
-import { revealed, useGestures, whole, zoomed, type Room, type View } from "./sheet";
+import { filled, revealed, useGestures, whole, zoomed, type Room, type View } from "./sheet";
 import { plural } from "./words";
 
 /** The name of a link. Its place is large enough to be hit with a finger. */
@@ -66,7 +66,9 @@ export function Diagram({ ontology, content, selected, dark, choose, close }: { 
   };
   const reveal = (ids: Iterable<string>, smooth: boolean) => {
     const { window, room } = measure(), spots = [...ids].flatMap(id => spotOf(id) ?? []);
-    if (window.width && spots.length) look(revealed(view.current, spots, ITEM, room, untouched.current), smooth);
+    if (!drawn || !window.width || !spots.length) return;
+    const next = revealed(view.current, spots, ITEM, room, untouched.current);
+    look(untouched.current ? filled(next, drawn.drawing, room) : next, smooth);
   };
   /** After something was selected or closed, or the window has another size. Whoever has zoomed or moved keeps their view. */
   const settle = (smooth: boolean) => { if (marks) reveal([...marks.chosen, ...marks.ids], smooth); else if (untouched.current) fit(smooth); };

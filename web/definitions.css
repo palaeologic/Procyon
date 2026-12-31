@@ -70,8 +70,8 @@
 /* It still covers its line. */
 .sheet .link-name.faded { opacity: 1; color: color-mix(in srgb, var(--muted) 18%, transparent); }
 .marked .line { stroke: var(--accent); stroke-width: 2; }
-.marked .tip { fill: var(--accent); }
-.marked:is(.is-kind .tip, .tip.is-kind) { fill: var(--raised); stroke: var(--accent); }
+.tip.marked { fill: var(--accent); }
+.tip.is-kind.marked { fill: var(--raised); stroke: var(--accent); }
 .link-name.marked { color: var(--ink); }
 .tie-line:is(.chosen, .pointed, .focused):not(.is-kind) .line { stroke-width: 3; }
 .link-name:is(.chosen, .pointed, .focused) { z-index: 1; color: var(--ink); box-shadow: 0 0 0 2px var(--accent); }

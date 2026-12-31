@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { revealed, whole, zoomed, type View } from "./sheet";
+import { filled, revealed, whole, zoomed, type View } from "./sheet";
 
 const room = { left: 60, top: 20, width: 720, height: 560 }, card = { width: 116, height: 44 };
 /** Where a point of the sheet is in the window. */
@@ -43,5 +43,15 @@ describe("the sheet", () => {
     expect(revealed(view, [{ x: 0, y: 0 }, { x: 5000, y: 0 }], card, room, true).zoom).toBeCloseTo(0.5);
     // On a phone everything together is tiny, so it comes closer.
     expect(revealed({ ...view, zoom: 0.3 }, near.slice(0, 1), card, room, true).zoom).toBeCloseTo(0.7);
+  });
+
+  test("leaves no room empty beside something that is cut off", () => {
+    const large = { width: 1000, height: 400 };
+    // Room was left on one side, and then on the other. Upwards everything fits, so nothing moves there.
+    expect(filled({ x: 200, y: 50, zoom: 1 }, large, room)).toEqual({ x: 60, y: 50, zoom: 1 });
+    expect(filled({ x: -500, y: 50, zoom: 1 }, large, room)).toEqual({ x: -220, y: 50, zoom: 1 });
+    expect(filled({ x: -100, y: 50, zoom: 1 }, large, room)).toEqual({ x: -100, y: 50, zoom: 1 });
+    expect(filled({ x: 100, y: 300, zoom: 0.5 }, large, room)).toEqual({ x: 100, y: 300, zoom: 0.5 });
+    expect(filled({ x: 700, y: -90, zoom: 0.5 }, large, room)).toEqual({ x: 280, y: 20, zoom: 0.5 });
   });
 });
