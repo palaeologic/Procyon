@@ -454,14 +454,19 @@ describe("a laboratory and an ontology of cells, each a source of its own", () =
 
   test("count the records of each source as a search there finds them, those of narrower classes included", () => {
     const deeper = new Engine(open(severalSources(drafts => {
-      Object.assign(drafts[0].items!, { Naive: { label: "Naive cell", category: "class" }, rdfs_subClassOf: { label: "Kind of", category: "relationship" } });
-      drafts[0].facts!.push(["Naive", "rdfs_subClassOf", "Cell"]);
+      Object.assign(drafts[0].items!, {
+        Naive: { label: "Naive cell", category: "class" }, rdfs_subClassOf: { label: "Kind of", category: "relationship" },
+        Matter: { label: "Matter", category: "class" }, Tangible: { label: "Tangible thing", category: "class" },
+      });
+      drafts[0].facts!.push(["Naive", "rdfs_subClassOf", "Cell"], ["Cell", "rdfs_subClassOf", "Matter"], ["Molecule", "rdfs_subClassOf", "Matter"], ["Matter", "rdfs_subClassOf", "Tangible"]);
       drafts[1].items!.n1 = { label: "Naive T cell", type: "Naive" };
       drafts[1].facts!.push(["n1", "rdf_type", "Naive"]);
     }), ALL), "secret");
     const counted = data(ask("catalog", {}, deeper)).entries.filter(({ graph }) => graph.role === "records")
       .flatMap(({ graph, contents }) => contents.map(({ item, count, all = count }) => ({ origin: graph.origin, type: item.id, all })));
     expect(counted).toContainEqual({ origin: "Origin of cells", type: "Cell", all: 3 });
+    // A broad class is there when it brings different records together. One that only repeats another isn't.
+    expect(counted.filter(({ type }) => ["Matter", "Tangible"].includes(type))).toEqual([{ origin: "Origin of cells", type: "Matter", all: 4 }]);
     for (const { origin, type, all } of counted) expect([origin, type, ask("search", { text: "", category: "entity", origin, type }, deeper).total]).toEqual([origin, type, all]);
   });
 

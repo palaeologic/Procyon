@@ -212,6 +212,13 @@ export class Scope {
     };
   }
 
+  /** The classes that a class is directly a kind of. */
+  broaderThan(item: number): number[] {
+    const predicate = this.find(SUBCLASS);
+    if (predicate === undefined) return [];
+    return Array.from(this.at.edges.subarray(...this.along(item, "out", predicate)), edge => this.neighbour(edge));
+  }
+
   /**
    * Marks a class, every narrower one, and those that mean the same, so a filter for a class finds
    * all its records. Classes come first, so the marks end with them.
