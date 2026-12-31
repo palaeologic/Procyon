@@ -34,16 +34,16 @@ export function draw(parts: Part[], boxes: ReadonlyMap<string, Size>, lines: Lin
 
 /** Sets of things that are linked to each other in any way, in their old order. */
 export function gather<T>(things: T[], pairs: [T, T][]): T[][] {
-  const near = new Map(things.map(thing => [thing, new Set([thing])]));
+  const near = new Map(things.map(thing => [thing, new Set([thing])])), sets = new Map<T, T[]>();
   for (const [a, b] of pairs) { near.get(a)?.add(b); near.get(b)?.add(a); }
-  const sets: Set<T>[] = [];
   for (const thing of things) {
-    if (sets.some(set => set.has(thing))) continue;
-    const set = new Set([thing]);
-    for (const one of set) for (const other of near.get(one) ?? []) set.add(other);
-    sets.push(set);
+    if (sets.has(thing)) continue;
+    const found = new Set([thing]), set: T[] = [];
+    for (const one of found) for (const other of near.get(one) ?? []) found.add(other);
+    for (const one of found) sets.set(one, set);
   }
-  return sets.map(set => things.filter(thing => set.has(thing)));
+  for (const thing of things) sets.get(thing)!.push(thing);
+  return [...new Set(sets.values())];
 }
 
 /** The same boxes in rows of different lengths, from top to bottom and from left to right. */
