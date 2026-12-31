@@ -137,6 +137,40 @@ test("a question from menus reads like a sentence, and is one", async ({ page, a
   await expect(answer(page).getByRole("columnheader")).toHaveText(["Record", "Source"]);
 });
 
+test("the menus can be used by keyboard, and the focus goes where the next step is", async ({ page, as }) => {
+  await as("Reader");
+  await section(page, "Ask").click();
+  const press = async (name: string) => { await menus(page).getByRole("button", { name, exact: true }).focus(); await page.keyboard.press("Enter"); };
+  await expect(field(page)).toBeFocused();
+  await press("Add a link");
+  await expect(page.getByLabel("How many")).toBeFocused();
+  await press("And an attribute of theirs");
+  await expect(page.getByLabel("Attribute", { exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Remove this condition" }).first().focus();
+  await page.keyboard.press("Enter");
+  await expect(menus(page).getByRole("button", { name: "And a link of theirs" })).toBeFocused();
+  await page.getByLabel("Class at the other end").selectOption("one record…");
+  await expect(page.getByLabel("Find a record")).toBeFocused();
+  await page.keyboard.type("basel");
+  await page.getByRole("button", { name: /^Basel/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Any record" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Class at the other end")).toBeFocused();
+  await press("Remove this condition");
+  await expect(menus(page).getByRole("button", { name: "Add a link" })).toBeFocused();
+
+  await ask(page, "How many samples per site?");
+  await expect(answer(page).getByRole("row", { name: /Basel/ })).toBeVisible();
+  await page.getByRole("button", { name: "Leave out some groups" }).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("12");
+  await expect(answer(page).getByRole("row")).toHaveCount(3);
+  await page.getByRole("button", { name: "Show every group" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Show the")).toBeFocused();
+});
+
 test("what is sent can be read, and the words stay in the browser", async ({ page, as }) => {
   await as("Reader");
   await section(page, "Ask").click();

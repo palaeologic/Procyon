@@ -171,6 +171,8 @@ test.describe("readers with different access", () => {
     await expect(search(page)).toHaveCount(0);
     await section(page, "Definitions").click();
     await expect(page.getByText("There are no definitions you can see.")).toBeVisible();
+    await section(page, "Ask").click();
+    await expect(page.getByRole("heading", { name: "There is nothing to ask about yet" })).toBeVisible();
     await expect(section(page, "Saved views")).toHaveCount(0);
   });
 

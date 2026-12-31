@@ -42,8 +42,9 @@ export function Ask(props: Props) {
     const source = apart(term.item);
     return source ? { ...term, item: { ...term.item, label: `${term.item.label} (${source})` } } : term;
   }) }, [schema, apart]);
-  if (!schema || !told || !schema.classes.some(({ records }) => records)) {
-    return <main className="asking" id="main"><h1>What do you want to know?</h1>{schema ? <p className="lead">There are no records for you to ask about.</p> : <ListState pages={found} what="definitions"/>}</main>;
+  if (!schema || !told) return <main className="asking" id="main"><h1>What do you want to know?</h1><ListState pages={found} what="definitions"/></main>;
+  if (!schema.classes.some(({ records }) => records)) {
+    return <main className="asking" id="main"><h1>There is nothing to ask about yet</h1><p className="lead">You can't see any records. If you expected some, ask the person who manages access.</p></main>;
   }
   return state.asked && !state.editing ? <Answered key={state.round} {...props} schema={schema} told={told} question={state.asked}/> : <Asks {...props} schema={schema} told={told}/>;
 }

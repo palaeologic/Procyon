@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { LIMITS, type Condition, type Item, type LinkCondition, type ValueCondition } from "../contract/explorer";
 import { useAnswer, useData } from "./data";
 import { Button, Icon, ItemRow, ListState } from "./parts";
@@ -45,23 +45,31 @@ export function Conditions({ schema, where, type, depth, room, names, change }: 
   /** A new condition starts with what the definitions say these records have, and among links with the most common one. */
   const likely = ({ term, direction }: typeof links[number]) => (direction === "out" && term.from.length ? 2e9 : direction === "in" && term.to.length ? 1e9 : 0) + term.links;
   const replace = (place: number, next?: Condition) => change(where.flatMap((one, i) => i !== place ? [one] : next ? [next] : []));
-  return <>
+  const lines = useRef<HTMLDivElement>(null);
+  const add = (next: Condition) => {
+    change([...where, next]);
+    focusOn(lines, `:scope > :nth-child(${where.length + 1}) select`);
+  };
+  return <div className="ask-lines" ref={lines}>
     {where.map((condition, i) => <div className="ask-line" key={i}>
       <span className="joint">{joint(where, i)}</span>
       {isLink(condition) ? <LinkFields {...{ schema, condition, links, depth, room, names }} change={next => replace(i, next)}/>
         : <ValueFields condition={condition} values={values} change={next => replace(i, next)}/>}
-      <Button icon="close" label="Remove this condition" hideLabel kind="quiet" onClick={() => replace(i)}/>
+      <Button icon="close" label="Remove this condition" hideLabel kind="quiet" onClick={() => { replace(i); focusOn(lines, ":scope > .adding button"); }}/>
     </div>)}
     {room > 0 && links.length + values.length > 0 && <div className={depth ? "ask-line adding theirs" : "ask-line adding"}><span/><div className="fields">
       {links.length > 0 && <Button icon="add" label={depth ? "And a link of theirs" : "Add a link"} kind="text" onClick={() => {
         const { term, direction } = links.reduce((best, one) => likely(one) > likely(best) ? one : best);
-        change([...where, { predicate: term.item.id, direction }]);
+        add({ predicate: term.item.id, direction });
       }}/>}
       {values.length > 0 && <Button icon="add" label={depth ? "And an attribute of theirs" : "Add an attribute"} kind="text"
-        onClick={() => change([...where, { predicate: (values.find(({ from }) => from.length) ?? values[0]).item.id, test: "present" }])}/>}
+        onClick={() => add({ predicate: (values.find(({ from }) => from.length) ?? values[0]).item.id, test: "present" })}/>}
     </div></div>}
-  </>;
+  </div>;
 }
+
+/** Whoever changes a line by keyboard goes on from what is new in it. What had the focus may be gone by then. */
+const focusOn = (line: RefObject<HTMLElement | null>, wanted: string) => { setTimeout(() => line.current?.querySelector<HTMLElement>(wanted)?.focus()); };
 
 function LinkFields({ schema, condition, links, depth, room, names, change }: Omit<Props, "where" | "type" | "change"> & {
   condition: LinkCondition; links: ReturnType<typeof options>; change: (next: LinkCondition) => void;
@@ -69,10 +77,11 @@ function LinkFields({ schema, condition, links, depth, room, names, change }: Om
   const { apart } = useData();
   const { predicate, direction, count = 1, type, item, where = [] } = condition;
   const [picking, setPicking] = useState(false);
+  const line = useRef<HTMLDivElement>(null);
   const term = links.find(one => one.term.item.id === predicate && one.direction === direction)?.term;
   const leads = term && farClass(term, direction), far = type ?? leads, any = schema.classes.find(({ item }) => item.id === leads)?.item, source = any && apart(any);
   const none = count === "none";
-  return <div className="condition">
+  return <div className="condition" ref={line}>
     <div className="fields">
       <select aria-label="How many" value={none ? "none" : "some"} onChange={event => change({ ...condition, count: event.target.value === "none" ? "none" : 1 })}>
         <option value="some">at least</option><option value="none">no</option></select>
@@ -85,13 +94,19 @@ function LinkFields({ schema, condition, links, depth, room, names, change }: Om
         {links.filter(({ direction }) => direction === way).map(({ term: { item } }) => <option key={item.id} value={way + item.id}>{item.label}</option>)}</optgroup>)}</select>
       {/* "Recorded receptor link" already says that it is one. */}
       <span>{/links?$/i.test(term?.item.label ?? "") ? "" : count === 1 ? "link " : "links "}{direction === "out" ? "to" : "from"}</span>
-      {item ? <><ClassChip type={far}><b>{names.get(item)}</b></ClassChip><Button icon="close" label="Any record" hideLabel kind="quiet" onClick={() => change({ ...condition, item: undefined })}/></>
+      {item ? <><ClassChip type={far}><b>{names.get(item)}</b></ClassChip><Button icon="close" label="Any record" hideLabel kind="quiet" onClick={() => { change({ ...condition, item: undefined }); focusOn(line, ".class-chip select"); }}/></>
         : <ClassMenu schema={schema} label="Class at the other end" value={picking ? "one" : type ?? ""} about={far} change={value => {
           setPicking(value === "one");
-          if (value !== "one") change({ ...condition, type: value || undefined });
+          if (value === "one") focusOn(line, ".picker input");
+          else change({ ...condition, type: value || undefined });
         }}><option value="">any {any ? any.label + (source ? `, ${source}` : "") : "record"}</option><option value="one">one record…</option></ClassMenu>}
     </div>
-    {picking && !item && <RecordPicker type={far} onPick={found => { names.set(found.id, found.label); setPicking(false); change({ ...condition, type: undefined, item: found.id }); }}/>}
+    {picking && !item && <RecordPicker type={far} onPick={found => {
+      names.set(found.id, found.label);
+      setPicking(false);
+      change({ ...condition, type: undefined, item: found.id });
+      focusOn(line, ".class-chip + button");
+    }}/>}
     {!none && depth + 1 < LIMITS.nesting && (where.length > 0 || room > 0) && <Conditions {...{ schema, where, type: far, room, names }} depth={depth + 1}
       change={next => change({ ...condition, where: next.length ? next : undefined })}/>}
   </div>;

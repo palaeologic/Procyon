@@ -23,11 +23,13 @@ export function Compare(props: Props) {
   const regroup = (next: Grouping[]) => change({ ...counting, by: next, order: undefined, down: undefined, ...(next.length ? {} : { keep: undefined }) });
   // On a narrow screen the numbers come first. The sentence above them says what is counted, until someone wants to change it.
   const [open, setOpen] = useState(() => !matchMedia("(max-width: 900px)").matches);
+  /** Gets the focus when a part of the line goes away together with the button that had it. */
+  const start = useRef<HTMLSelectElement>(null);
   const measures = (["records", "average", "sum", "smallest", "largest"] as const).filter(one => one === "records" || fits(one).length);
   return <>
     {!open ? <div className="pane-head counting"><Button icon="edit" label="Change what is counted" kind="text" onClick={() => setOpen(true)}/></div> : <div className="pane-head counting" role="group" aria-label="What to count and compare">
       <div className="fields"><label htmlFor="measure">Show the</label>
-        <select id="measure" value={measure} onChange={event => {
+        <select ref={start} id="measure" value={measure} onChange={event => {
           const next = event.target.value as Measure, attribute = next === "records" ? undefined : (fits(next).find(({ item }) => item.id === of) ?? fits(next)[0]).item.id;
           change({ ...counting, measure: next, of: attribute, keep: undefined, order: undefined, down: undefined });
         }}>{measures.map(one => <option key={one} value={one}>{one === "records" ? "number of records" : one === "smallest" ? "smallest or earliest" : one === "largest" ? "largest or latest" : one}</option>)}</select>
@@ -36,14 +38,14 @@ export function Compare(props: Props) {
           {fits(measure).map(({ item }) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>}</div>
       {by.map((one, i) => <div className="fields" key={i}><span>{i ? "and for each" : "for each"}</span>
         <GroupPicker schema={schema} question={question} value={one} place={i + 1} change={next => regroup(by.map((other, at) => at === i ? next : other))}/>
-        <Button icon="close" label={`Don't group by ${groupName(one, told, question)}`} hideLabel kind="quiet" onClick={() => regroup(by.filter((_, at) => at !== i))}/></div>)}
+        <Button icon="close" label={`Don't group by ${groupName(one, told, question)}`} hideLabel kind="quiet" onClick={() => { regroup(by.filter((_, at) => at !== i)); start.current!.focus(); }}/></div>)}
       {keep && <div className="fields"><span>only groups with</span>
         <select aria-label="At least or at most" value={keep.test} onChange={event => change({ ...counting, keep: { ...keep, test: event.target.value as "from" | "to" } })}>
           <option value="from">at least</option><option value="to">at most</option></select>
-        <input aria-label="Limit for a group" type={dates && keep.measure !== "records" ? "date" : "number"} step="any" value={keep.value} onChange={event => change({ ...counting, keep: { ...keep, value: event.target.value } })}/>
+        <input aria-label="Limit for a group" autoFocus={!keep.value} type={dates && keep.measure !== "records" ? "date" : "number"} step="any" value={keep.value} onChange={event => change({ ...counting, keep: { ...keep, value: event.target.value } })}/>
         {of ? <select aria-label="Number to compare" value={keep.measure} onChange={event => change({ ...counting, keep: { ...keep, measure: event.target.value as Measure, value: "" } })}>
           <option value="records">records</option><option value={measure}>{measureName(measure, dates).toLowerCase()}</option></select> : <span>records</span>}
-        <Button icon="close" label="Show every group" hideLabel kind="quiet" onClick={() => change({ ...counting, keep: undefined })}/></div>}
+        <Button icon="close" label="Show every group" hideLabel kind="quiet" onClick={() => { change({ ...counting, keep: undefined }); start.current!.focus(); }}/></div>}
       {by.length < LIMITS.groupings && <Button icon="add" label={by.length ? "And for each…" : "For each…"} kind="text" onClick={() => regroup([...by, usualGroup(schema, question.type, by)])}/>}
       {by.length > 0 && !keep && <Button icon="filter" label="Leave out some groups" kind="text" onClick={() => change({ ...counting, keep: { measure: "records", test: "from", value: "" } })}/>}
     </div>}

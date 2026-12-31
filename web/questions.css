@@ -25,6 +25,8 @@
 .asking > h1 { margin-bottom: 20px; font-size: 2rem; text-align: center; }
 .asking > h2 { margin-top: 34px; margin-bottom: 8px; font-size: .95rem; letter-spacing: 0; }
 .asking > .hint { margin-top: 12px; text-align: center; }
+.asking > .lead { text-align: center; }
+.asking > .list-state { justify-content: center; }
 .asking .search-bar .button { min-height: 40px; margin-right: 6px; padding: 6px 18px; }
 .ask-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
 .ask-examples button, .asked-back button { min-height: 34px; padding: 5px 14px; border: 1px solid var(--line); border-radius: 17px; background: var(--paper); color: var(--muted); font-size: .92rem; text-align: left; }
@@ -37,15 +39,20 @@
 .ask-card footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px -16px -16px; padding: 14px 16px; border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; background: var(--paper); }
 .ask-card footer p { flex: 1 1 260px; color: var(--muted); font-size: .92rem; }
 /* It stays in view below a long question. Without much room it would cover the rest. */
-@media (min-width: 901px) and (min-height: 700px) { .ask-card footer { position: sticky; bottom: 0; } }
+@media (min-width: 901px) and (min-height: 700px) {
+  .ask-card footer { position: sticky; bottom: 0; }
+  .asking { scroll-padding-bottom: 96px; }
+}
 /* One condition: the word that joins it, what it says, and a way to take it back. */
+.ask-lines { display: grid; gap: 10px; }
 .ask-line { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; }
 .joint { padding-top: 7px; color: var(--muted); font-weight: 580; text-align: right; }
 .fields { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .fields select { field-sizing: content; }
 .fields input[type="number"] { width: 72px; }
 .condition { display: grid; gap: 8px; min-width: 0; }
-.condition > .ask-line { grid-template-columns: 54px minmax(0, 1fr) auto; padding-left: 8px; border-left: 2px solid var(--line); }
+.condition .ask-lines { gap: 8px; }
+.condition .ask-line { grid-template-columns: 54px minmax(0, 1fr) auto; padding-left: 8px; border-left: 2px solid var(--line); }
 .adding .button.text { min-height: 28px; font-size: .92rem; }
 .theirs .button.text { color: var(--muted); font-weight: 500; }
 .theirs .button.text:hover { color: var(--accent); }
@@ -98,7 +105,7 @@
 }
 @media (max-width: 460px) {
   /* The joining word and the button share a line, so that the condition below them gets the whole width. */
-  .ask-line, .condition > .ask-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .ask-line, .condition .ask-line { grid-template-columns: minmax(0, 1fr) auto; }
   .joint { padding-top: 7px; text-align: left; }
   .joint + * { grid-area: 2 / 1 / auto / -1; }
   .adding > span { display: none; }
