@@ -67,9 +67,9 @@ path.line { fill: none; stroke: var(--tie); stroke-width: 1.5; }
 .halo { stroke: var(--accent); stroke-width: 13.5; }
 .focused .halo { stroke: var(--ink); }
 .gap { stroke: var(--raised); stroke-width: 7.5; }
-.sheet .faded { opacity: .14; }
+.sheet .faded { opacity: .32; }
 /* It still covers its line. */
-.sheet .link-name.faded { opacity: 1; color: color-mix(in srgb, var(--muted) 18%, transparent); }
+.sheet .link-name.faded { opacity: 1; color: color-mix(in srgb, var(--muted) 42%, transparent); }
 .marked .line { stroke: var(--accent); stroke-width: 2; }
 .tip.marked { fill: var(--accent); }
 .tip.is-kind.marked { fill: var(--raised); stroke: var(--accent); }
