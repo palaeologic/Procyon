@@ -3,7 +3,8 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { details, find, graph, results, search } from "./parts";
 import { check } from "./rules";
 
 const { NODE_ENV: _, ...env } = process.env;
@@ -38,9 +39,6 @@ test.afterEach(() => {
 
 // The checker is a script of its own, which the app's own policy would rightly refuse.
 test.use({ bypassCSP: true });
-const details = (page: Page) => page.getByRole("complementary", { name: "Details" });
-const results = (page: Page) => page.getByRole("complementary", { name: "Search" });
-const search = (page: Page, text: string) => page.getByLabel("Search records, classes and relationships").fill(text);
 
 test("two live databases are one graph, and everything in it says that it is live", async ({ page }) => {
   await page.goto(link);
@@ -49,11 +47,11 @@ test("two live databases are one graph, and everything in it says that it is liv
   await check(page, "about live data");
   await page.keyboard.press("Escape");
 
-  await search(page, "cd4");
-  await expect(results(page)).toContainText("3 results");
-  await results(page).getByRole("button", { name: /^CD4 Marker/ }).click();
-  await page.getByRole("main").getByRole("button", { name: /Gene/ }).click();
-  await expect(page.locator(".detail-line")).toContainText("2 records, 1 link");
+  await search(page).fill("cd4");
+  await expect(results(page)).toContainText("3 records");
+  await find(page, "cd4", /^CD4 Marker/);
+  await details(page).getByRole("button", { name: /^Gene/ }).click();
+  await expect(graph(page, "2 records and 1 link")).toBeVisible();
   await page.getByRole("button", { name: "Table", exact: true }).click();
   await page.getByRole("table").getByRole("button", { name: "Gene", exact: true }).first().click();
   await expect(details(page)).toContainText("Lab, live");
@@ -86,7 +84,7 @@ test("a database that stops answering is named, and the other one goes on", asyn
   await expect(page.getByRole("button", { name: /^Live/ })).toBeVisible();
   const before = readFileSync(file("reference.db"));
   writeFileSync(file("reference.db"), "This is no database any more.");
-  await search(page, "cd4");
+  await search(page).fill("cd4");
   const missing = page.getByText("Reference didn't answer, so what it holds is missing here.");
   await expect(missing).toBeVisible();
   await expect(results(page).getByRole("button", { name: /^CD4 Marker/ })).toBeVisible();
@@ -100,7 +98,7 @@ test("a database that stops answering is named, and the other one goes on", asyn
   }
   await page.keyboard.press("Escape");
 
-  await search(page, "cd4 ");
+  await search(page).fill("cd4 ");
   await expect(missing).toBeVisible();
   writeFileSync(file("reference.db"), before);
   await page.getByRole("button", { name: "Try again" }).click();

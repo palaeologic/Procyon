@@ -1,7 +1,7 @@
 import cytoscape, { type Core } from "cytoscape";
 import { useEffect, useMemo, useRef } from "react";
 import type { Item, Outputs } from "../contract/explorer";
-import { breakable, fitGraph, iconImage, sheet } from "./canvas";
+import { cardOf, fitGraph, sheet } from "./canvas";
 import { useAnswer, useData } from "./data";
 import { useExplorer } from "./explorer";
 import { arrange, type Pair } from "./layout";
@@ -87,11 +87,7 @@ function SchemaMap({ schema: whole, dark, current, pick }: { schema: Schema; dar
     cy.batch(() => {
       cy.elements().remove();
       cy.add([
-        ...schema.classes.map(({ item }) => {
-          const look = lookOf({ ...item, category: "entity", type: item.id });
-          const [ink, fill] = dark ? [look.darkInk, look.darkFill] : [look.ink, look.fill];
-          return { group: "nodes" as const, position: { ...positions.get(item.id)! }, data: { id: "n:" + item.id, label: breakable(shorten(item.label, 32)), size: 11.5, ink, fill, shape: look.shape, icon: iconImage(look.icon, ink) } };
-        }),
+        ...schema.classes.map(({ item }) => ({ group: "nodes" as const, position: { ...positions.get(item.id)! }, data: cardOf(item, lookOf({ ...item, category: "entity", type: item.id }), dark) })),
         ...edges.map(({ id, from, to, label, broader }) => ({ group: "edges" as const, classes: broader ? "broader" : "", data: { id: "f:" + id, source: "n:" + from, target: "n:" + to, label: shorten(label, 40), color: dark ? "#8ea9b4" : "#6b8894" } })),
       ]);
     });
