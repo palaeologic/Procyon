@@ -4,10 +4,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/explorer-dark.png">
-  <img alt="Target 014 in the middle of a graph, linked to 25 receptors by dashed lines for calculated links. The panel on the right explains one of them: a recorded link, a definition that connects the two relationships, and the rule that was applied." src="docs/images/explorer.png">
+  <img alt="A graph around the record Naive CD4 T cell. Solid lines lead to what was recorded, such as CD28 and the thymus, and dashed lines to what was calculated. A list on the left holds everything on the graph, by class. The panel on the right explains why the cell expresses the marker CD4: it is the same as a molecule in the ontology, and a rule connects the two." src="docs/images/explorer.png">
 </picture>
 
-*The demo. All of its records are made up.*
+*The [example lab](examples/django-lab), opened together with a small [ontology of the immune system](examples/immunology.ttl). The lab and its records are made up.*
 
 > **Status:** version 0.1, not used in production yet. What this page describes works and is tested, with the exceptions that the [roadmap](docs/roadmap.md#before-anyone-relies-on-it) lists. The container image, for example, has not been built or run so far.
 
