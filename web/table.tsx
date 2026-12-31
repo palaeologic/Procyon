@@ -3,7 +3,7 @@ import { LIMITS, type Fact, type Item } from "../contract/explorer";
 import { useData } from "./data";
 import { ShowMany } from "./details";
 import { useExplorer } from "./explorer";
-import { Button, Icon, KindTag, Mark } from "./parts";
+import { Button, Icon, KindTag, Mark, SourceName } from "./parts";
 import { from, number, plural } from "./words";
 import { contents, keyOf, nameOf, stopsOf, type Expansion, type Path } from "./workspace";
 
@@ -41,14 +41,14 @@ export function Table() {
         <td><button type="button" className="cell" onClick={() => show({ kind: "fact", fact })}>{fact.predicate.label}</button></td>
         <td>{link(fact.object as Item)}</td>
         <td><KindTag kind={fact.kind}/>{fact.kind === "Calculated" && <button type="button" className="cell why" onClick={() => show({ kind: "why", fact })}>Why?</button>}</td>
-        <td>{from(graphs, fact.graph)}</td>
+        <td><SourceName graphs={graphs} id={fact.graph}/></td>
       </tr>)}</tbody>
     </table>
     <table>
       <caption>{plural(items.length, "record")}</caption>
       <thead><tr><th scope="col">Name</th><th scope="col">Class</th><th scope="col">Source</th></tr></thead>
       <tbody>{items.map(item => <tr key={item.id} aria-current={selection?.kind === "item" && selection.item.id === item.id || undefined}>
-        <td><span className="named"><Mark look={lookOf(item)} size={24}/>{link(item)}</span></td><td>{item.typeLabel}</td><td>{from(graphs, item.graph)}</td>
+        <td><span className="named"><Mark look={lookOf(item)} size={24}/>{link(item)}</span></td><td>{item.typeLabel}</td><td><SourceName graphs={graphs} id={item.graph}/></td>
       </tr>)}</tbody>
     </table>
   </div>;
@@ -65,7 +65,7 @@ function PathTable({ path }: { path: Path }) {
     <tbody>{stops.map(({ item, fact, onward }) => <tr key={item.id}>
       <td><span className="named"><Mark look={lookOf(item)} size={24}/><button type="button" className="cell" onClick={() => show({ kind: "item", item })}>{item.label}</button></span></td>
       <td>{fact && <span className="named"><Icon name={onward ? "down" : "up"} size={15}/><button type="button" className="cell" onClick={() => show({ kind: "fact", fact })}>{fact.predicate.label}{!onward && <span className="unseen"> (the other way round)</span>}</button></span>}</td>
-      <td>{fact && <KindTag kind={fact.kind}/>}</td><td>{fact && from(graphs, fact.graph)}</td>
+      <td>{fact && <KindTag kind={fact.kind}/>}</td><td>{fact && <SourceName graphs={graphs} id={fact.graph}/>}</td>
     </tr>)}</tbody>
   </table>;
 }

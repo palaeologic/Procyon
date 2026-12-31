@@ -7,6 +7,14 @@ function overlaps(positions: Iterable<Position>) {
   const all = [...positions];
   return all.some((a, i) => all.slice(i + 1).some(b => Math.abs(a.x - b.x) < ITEM.width && Math.abs(a.y - b.y) < ITEM.height));
 }
+/** Links that run under an item they have nothing to do with, looked at every few pixels. */
+function covered(at: ReadonlyMap<string, Position>, pairs: Pair[]) {
+  return pairs.filter(([a, b]) => {
+    const [from, to] = [at.get(a)!, at.get(b)!], steps = Array.from({ length: 200 }, (_, i) => i / 200);
+    return [...at].some(([id, item]) => id !== a && id !== b && steps.some(part =>
+      Math.abs(from.x + (to.x - from.x) * part - item.x) < ITEM.width / 2 && Math.abs(from.y + (to.y - from.y) * part - item.y) < ITEM.height / 2));
+  }).length;
+}
 const spread = (positions: Position[]) => [positions.map(p => p.x), positions.map(p => p.y)].map(axis => Math.max(...axis) - Math.min(...axis));
 
 describe("the layout", () => {
@@ -21,12 +29,32 @@ describe("the layout", () => {
     }
   });
 
-  test("keeps a first page of 25 neighbours small enough to read", () => {
-    const others = names("n", 25);
-    const [width, height] = spread([...arrange("radial", "seed", ["seed", ...others], star("seed", others)).values()]);
-    // Fits a 760 by 600 canvas at full size, which keeps labels at the size they were designed for.
+  test("keeps a first page of 25 neighbours small enough to read, with every link in sight", () => {
+    const others = names("n", 25), pairs = star("seed", others), at = arrange("radial", "seed", ["seed", ...others], pairs);
+    const [width, height] = spread([...at.values()]);
+    // Fits a 760 by 660 canvas at full size, which keeps labels at the size they were designed for.
     expect(width + ITEM.width).toBeLessThan(760);
-    expect(height + ITEM.height).toBeLessThan(600);
+    expect(height + ITEM.height).toBeLessThan(660);
+    expect(covered(at, pairs)).toBe(0);
+  });
+
+  test("keeps every link in sight as more arrive, up to 29 around one item", () => {
+    for (const arrivals of [[3, 3, 1, 1], [5, 4, 3, 2, 1], [8, 8], [12, 6], [6, 6, 6], Array<number>(12).fill(1), [3, 5, 2, 8], [10, 10], [1, 1, 4, 9], [25, 3], [4, 25]]) {
+      let at = new Map([["seed", { x: 0, y: 0 }]]), others: string[] = [];
+      for (const count of arrivals) {
+        others = [...others, ...names(`${others.length}-`, count)];
+        at = settle(at, "seed", ["seed", ...others], star("seed", others));
+      }
+      expect([arrivals, covered(at, star("seed", others))]).toEqual([arrivals, 0]);
+      expect(overlaps(at.values())).toBe(false);
+    }
+  });
+
+  test("puts later ones around a full page, and never onto its links", () => {
+    const first = names("n", 26), more = names("m", 26), pairs = star("seed", first);
+    const at = settle(arrange("radial", "seed", ["seed", ...first], pairs), "seed", ["seed", ...first, ...more], [...pairs, ...star("seed", more)]);
+    expect(covered(at, pairs)).toBe(0);
+    expect(overlaps(at.values())).toBe(false);
   });
 
   test("starts at the top and goes clockwise", () => {

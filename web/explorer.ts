@@ -15,7 +15,14 @@ export type Selection =
   | { kind: "path"; path: Path };
 
 /** What just happened, and what to do next when there is something to do. */
-export interface Message { text: string; action?: { label: string; act: () => void } }
+export interface Message {
+  text: string;
+  action?: { label: string; act: () => void };
+  /** It goes away by itself, although there is something to do. */
+  passing?: boolean;
+  /** The graph shows it already, so it is only said to people who can't see that. */
+  seen?: boolean;
+}
 
 class Unanswered extends Error {
   constructor(readonly reply: Reply) {
@@ -123,7 +130,10 @@ export function useExplorerState() {
       });
     }
     show({ kind: "item", item });
-  }, [show]);
+    if (item.category === "entity" && work && !contents(work).items.some(({ id }) => id === item.id)) {
+      setMessage({ text: `A new graph starts from ${item.label}.`, action: { label: "Back to the last one", act: () => travel(false) }, passing: true });
+    }
+  }, [show, work, travel]);
 
   const actions = useMemo(() => {
     const edit = (apply: (work: Workspace) => Workspace) => { if (work) commit(apply(work)); };
@@ -154,7 +164,7 @@ export function useExplorerState() {
         commit(next);
         const added = contents(next).items.length - contents(work).items.length;
         const left = (reply.total ?? 0) - (opened(next, plan)?.shown ?? 0);
-        return `${added ? `Added ${plural(added, "record")}.` : "Everything here was already on the graph."}${left > 0 ? ` ${plural(left, "more", "more")} to show.` : ""}`;
+        return { text: `${added ? `Added ${plural(added, "record")}.` : "Everything here was already on the graph."}${left > 0 ? ` ${plural(left, "more", "more")} to show.` : ""}`, seen: added > 0 };
       }),
       collapse: (plan: Plan) => edit(old => change.collapse(old, plan)),
       hide: (id: string) => { edit(old => change.hide(old, id)); if (work) show({ kind: "item", item: work.seed }); },

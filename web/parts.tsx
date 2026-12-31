@@ -21,6 +21,7 @@ export const ICONS = {
   sun: "M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM12 2.5v2M12 19.5v2M4.5 4.5l1.4 1.4M18.1 18.1l1.4 1.4M2.5 12h2M19.5 12h2M4.5 19.5l1.4-1.4M18.1 5.9l1.4-1.4",
   moon: "M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a7 7 0 0 0 10 10Z", leave: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9.5",
   info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5.5M12 7.5v.1", warning: "M12 4 2.8 19.5h18.4ZM12 10v4.5M12 17v.1",
+  eye: "M3 12c2.5-4 5.5-6 9-6s6.5 2 9 6c-2.5 4-5.5 6-9 6s-6.5-2-9-6ZM14.6 12a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0Z", home: "M4 11.5 12 4.5l8 7M6.5 9.5v10h11v-10", panel: "M3.5 5h17v14h-17ZM9.5 5v14", unfolded: "M6 9.5l6 6 6-6",
   hide: "M3 12c2.5-4 5.5-6 9-6s6.5 2 9 6c-2.5 4-5.5 6-9 6s-6.5-2-9-6ZM4 20 20 4", keyboard: "M2.5 6h19v12h-19ZM6.5 10h.1M10 10h.1M14 10h.1M17.5 10h.1M8 14h8",
   save: "M12 4v11M7 10.5l5 5 5-5M4.5 20h15", history: "M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4.5l3 2", link: "M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.5 1.5M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1.5-1.5",
   bin: "M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.5 11v5.5M13.5 11v5.5", rule: "M5.5 3.5h13v17h-13ZM9 8.5h6M9 12h6M9 15.5h3", class: "M12 3.5 3 8l9 4.5L21 8ZM3 12.5 12 17l9-4.5", filter: "M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
@@ -50,22 +51,32 @@ export function KindTag({ kind }: { kind: Kind }) {
 }
 
 export function Source({ graphs, id, kind }: { graphs: Graph[]; id: string; kind: Kind }) {
-  return <span className="source"><KindTag kind={kind}/> {from(graphs, id)}</span>;
+  return <span className="source"><KindTag kind={kind}/> <SourceName graphs={graphs} id={id}/></span>;
+}
+/** Where something comes from. The version stays in one piece when that takes two lines. */
+export function SourceName({ graphs, id }: { graphs: Graph[]; id: string }) {
+  const name = from(graphs, id), at = name.lastIndexOf(", ") + 1;
+  return <span>{at ? <>{name.slice(0, at)} <span className="whole-word">{name.slice(at + 1)}</span></> : name}</span>;
 }
 
+/** Outlines of a card on the canvas. They differ at the ends, where they leave the name its room. */
+export const SHAPES = {
+  card: { shape: "round-rectangle", radius: 8 }, pill: { shape: "round-rectangle", radius: 22 }, cut: { shape: "cut-rectangle", radius: 9 }, barrel: { shape: "barrel", radius: 8 },
+  pointed: { shape: "polygon", points: "-1 0 -0.87 -1 0.87 -1 1 0 0.87 1 -0.87 1" }, slanted: { shape: "polygon", points: "-0.88 -1 1 -1 0.88 1 -1 1" }, tag: { shape: "polygon", points: "-1 -1 0.85 -1 1 0 0.85 1 -1 1" },
+};
 /** Colour, icon and shape for each class. The three always go together. */
-export interface Look { ink: string; fill: string; darkInk: string; darkFill: string; icon: IconName; shape: string }
-const look = (ink: string, fill: string, darkInk: string, darkFill: string, icon: IconName, shape: string): Look => ({ ink, fill, darkInk, darkFill, icon, shape });
+export interface Look { ink: string; fill: string; darkInk: string; darkFill: string; icon: IconName; shape: keyof typeof SHAPES }
+const look = (ink: string, fill: string, darkInk: string, darkFill: string, icon: IconName, shape: keyof typeof SHAPES): Look => ({ ink, fill, darkInk, darkFill, icon, shape });
 const LOOKS = [
-  look("#0b5f57", "#dff3ef", "#9be8db", "#123f3b", "diamond", "round-rectangle"),
-  look("#4b3f9e", "#ebe8fb", "#cbc3ff", "#2f2a5c", "cube", "round-hexagon"),
-  look("#8a4b08", "#fdeed6", "#ffd39a", "#4a3012", "ring", "round-octagon"),
-  look("#1a5c97", "#dcecfa", "#a8d6ff", "#173a58", "drop", "ellipse"),
-  look("#9c2f55", "#fbe4ec", "#ffb8cf", "#52203a", "bars", "round-tag"),
-  look("#4a6420", "#eaf3d5", "#cfe6a0", "#32421a", "hexagon", "cut-rectangle"),
+  look("#0b5f57", "#dff3ef", "#9be8db", "#123f3b", "diamond", "card"),
+  look("#4b3f9e", "#ebe8fb", "#cbc3ff", "#2f2a5c", "cube", "pointed"),
+  look("#8a4b08", "#fdeed6", "#ffd39a", "#4a3012", "ring", "slanted"),
+  look("#1a5c97", "#dcecfa", "#a8d6ff", "#173a58", "drop", "pill"),
+  look("#9c2f55", "#fbe4ec", "#ffb8cf", "#52203a", "bars", "tag"),
+  look("#4a6420", "#eaf3d5", "#cfe6a0", "#32421a", "hexagon", "cut"),
   look("#a03a1c", "#fde8e0", "#ffbfa8", "#55261a", "star", "barrel"),
 ];
-const UNKNOWN = look("#4c5d68", "#e9eef1", "#c3d0d8", "#2b3a43", "dot", "round-rectangle");
+const UNKNOWN = look("#4c5d68", "#e9eef1", "#c3d0d8", "#2b3a43", "dot", "card");
 const TERMS: Record<string, IconName> = { class: "class", relationship: "out", rule: "rule" };
 
 /** Looks for the classes a reader may see. The first ones in label order get the most distinct ones. Later ones pair a colour with another icon, so 49 classes can be told apart. */
@@ -86,12 +97,13 @@ export function Mark({ look: { ink, fill, darkInk, darkFill, icon }, size = 30 }
   return <span className="mark" style={style as React.CSSProperties}><Icon name={icon} size={Math.round(size * 0.6)}/></span>;
 }
 
-export function ItemRow({ item, lookOf, onClick, current, detail }: {
-  item: Item; lookOf: LookOf; onClick: () => void; current?: boolean; detail?: ReactNode;
+export function ItemRow({ item, lookOf, onClick, current, detail, aside }: {
+  item: Item; lookOf: LookOf; onClick: () => void; current?: boolean; detail?: ReactNode; aside?: ReactNode;
 }) {
   return <button type="button" className="item-row" onClick={onClick} aria-current={current || undefined}>
     <Mark look={lookOf(item)}/>
     <span><b>{item.label}</b><small>{item.code && item.code + " · "}{item.typeLabel}{detail}</small></span>
+    {aside && <small className="aside">{aside}</small>}
     <Icon name="right" size={15}/>
   </button>;
 }
