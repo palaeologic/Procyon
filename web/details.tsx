@@ -134,8 +134,8 @@ function Connections({ item }: { item: Item }) {
   </Section>;
 }
 
-/** Links that arrive here are called by where they start, such as "Target from Antibody". */
-export const From = ({ group: { direction, type } }: { group: Group }) => direction === "in" ? <em> from{type && ` ${type.label}`}</em> : null;
+/** Where links that arrive here start, such as "from Antibody" for "Target". */
+export const origin = ({ direction, type }: Group) => direction === "out" ? undefined : `from ${type?.label ?? "several classes"}`;
 
 function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters: Filters }) {
   const { work, expand, collapse, busy, startFrom, follow } = useExplorer();
@@ -148,8 +148,8 @@ function LinkGroup({ item, group, filters }: { item: Item; group: Group; filters
     <button type="button" className="group-main" disabled={!!busy || !!open && !open.next} onClick={() => onGraph ? void expand(plan) : startFrom(item)}
       title={onGraph ? undefined : "Put this record on the graph first"}>
       <Icon name={direction === "out" ? "out" : "back"} size={15}/>
-      <span>{predicate.label}<From group={group}/>
-        <small>{open ? `${number(open.shown)} of ${number(count)} shown${open.next ? `. Show ${plural(Math.min(left, LIMITS.page), "more", "more")}` : ""}` : kinds.join(" and ")}</small></span>
+      <span>{predicate.label}
+        <small>{origin(group) && `${origin(group)} · `}{!open ? kinds.join(" and ") : !open.next ? "All shown" : `${number(open.shown)} of ${number(count)} shown. Show ${plural(Math.min(left, LIMITS.page), "more", "more")}`}</small></span>
       <b>{number(count)}</b><Icon name={open && !open.next ? "tick" : "add"} size={16}/>
     </button>
     {open && <Button icon="close" label={`Take ${predicate.label} off the graph`} hideLabel kind="quiet" onClick={() => collapse(plan)}/>}
