@@ -12,11 +12,11 @@ let folder: string, server: ChildProcess, output = "";
 const links = () => output.match(/http:\S+#code=\S+/g) ?? [];
 const PREFIXES = `@prefix : <https://example.org/lab#> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
   <https://example.org/lab> a owl:Ontology ; rdfs:label "Teaching lab" ; owl:versionInfo "1" .\n`;
-/** As much as a small lab writes down. Its "Cell type" isn't the one of the ontology. */
+/** As much as a small lab writes down. Its "Cell type" isn't the one of the ontology, to which one of its links leads. */
 const LAB = `${PREFIXES}
   :CellType a owl:Class ; rdfs:label "Cell type" ; rdfs:comment "A kind of cell that the lab has a tube of." . :Marker a owl:Class ; rdfs:label "Marker" . :Antibody a owl:Class ; rdfs:label "Antibody" .
   :carries a owl:ObjectProperty ; rdfs:label "Carries" ; rdfs:domain :CellType ; rdfs:range :Marker . :target a owl:ObjectProperty ; rdfs:label "Target" ; rdfs:domain :Antibody ; rdfs:range :Marker .
-  :clone a owl:DatatypeProperty ; rdfs:label "Clone" ; rdfs:domain :Antibody .
+  :clone a owl:DatatypeProperty ; rdfs:label "Clone" ; rdfs:domain :Antibody . :recognises a owl:ObjectProperty ; rdfs:label "Recognises" ; rdfs:domain :Antibody ; rdfs:range <https://example.org/immunology#CellType> .
   :c1 a :CellType ; rdfs:label "Cells from blood" ; :carries :m1 . :m1 a :Marker ; rdfs:label "First marker" . :a1 a :Antibody ; rdfs:label "First antibody" ; :target :m1 ; :clone "EX-1" .`;
 /** Classes below each other, ten to each, with one record each. One of them is linked. */
 const kinds = (count: number) => `${PREFIXES}
@@ -66,12 +66,15 @@ const row = (page: Page, name: string | RegExp) => tree(page).getByRole("button"
 test("each source has its tree and its frame, so two classes of the same name can be told apart", async ({ page }) => {
   await open(page);
   await expect(tree(page).getByRole("heading")).toHaveText(["Immunology, a teaching example", "Teaching lab"]);
-  await expect(graph(page, "21 classes and 11 links")).toBeVisible();
+  await expect(graph(page, "21 classes and 12 links")).toBeVisible();
   await expect(canvas(page).locator(".frame")).toHaveText(["Immunology, a teaching example", "Teaching lab"]);
   await expect(row(page, /^Cell type/)).toHaveCount(2);
   await row(page, "Cell type 1 records").click();
   await expect(details(page)).toContainText("Class · Teaching lab");
   await expect(details(page)).toContainText("A kind of cell that the lab has a tube of.");
+  // What is in another source than the class itself says so.
+  await row(page, /^Antibody 1/).click();
+  await expect(details(page).getByRole("listitem")).toHaveText(["RecognisesCell type· Immunology, a teaching example", "TargetMarker1", "Clonetext"]);
   await terms(page).fill("cell type");
   await expect(row(page, /^Cell type/)).toHaveText([/Immunology, a teaching example/, /Teaching lab/]);
 

@@ -45,12 +45,15 @@ export function Definition({ item }: { item: Item }) {
     {ontology && term && <ClassGroups ontology={ontology} term={term}/>}
     {ontology && link && <LinkGroups ontology={ontology} link={link} facts={facts}/>}
     {!ontology && whole.last && <Pieces item={known} facts={facts}/>}
-    <Others item={known} facts={facts.filter(({ predicate }) => !(predicate.id in GROUPS))}/>
+    <Others item={known} facts={facts.filter(({ predicate }) => !(predicate.id in GROUPS))} ontology={ontology}/>
     <ListState pages={answer} what="this definition"/>
     <p className="said-by"><Source graphs={graphs} id={known.graph} kind="Original"/></p>
     {can("propose") && known.category !== "rule" && <ProposeButton item={known} facts={facts}/>}
   </div>;
 }
+
+/** The source of a class, when these details are about something from another one. Both may have a class of the same name. */
+const elsewhere = ({ home }: Ontology, id: string, about: string) => home.has(about) && home.get(id) !== home.get(about) ? home.get(id)?.title : undefined;
 
 function ClassGroups({ ontology, term: { item: { id }, broader } }: { ontology: Ontology; term: ClassTerm }) {
   const links = [...ontology.links.values()].map(link => ({ link, ...endsOf(ontology, link) }));
@@ -60,10 +63,10 @@ function ClassGroups({ ontology, term: { item: { id }, broader } }: { ontology: 
   for (const one of above) for (const other of ontology.classes.get(one)?.broader ?? []) if (other !== id) above.add(other);
   const inherited = [...above].flatMap(one => { const item = ontology.classes.get(one)?.item, own = links.filter(({ from }) => from.includes(one)); return item && own.length ? [{ item, own }] : []; });
   return <>
-    <Rows title="Kind of" rows={classRows(ontology, broader)}/>
-    <Rows title="Kinds of it" rows={classRows(ontology, ontology.narrower.get(id)!.map(({ item }) => item.id))}/>
-    <Rows title="Links from it" rows={out.map(({ link, to }) => <LinkLine key={link.item.id} icon="out" link={link} to={<Ends ontology={ontology} ids={to}/>}/>)}/>
-    <Rows title="Links to it" rows={into.map(({ link, from }) => <LinkLine key={link.item.id} icon="back" link={link} to={<><em>from</em><Ends ontology={ontology} ids={from}/></>}/>)}/>
+    <Rows title="Kind of" rows={classRows(ontology, broader, id)}/>
+    <Rows title="Kinds of it" rows={classRows(ontology, ontology.narrower.get(id)!.map(({ item }) => item.id), id)}/>
+    <Rows title="Links from it" rows={out.map(({ link, to }) => <LinkLine key={link.item.id} icon="out" link={link} to={<Ends ontology={ontology} ids={to} about={id}/>}/>)}/>
+    <Rows title="Links to it" rows={into.map(({ link, from }) => <LinkLine key={link.item.id} icon="back" link={link} to={<><em>from</em><Ends ontology={ontology} ids={from} about={id}/></>}/>)}/>
     <Rows title="Attributes" rows={attributes.map(({ link }) => <LinkLine key={link.item.id} icon="table" link={link} to={<em>{link.holds ?? "text"}</em>}/>)}/>
     {inherited.map(({ item, own }) => <Section key={item.id} title={`Also, as a kind of ${item.label}`}><p className="names">{own.map(({ link }) => <ItemLink key={link.item.id} item={link.item}/>)}</p></Section>)}
   </>;
@@ -75,8 +78,8 @@ function LinkGroups({ ontology, link, facts }: { ontology: Ontology; link: Relat
   const isInherited = !link.from.length && from.length > 0 || !link.to.length && to.length > 0;
   return <>
     {!literal && <p className="hint">{links ? `${plural(links, "link")} you can see.` : "There are no links of this kind that you can see."}</p>}
-    <Rows title={literal ? "Of" : "From"} rows={from.length ? classRows(ontology, from) : [<li key="any">Any record</li>]}/>
-    <Rows title={literal ? "Holds" : "To"} rows={literal ? [<li key="value">{VALUES[value] ?? value}</li>] : to.length ? classRows(ontology, to) : [<li key="any">Any record</li>]}/>
+    <Rows title={literal ? "Of" : "From"} rows={from.length ? classRows(ontology, from, item.id) : [<li key="any">Any record</li>]}/>
+    <Rows title={literal ? "Holds" : "To"} rows={literal ? [<li key="value">{VALUES[value] ?? value}</li>] : to.length ? classRows(ontology, to, item.id) : [<li key="any">Any record</li>]}/>
     {isInherited && <p className="hint">This follows from the broader link.</p>}
     <Rows title="Kind of" rows={broader.flatMap(id => { const above = ontology.links.get(id); return above ? [<LinkLine key={id} icon="up" link={above}/>] : []; })}/>
     <Rows title="Kinds of it" rows={kinds.map(kind => <LinkLine key={kind.item.id} icon="down" link={kind}/>)}/>
@@ -95,15 +98,15 @@ function Pieces({ item, facts }: { item: Item; facts: Fact[] }) {
 }
 
 /** Whatever else the ontology says about it, and the rules that add it. */
-function Others({ item, facts }: { item: Item; facts: Fact[] }) {
+function Others({ item, facts, ontology }: { item: Item; facts: Fact[]; ontology?: Ontology }) {
   const rules = facts.filter(({ predicate, object }) => predicate.id === CONCLUDES && isItem(object) && object.id === item.id);
   const others = facts.filter(fact => !rules.includes(fact)).map(fact => {
-    const { subject, predicate, object } = fact, isOwn = subject.id === item.id, end = isOwn ? object : subject;
+    const { subject, predicate, object } = fact, isOwn = subject.id === item.id, end = isOwn ? object : subject, source = ontology && isItem(end) && elsewhere(ontology, end.id, item.id);
     if (item.category === "rule" && isItem(end)) return <li key={fact.id}><Icon name={end.category === "class" ? "class" : "out"} size={16}/><ItemLink item={end}/></li>;
     // What kind of link it is says enough without the word "type".
     if (isOwn && predicate.id === "rdf_type" && isItem(end)) return <li key={fact.id}><span><ItemLink item={end}/><small>{end.description}</small></span></li>;
     if (!isOwn && !MUTUAL.has(predicate.id)) return <li key={fact.id}><Statement fact={fact}/></li>;
-    return <li key={fact.id}><span><ItemLink item={predicate}/> <Icon name="out" size={14}/> {isItem(end) ? <ItemLink item={end}/> : end.value}</span></li>;
+    return <li key={fact.id}><span><ItemLink item={predicate}/> <Icon name="out" size={14}/> {isItem(end) ? <ItemLink item={end}/> : end.value}{source && <small>{source}</small>}</span></li>;
   });
   return <>
     <Rows title={item.category === "rule" ? "What it adds" : "What else is said about it"} rows={others}/>
@@ -119,18 +122,21 @@ function Rows({ title, rows }: { title: string; rows: ReactNode[] }) {
     {!all && rows.length > most + 1 && <Button label={`Show all ${number(rows.length)}`} kind="text" onClick={() => setAll(true)}/>}</Section>;
 }
 
-function classRows(ontology: Ontology, ids: string[]) {
-  return ids.flatMap(id => { const term = ontology.classes.get(id); return term ? [<ClassLine key={id} term={term}/>] : []; });
+function classRows(ontology: Ontology, ids: string[], about: string) {
+  return ids.flatMap(id => { const term = ontology.classes.get(id); return term ? [<ClassLine key={id} term={term} source={elsewhere(ontology, id, about)}/>] : []; });
 }
-function ClassLine({ term: { item, records } }: { term: Pick<ClassTerm, "item" | "records"> }) {
+function ClassLine({ term: { item, records }, source }: { term: Pick<ClassTerm, "item" | "records">; source?: string }) {
   const { lookOf } = useData();
-  return <li><Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={22}/><span><ItemLink item={item}/></span>{records > 0 && <b>{number(records)}</b>}</li>;
+  return <li><Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={22}/><span><ItemLink item={item}/>{source && <small>{source}</small>}</span>{records > 0 && <b>{number(records)}</b>}</li>;
 }
 function LinkLine({ icon, link: { item, links }, to }: { icon: IconName; link: Pick<RelationshipTerm, "item" | "links">; to?: ReactNode }) {
   return <li><Icon name={icon} size={16}/><span className="tie"><ItemLink item={item}/>{to}</span>{links > 0 && <b>{number(links)}</b>}</li>;
 }
-function Ends({ ontology, ids }: { ontology: Ontology; ids: string[] }) {
+function Ends({ ontology, ids, about }: { ontology: Ontology; ids: string[]; about: string }) {
   const { lookOf } = useData(), items = ids.flatMap(id => ontology.classes.get(id)?.item ?? []);
   if (!items.length) return <em>any record</em>;
-  return items.map((item, i) => <Fragment key={item.id}>{i > 0 && <em>or</em>}<span className="end"><Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={18}/><ItemLink item={item}/></span></Fragment>);
+  return items.map((item, i) => {
+    const source = elsewhere(ontology, item.id, about);
+    return <Fragment key={item.id}>{i > 0 && <em>or</em>}<span className="end"><Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={18}/><ItemLink item={item}/></span>{source && <em>· {source}</em>}</Fragment>;
+  });
 }
