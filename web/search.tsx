@@ -4,7 +4,7 @@ import { useAnswer, useData } from "./data";
 import { useExplorer } from "./explorer";
 import { Button, Icon, ItemRow, ListState, Mark } from "./parts";
 import { fold } from "./question";
-import { number, plural } from "./words";
+import { ELSEWHERE, number, plural } from "./words";
 
 /** What someone is looking for. Nothing is looked for until one of these is set. */
 export interface SearchState { text: string; type?: string; origin?: string }
@@ -18,8 +18,8 @@ export function SearchBar({ state: { text, type, origin }, change, input, hint =
   // A class that several sources have is there once for each of them, and once for all.
   const groups = [
     ...origins.map(({ name, classes }, i) => ({ name, options: classes.map(({ item, count }) => ({ item, count, value: inOrigins(item.id) > 1 ? `${item.id} ${i}` : item.id })) })),
-    { name: "In several sources", options: types.filter(({ item }) => inOrigins(item.id) > 1).map(one => ({ ...one, value: one.item.id })) },
-    { name: "Broader or calculated", options: types.filter(({ item }) => !inOrigins(item.id)).map(one => ({ ...one, value: one.item.id })) },
+    { name: ELSEWHERE.several, options: types.filter(({ item }) => inOrigins(item.id) > 1).map(one => ({ ...one, value: one.item.id })) },
+    { name: ELSEWHERE.others, options: types.filter(({ item }) => !inOrigins(item.id)).map(one => ({ ...one, value: one.item.id })) },
   ].filter(({ options }) => options.length);
   const choose = (value: string) => {
     const [id, place] = value.split(" "), origin = place ? origins[Number(place)].name : undefined;

@@ -117,6 +117,43 @@ test("both panels make room for the graph, and come back when they are needed", 
   await expect(details(page).getByRole("heading", { name: "Target 014" })).toBeVisible();
 });
 
+/** The canvas is one picture, so only the library that draws it knows how it is seen. */
+const view = (page: Page) => page.getByRole("application").evaluate(element => {
+  const { cy } = (element as unknown as { _cyreg: { cy: { zoom(): number; pan(): { x: number }; width(): number } } })._cyreg;
+  return { zoom: cy.zoom(), middle: (cy.width() / 2 - cy.pan().x) / cy.zoom() };
+});
+
+test("whoever has zoomed in stays there when a panel opens or closes, and a click beside the records closes the details", async ({ page, as }) => {
+  await as("Reader");
+  await page.getByRole("button", { name: /Try Target 014/ }).click();
+  await details(page).getByRole("button", { name: /^Recorded receptor link/ }).click();
+  await expect(graph(page, "26 records and 25 links")).toBeVisible();
+  await page.waitForTimeout(600);
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+  const before = await view(page);
+  const box = (await page.getByRole("application").boundingBox())!;
+  await page.getByRole("button", { name: /^Hide the search/ }).click();
+  // Far out there is nothing but the ground.
+  await page.getByRole("application").evaluate(element => (element as unknown as { _cyreg: { cy: { panBy(by: { x: number; y: number }): void } } })._cyreg.cy.panBy({ x: 3000, y: 0 }));
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(details(page)).toHaveCount(0);
+  const after = await view(page);
+  expect(after.zoom).toBe(before.zoom);
+  expect(after.middle).toBeCloseTo(before.middle - 3000 / before.zoom, 0);
+  await page.getByRole("button", { name: "Show everything" }).click();
+  await expect.poll(async () => (await view(page)).zoom).toBeLessThan(before.zoom);
+
+  // The same with the keyboard: Escape leaves the record first, and then closes its details.
+  await page.getByRole("application").focus();
+  await page.keyboard.press("Enter");
+  await expect(details(page)).toBeVisible();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Escape");
+  await expect(details(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details(page)).toHaveCount(0);
+});
+
 test("a record stays where someone drags it", async ({ page, as }) => {
   await as("Reader");
   await page.getByRole("button", { name: /Try Target 014/ }).click();

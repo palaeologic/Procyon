@@ -3,14 +3,14 @@ import { LIMITS, type Condition, type Item, type LinkCondition, type ValueCondit
 import { useAnswer, useData } from "./data";
 import { Button, Icon, ItemRow, ListState } from "./parts";
 import { attributes, farClass, isLink, joint, options, VALUE_TESTS, type Question, type Schema } from "./question";
-import { number } from "./words";
+import { ELSEWHERE, number } from "./words";
 
 /** How many conditions a question has, nested ones included. */
 export const size = (where: Condition[]): number => where.reduce((sum, one) => sum + 1 + (isLink(one) ? size(one.where ?? []) : 0), 0);
 
 /** Says where the records of a class are from, if another class has the same name. */
 export type SourceOf = (id: string) => string | undefined;
-/** Like `apart`, which knows only classes with records of their own. All records of a broad class can be in its narrower ones. */
+/** Like `apart`, and also for a broad class whose records are all in one narrower class. */
 export function useSources(schema?: Schema): SourceOf {
   const { origins } = useData();
   return useMemo(() => {
@@ -28,8 +28,6 @@ export function useSources(schema?: Schema): SourceOf {
   }, [schema, origins]);
 }
 
-const SEVERAL = "In several sources", OTHERS = "Broader or calculated";
-
 /** A menu of classes, in the colour and with the mark of the class that the sentence is about. With several sources, each has its own part of the menu. */
 export function ClassMenu({ schema, sourceOf, id, label, value, about = value, counts, change, children }: {
   schema: Schema; sourceOf: SourceOf; id?: string; label?: string; value: string; about?: string; counts?: boolean; change: (value: string) => void; children?: ReactNode;
@@ -37,9 +35,9 @@ export function ClassMenu({ schema, sourceOf, id, label, value, about = value, c
   const { origins } = useData();
   const groups = useMemo(() => {
     const places = new Map<string, string>();
-    for (const { name, classes } of origins) for (const { item } of classes) places.set(item.id, places.has(item.id) ? SEVERAL : name);
+    for (const { name, classes } of origins) for (const { item } of classes) places.set(item.id, places.has(item.id) ? ELSEWHERE.several : name);
     const classes = schema.classes.filter(({ records }) => records > 0);
-    return [...origins.map(({ name }) => name), SEVERAL, OTHERS].map(name => ({ name, classes: classes.filter(({ item }) => (places.get(item.id) ?? OTHERS) === name) })).filter(({ classes }) => classes.length);
+    return [...origins.map(({ name }) => name), ELSEWHERE.several, ELSEWHERE.others].map(name => ({ name, classes: classes.filter(({ item }) => (places.get(item.id) ?? ELSEWHERE.others) === name) })).filter(({ classes }) => classes.length);
   }, [schema, origins]);
   const list = (classes: Schema["classes"]) => classes.map(({ item, records }) => {
     const source = sourceOf(item.id);

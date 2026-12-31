@@ -275,6 +275,8 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
   const [moving, setMoving] = useState<{ id: string; begun: boolean }>();
   const box = useRef<HTMLDivElement>(null);
   const graph = useRef<Core | undefined>(undefined);
+  /** Whether someone has moved or zoomed the view. Until then it always shows everything. */
+  const moved = useRef(false);
   const chosen = useMemo(() => idsOf(explorer.selection), [explorer.selection]);
   const path = explorer.selection?.kind === "path" ? explorer.selection.path : undefined;
   const [selected] = chosen;
@@ -301,11 +303,23 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
     const cy = graph.current = cytoscape({
       container: box.current, elements: [], layout: { name: "preset" }, minZoom: 0.04, maxZoom: 2.5, boxSelectionEnabled: false, autounselectify: true,
     });
-    cy.on("tap", "node, edge", event => { setFocused(undefined); setMoving(undefined); activate(event.target.id()); });
+    cy.on("tap", event => {
+      setFocused(undefined);
+      setMoving(undefined);
+      if (event.target === cy) latest.current.explorer.close();
+      else activate(event.target.id());
+    });
+    cy.on("dragpan scrollzoom pinchzoom", () => { moved.current = true; });
     cy.on("mouseover", "node, edge", event => setPointed(event.target.id()));
     cy.on("mouseout", "node, edge", () => setPointed(undefined));
     cy.on("dragfree", "node", event => { if (!event.target.hasClass("way")) latest.current.explorer.move(event.target.id().slice(2), { ...event.target.position() }); });
-    const watch = new ResizeObserver(() => { cy.resize(); fitGraph(cy, false, latest.current.path); });
+    // A panel that opens or closes leaves the middle of the view where it is.
+    const watch = new ResizeObserver(() => {
+      const [width, height] = [cy.width(), cy.height()];
+      cy.resize();
+      if (moved.current) cy.panBy({ x: (cy.width() - width) / 2, y: (cy.height() - height) / 2 });
+      else fitGraph(cy, false, latest.current.path);
+    });
     watch.observe(box.current!);
     return () => { watch.disconnect(); cy.destroy(); graph.current = undefined; };
   }, []);
@@ -322,6 +336,7 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
     shown.current = path;
     if (extent !== shape.current || newPath) {
       shape.current = extent;
+      moved.current = false;
       setFocused(undefined);
       // Fit to where things are going, not to where they are while they move.
       const timer = setTimeout(() => fitGraph(cy, !first && !calm(), path), first || calm() ? 0 : 240);
@@ -344,11 +359,13 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
     });
   }, [off, drawn]);
 
+  const fit = () => { moved.current = false; fitGraph(graph.current!); };
   const zoom = (factor: number) => {
     const cy = graph.current!;
+    moved.current = true;
     cy.zoom({ level: cy.zoom() * factor, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
   };
-  const pan = (x: number, y: number) => graph.current!.panBy({ x, y });
+  const pan = (x: number, y: number) => { moved.current = true; graph.current!.panBy({ x, y }); };
   const nudge = (id: string, [dx, dy]: number[]) => {
     const at = work.positions.get(id.slice(2));
     if (!at) return;
@@ -360,7 +377,7 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
     setFocused(id);
     const element = cy.getElementById(id);
     const { x1, x2, y1, y2 } = element.renderedBoundingBox();
-    if (x1 < 20 || y1 < 20 || x2 > cy.width() - 20 || y2 > cy.height() - 20) cy.center(element);
+    if (x1 < 20 || y1 < 20 || x2 > cy.width() - 20 || y2 > cy.height() - 20) { moved.current = true; cy.center(element); }
   };
 
   function onKeyDown(event: KeyboardEvent) {
@@ -386,7 +403,8 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
     } else if (event.key === "Enter" || event.key === " ") activate(current ?? "n:" + work.seed.id);
     else if (event.key === "+" || event.key === "=") zoom(1.25);
     else if (event.key === "-") zoom(0.8);
-    else if (event.key === "0" || event.key === "Home") fitGraph(cy);
+    else if (event.key === "0" || event.key === "Home") fit();
+    else if (event.key === "Escape" && !focused) explorer.close();
     else if (event.key === "Escape") { setFocused(undefined); setMoving(undefined); }
     else return;
     event.preventDefault();
@@ -400,8 +418,8 @@ export function Canvas({ dark, off }: { dark: boolean; off: ReadonlySet<string> 
   return <div className="canvas">
     <div ref={box} className="drawing __________cytoscape_container" tabIndex={0} role="application" aria-roledescription="graph" onKeyDown={onKeyDown}
       aria-label={`Graph of ${plural(items.length, "record")} and ${plural(facts.length, "link")}`} aria-describedby="canvas-help" onBlur={() => { setFocused(undefined); setMoving(undefined); }}/>
-    <Controls helpId="canvas-help" what="the view" zoom={closer => zoom(closer ? 1.25 : 0.8)} fit={() => fitGraph(graph.current!)} pan={pan}
-      help="Arrow keys move between records. With Shift, they move between the links of a record. Enter shows the details. M starts and stops moving a record with the arrow keys. Plus and minus zoom, and 0 shows everything. The table holds the same records and links.">
+    <Controls helpId="canvas-help" what="the view" zoom={closer => zoom(closer ? 1.25 : 0.8)} fit={fit} pan={pan}
+      help="Arrow keys move between records. With Shift, they move between the links of a record. Enter shows the details, and Escape closes them. M starts and stops moving a record with the arrow keys. Plus and minus zoom, and 0 shows everything. The table holds the same records and links.">
       {selected?.startsWith("n:") && work.positions.has(selected.slice(2)) && <Steps title="Move the selected record" go={step => nudge(selected, step)}/>}
     </Controls>
     <div className="canvas-layout"><select aria-label="Arrange" value={work.layout} onChange={event => explorer.relayout(event.target.value as Layout)}>

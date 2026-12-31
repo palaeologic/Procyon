@@ -4,10 +4,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/explorer-dark.png">
-  <img alt="Target 014 in the middle of a graph, linked to 25 receptors by dashed lines for calculated links. The panel on the right explains one of them: a recorded link, a definition that connects the two relationships, and the rule that was applied." src="docs/images/explorer.png">
+  <img alt="A graph around the record Naive CD4 T cell. Solid lines lead to what was recorded, such as CD28 and the thymus, and dashed lines to what was calculated. A list on the left holds everything on the graph, by class. The panel on the right explains why the cell expresses the marker CD4: it is the same as a molecule in the ontology, and a rule connects the two." src="docs/images/explorer.png">
 </picture>
 
-*The demo. All of its records are made up.*
+*The [example lab](examples/django-lab), opened together with a small [ontology of the immune system](examples/immunology.ttl). The lab and its records are made up.*
 
 > **Status:** version 0.1, not used in production yet. What this page describes works and is tested, with the exceptions that the [roadmap](docs/roadmap.md#before-anyone-relies-on-it) lists. The container image, for example, has not been built or run so far.
 
@@ -41,14 +41,14 @@ Nothing of your own at hand? Try a small ontology about the immune system with `
 
 ## What you can do with it
 
-- **Explore.** Start at any record and follow one relationship at a time. You see how many links there are before you load them, and always when something is left out. The same records and links are also there as a table.
+- **Explore.** Search for a record or open a class, and follow one relationship at a time. You see how many links there are before you load them, and always when something is left out. A list beside the graph holds everything on it, and the same records and links are also there as a table.
 - **Ask why.** Procyon works out what follows from your data and your ontology, with [most of what OWL 2 can say](docs/reasoning.md) and [rules of your own](docs/reasoning.md#your-own-rules). Every calculated fact shows the facts and the rule behind it, step by step down to what somebody recorded. It also points out contradictions.
 - **Bring sources together.** A database, a spreadsheet and an ontology become one graph, and [a rule can connect](docs/reasoning.md#rules-across-sources) what means the same. Every fact still names the source it comes from.
 - **Ask questions**, from menus or in plain words, such as "How many samples per cell type?". Procyon shows how it understood you before you trust the answer. You can [count, add up and compare](docs/ask.md#count-and-compare), and open the records behind every number.
 - **Connect two records** by the shortest path, up to 20 links long.
 - **See where things are.** Records with coordinates appear on a [map](docs/ask.md#the-map) that loads nothing from outside.
-- **Query it** with [SPARQL or GraphQL](docs/query.md), in the app or from a program.
-- **Look things up.** What a class or relationship means, where a fact comes from, how fresh it is, and what changed since the last version.
+- **Query it** with [SPARQL or GraphQL](docs/query.md), in an editor with examples from your own data, or from a program.
+- **Look things up.** What a class or relationship means and how it fits in, on a canvas of its own. Where a fact comes from, how fresh it is, and what changed since the last version.
 - **Save and share views.** A view keeps your steps and not the results. Whoever opens it sees only what their own access allows.
 
 Classes, relationships and their meaning come from your data and not from the code, so it works for any subject.
@@ -74,7 +74,7 @@ Without access rules, everyone who signs in sees everything. With them, Procyon 
 
 | | |
 |---|---|
-| [Questions, numbers, paths and the map](docs/ask.md) | For everyone who uses it |
+| [Explore and ask](docs/ask.md) | For everyone who uses it: the graph, questions, numbers, paths and the map |
 | [SPARQL and GraphQL](docs/query.md) | For people who know them, and for programs |
 | [Reasoning](docs/reasoning.md) | What Procyon does with OWL 2, your own rules, contradictions |
 | [Django](docs/django.md), [GraphQL APIs](docs/graphql-import.md), [databases](docs/databases.md) | Bring your data in |

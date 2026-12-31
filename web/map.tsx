@@ -133,8 +133,8 @@ function Atlas({ spots, chosen, dark, embedded, open, listOnly }: {
 
   const clusters = useMemo(() => gather(spots, scale), [spots, scale]);
   const names = useMemo(() => clusters.map(({ places: [{ place }, ...others] }) => nameOf(place) + (others.length ? ` + ${number(others.length)}` : "")), [clusters]);
-  const sides = useMemo(() => placeNames(clusters.map(({ x, y, count }, i) => ({ x, y, count, name: names[i] })), scale), [clusters, names, scale]);
   const { width, height } = size ?? { width: 0, height: 0 };
+  const sides = useMemo(() => placeNames(clusters.map(({ x, y, count }, i) => ({ x, y, count, name: names[i] })), scale, [x * scale - width / 2, x * scale + width / 2]), [clusters, names, scale, x, width]);
   const place = (point: Point) => ({ left: (point.x - x) * scale + width / 2, top: (point.y - y) * scale + height / 2 });
   const holds = (cluster: Cluster<Spot>, key?: string) => key !== undefined && cluster.places.some(spot => spot.key === key);
 

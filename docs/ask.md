@@ -1,12 +1,28 @@
-# Questions, numbers, paths and the map
+# Explore and ask
 
-How to ask Procyon something without a query language, and how to read the answers. Every answer covers exactly the data you can see. If something was left out or stopped, the answer says so.
+How to look around in your data, ask it something without a query language, and read the answers. Every answer covers exactly the data you can see. If something was left out or stopped, the answer says so.
 
 To try it, start the app on a small invented survey. It has samples from real cities, with numbers, dates and places.
 
 ```sh
 bun run build && bun tests/survey/start.ts
 ```
+
+## Explore
+
+Search for a record by its name or code, or open one of the classes below the search. The menus in the search field narrow it down to a class or a source, and you always see which ones are on.
+
+A record starts a graph. The dashed boxes around it say which links it has, and how many. Choose one to add what is behind it, up to 25 records at a time.
+
+| Where | What you find there |
+|---|---|
+| Left | The search. When it is empty, everything on the graph, by class. The eye beside a class or a link hides it on the graph |
+| Middle | The graph. Drag it to move it, and turn the wheel to zoom. **Table** and **Map** show the same records in another way |
+| Right | What you selected: its links, its attributes, and where each of them comes from |
+
+Both sides can be closed when you want the whole page for the graph. **Undo** takes back every step. **Start over** leads to the first page, and from there you can go back to your graph.
+
+**Definitions** is laid out the same way. It shows the classes and how they are linked, with a list of all of them beside it.
 
 ## Ask a question
 

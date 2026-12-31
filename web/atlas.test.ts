@@ -92,6 +92,9 @@ describe("marks", () => {
     expect(sides(40_000)).toEqual(["right", "right", "right", "right"]);
     // Zürich is just to the right of Basel here.
     expect(sides(16_000)[0]).not.toBe("right");
+    // At the edge of the view a name goes to the side where it can be read as a whole.
+    const kyoto = cities[3].x * 16_000;
+    expect(placeNames([{ ...cities[3], name: "Kyoto" }], 16_000, [kyoto - 700, kyoto + 30])).toEqual(["left"]);
     const crowd = Array.from({ length: 40 }, (_, i) => ({ x: 0.5 + i * 0.01, y: 0.5, count: 1, name: "A rather long name" }));
     expect(placeNames(crowd, 4000).filter(Boolean).length).toBeLessThan(40);
   });

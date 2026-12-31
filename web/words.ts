@@ -41,6 +41,9 @@ export function explain({ reason }: Pick<Status, "reason">, what: string): strin
   }
 }
 
+/** What a menu of classes calls those that don't belong to one source. */
+export const ELSEWHERE = { several: "In several sources", others: "Broader or calculated" };
+
 export const NOTES: Record<Note["reason"], string> = {
   missing: "Missing in the source", repeated: "Repeated in the source", uncertain: "Uncertain", limit: "Calculation limit",
   contradiction: "Contradiction", other: "Note",

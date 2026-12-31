@@ -124,7 +124,7 @@ An explanation names the rule, the original facts in order, and the versions of 
 
 ### A canvas drawn by hand
 
-Cytoscape.js 3.33.4 draws the graph. The layouts are our own and small: neighbours sit on rings around a record, and nothing that already has a place moves when more arrives. General layout engines rearrange everything, which makes people lose their place.
+Cytoscape.js 3.33.4 draws the graph. The layouts are our own and small: neighbours sit on rings around a record, and nothing that already has a place moves when more arrives. General layout engines rearrange everything, which makes people lose their place. A new record takes a place where its link can be followed from end to end. A link that runs under another record would look like two. That works for up to about 30 records around one, and beyond that they gather as close as they can.
 
 One graph holds up to 2,000 records. That is as many as we measured to stay quick, and more than anyone can read.
 
