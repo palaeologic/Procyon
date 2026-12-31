@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { LIMITS, type Item } from "../contract/explorer";
 import { ClassMenu, Conditions, emptyQuestion, focusOn, size, useSources, type SourceOf } from "./builder";
 import { countInWords, toInput, usualGroup, type Counting } from "./compare";
@@ -88,18 +88,22 @@ function Page(props: Props & Names) {
   };
 
   const answered = editing ? undefined : asked, counts = show === "compare" ? counting : undefined;
-  const incomplete = JSON.stringify(question.where).includes('"value":""');
+  const incomplete = JSON.stringify(question.where).includes('"value":""'), find = () => put({ question }, "");
   const askedBack = problem && <div role="alert" className="asked-back" ref={back}><p>{problem.problem}</p>
     {problem.choices?.map(one => <button key={JSON.stringify(one)} type="button" onClick={() => put(one, text)}>{one.counting ? countInWords({ question: one.question, counting: one.counting }, told) : inWords(one.question, told)}</button>)}
     {problem.names?.map(({ name, about, words }) => <button key={name} type="button" onClick={() => understand(words)}><b>{name}</b><small>{about}</small></button>)}
     {problem.starts?.map(one => <button key={one} type="button" onClick={() => { write(one); field.current!.focus(); }}>{one}…</button>)}</div>;
   const exampleList = <div className="ask-examples" role="group" aria-label="Examples">{examples.map(one => <button key={one.words} type="button" onClick={() => understand(one.words)}><Named {...one}/></button>)}</div>;
-  const menus = <section className="ask-card" aria-label="Question">
+  /** Whoever has typed a number or a value expects Enter to ask. The field that finds one record is only a step on the way. */
+  const onKeyDown = ({ key, target, nativeEvent }: KeyboardEvent) => {
+    if (key === "Enter" && !nativeEvent.isComposing && !incomplete && (target as HTMLElement).matches("input:not([type=search])")) find();
+  };
+  const menus = <section className="ask-card" aria-label="Question" onKeyDown={onKeyDown}>
     <div className="ask-line"><label className="joint" htmlFor="class">Find</label><div className="fields">
       <ClassMenu schema={schema} sourceOf={sourceOf} id="class" value={question.type} counts change={type => change({ question: { type, where: [] } })}/><span>records</span></div></div>
     <Conditions schema={schema} sourceOf={sourceOf} where={question.where} type={question.type} depth={0} room={LIMITS.conditions - size(question.where)} names={names}
       change={where => change({ question: { ...question, where } })}/>
-    <footer><Button kind="main" icon="search" label="Find records" disabled={incomplete} onClick={() => put({ question }, "")}/>
+    <footer><Button kind="main" icon="search" label="Find records" disabled={incomplete} onClick={find}/>
       {question.where.length > 0 && <p>{inWords(question, told, names)}</p>}</footer>
   </section>;
   return <main className={asked ? "pane answered" : "asking"} id="main" ref={page}>

@@ -223,6 +223,7 @@ test("the menus can be used by keyboard, and the focus goes where the next step 
   await page.getByLabel("Class at the other end").selectOption("one record…");
   await expect(page.getByLabel("Find a record")).toBeFocused();
   await page.keyboard.type("basel");
+  await page.keyboard.press("Enter");
   await page.getByRole("button", { name: /^Basel/ }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Any record" })).toBeFocused();
@@ -230,6 +231,18 @@ test("the menus can be used by keyboard, and the focus goes where the next step 
   await expect(page.getByLabel("Class at the other end")).toBeFocused();
   await press("Remove this condition");
   await expect(menus(page).getByRole("button", { name: "Add a link" })).toBeFocused();
+  // Enter asks as soon as the question is complete, and not a moment before.
+  await press("Add an attribute");
+  await page.getByLabel("Attribute", { exact: true }).selectOption({ label: "Status" });
+  await page.getByLabel("Comparison").selectOption("is");
+  await page.getByLabel("Value", { exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(answer(page)).toHaveCount(0);
+  await page.keyboard.type("stored");
+  await page.keyboard.press("Enter");
+  await expect(question(page)).toHaveText("Sample records where Status is “stored”");
+  await expect(rows(page).nth(1)).toBeVisible();
+  await expect(field(page)).toBeFocused();
 
   await ask(page, "How many samples per site?");
   await expect(answer(page).getByRole("row", { name: /Basel/ })).toBeVisible();
