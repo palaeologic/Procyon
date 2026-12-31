@@ -4,7 +4,7 @@ import { LIMITS, type Fact, type Graph, type Group, type Item, type Reply } from
 import type { Layout } from "../contract/session";
 import { Controls, Steps } from "./controls";
 import { useAnswer, useData } from "./data";
-import { inOrder } from "./details";
+import { inOrder, origin } from "./details";
 import { useExplorer, type Selection } from "./explorer";
 import { isNarrow, ITEM, remember, settle, type Position } from "./layout";
 import { Button, ICONS, SHAPES, type Look, type LookOf } from "./parts";
@@ -97,24 +97,36 @@ function widthOf(text: string, size: number): number {
   pen.font = `600 ${size}px ${FONT}`;
   return pen.measureText(text).width;
 }
-/** A name in lines that fit. It breaks between words, or after a hyphen in a word that is too long for a line. */
-export function linesOf(text: string, size: number, width: number): string[] {
+/** A name in lines that fit. It breaks between words, or after a hyphen in a word that is too long for a line. `cut` says that even that didn't help. */
+function linesOf(text: string, size: number, width: number): { lines: string[]; cut: boolean } {
   const fits = (part: string) => widthOf(part.trimEnd(), size) <= width;
-  const pieces = (text.match(/\S+\s*/g) ?? []).flatMap(word => fits(word) ? word : word.match(/[^-/_]{1,10}[-/_]?\s*|[-/_]\s*/g)!);
+  let cut = false;
+  const pieces = (text.match(/\S+\s*/g) ?? []).flatMap(word => fits(word) ? word : word.match(/[^-/_]*[-/_]+\s*|[^-/_]+/g)!).flatMap(piece => {
+    const found = [];
+    let letters = [...piece];
+    while (!fits(letters.join("")) && letters.length > 1) {
+      cut = true;
+      let end = letters.length - 1;
+      while (end > 1 && !fits(letters.slice(0, end).join(""))) end--;
+      found.push(letters.slice(0, end).join(""));
+      letters = letters.slice(end);
+    }
+    return [...found, letters.join("")];
+  });
   const lines: string[] = [];
   for (const piece of pieces) {
     if (lines.length && fits(lines.at(-1)! + piece)) lines[lines.length - 1] += piece;
     else lines.push(piece);
   }
-  return lines.map(line => line.trimEnd());
+  return { lines: lines.map(line => line.trimEnd()), cut };
 }
 /** The same, with no more lines than there is room for. The last one says that something is missing. */
 export function clipped(text: string, size: number, width: number, most: number): string {
-  const lines = linesOf(text, size, width);
+  const { lines } = linesOf(text, size, width);
   if (lines.length <= most) return lines.join("\n");
-  let last = lines[most - 1];
-  while (last && widthOf(last + "…", size) > width) last = last.slice(0, -1);
-  return [...lines.slice(0, most - 1), last.trimEnd() + "…"].join("\n");
+  const last = [...lines[most - 1]];
+  while (last.length && widthOf(last.join("") + "…", size) > width) last.pop();
+  return [...lines.slice(0, most - 1), last.join("").trimEnd() + "…"].join("\n");
 }
 
 /** How the canvas draws an item: its icon and its name, on a card in the look of its class. */
@@ -122,13 +134,16 @@ export function cardOf({ id, label }: Item, look: Look, dark: boolean) {
   const [ink, fill] = dark ? [look.darkInk, look.darkFill] : [look.ink, look.fill];
   return { ...PLAIN, id: "n:" + id, ...nameOn(label), ink, fill, ...SHAPES[look.shape], icon: iconImage(look.icon, ink) };
 }
-/** Two lines in the usual size, or three smaller ones. */
-const nameOn = remember((label: string) => linesOf(label, 11.5, 80).length <= 2 ? { label: clipped(label, 11.5, 80, 2), size: 11.5 } : { label: clipped(label, 10, 82, 3), size: 10 });
+/** Two lines in the usual size, or three smaller ones. A word is only cut when it is too long for both. */
+const nameOn = remember((label: string) => {
+  const { lines, cut } = linesOf(label, 11.5, 80);
+  return lines.length <= 2 && !cut ? { label: lines.join("\n"), size: 11.5 } : { label: clipped(label, 10, 82, 3), size: 10 };
+});
 /** For what is no item, and has a look of its own. Every node needs all of these. */
 const PLAIN = { size: 11.5, ink: "#000", fill: "#fff", shape: "round-rectangle", points: "-1 -1 1 -1 1 1 -1 1", radius: 8, icon: "none" };
 
 /** One relationship of a record that stands alone: a place on the graph that opens it. */
-interface Way { id: string; label: string; count: number; plan: Plan; position: Position }
+interface Way { id: string; label: string; from?: string; count: number; plan: Plan; position: Position }
 const WAY = { width: 132, height: 52 };
 function waysFrom({ seed, positions }: Workspace, groups: Group[], filters: Parameters<typeof planFor>[2]): Way[] {
   const ids = groups.map(({ direction, predicate }) => `w:${direction} ${predicate.id}`);
@@ -140,7 +155,7 @@ function waysFrom({ seed, positions }: Workspace, groups: Group[], filters: Para
     return { x: middle.x + (i % 2 ? 1 : -1) * (WAY.width / 2 + 14), y: middle.y + (row < 0 ? row * step - 18 : (row + 1) * step + 18) };
   };
   return groups.map((group, i) => ({
-    id: ids[i], label: group.predicate.label + (group.direction === "in" && group.type ? ` from ${group.type.label}` : ""), count: group.count, plan: planFor(seed.id, group, filters),
+    id: ids[i], label: group.predicate.label, from: origin(group), count: group.count, plan: planFor(seed.id, group, filters),
     position: isNarrow() ? branch(i) : places.get(ids[i])!,
   }));
 }
@@ -171,8 +186,8 @@ function elements(work: Workspace, lines: Map<string, Line>, lookOf: LookOf, dar
     ...more.map(({ id, expansion }) => ({
       group: "edges" as const, classes: ["more", "alone"], data: { id: "f:" + id, source: "n:" + expansion.plan.id, target: "n:" + id, color: "#000" },
     })),
-    ...ways.map(({ id, label, count, position }) => ({
-      group: "nodes" as const, classes: ["way"], position: { ...position }, data: { ...PLAIN, id, label: `${clipped(label, 11.5, 116, 2)}\n+${number(count)}` },
+    ...ways.map(({ id, label, from, count, position }) => ({
+      group: "nodes" as const, classes: ["way"], position: { ...position }, data: { ...PLAIN, id, label: `${clipped(label, 11.5, 116, from ? 1 : 2)}\n${from ? clipped(from, 11.5, 116, 1) + "\n" : ""}+${number(count)}` },
     })),
     ...ways.map(({ id }) => ({ group: "edges" as const, classes: ["way", isNarrow() ? "branch" : "alone"], data: { id: "e" + id, source: "n:" + work.seed.id, target: id, color: "#000" } })),
   ];
@@ -223,7 +238,7 @@ export function fitGraph(cy: Core, animate = !calm(), path?: Path) {
 function describeAt(id: string | undefined, { items, facts, more }: Contents, graphs: Graph[], ways: Way[] = []): { selection?: Selection; text: string } | undefined {
   if (!id) return undefined;
   const way = ways.find(one => id.endsWith(one.id));
-  if (way) return { text: `${way.label} · ${plural(way.count, "record")}. Select to add ${way.count > LIMITS.page ? `the first ${LIMITS.page}` : way.count === 1 ? "it" : "them"}.` };
+  if (way) return { text: `${way.label}${way.from ? `, ${way.from}` : ""} · ${plural(way.count, "record")}. Select to add ${way.count > LIMITS.page ? `the first ${LIMITS.page}` : way.count === 1 ? "it" : "them"}.` };
   const name = id.slice(2);
   const item = id.startsWith("n:") && items.find(one => one.id === name);
   if (item) {

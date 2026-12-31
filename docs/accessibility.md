@@ -4,9 +4,9 @@ Procyon aims for [WCAG 2.2](https://www.w3.org/TR/WCAG22/), level AA. We check t
 
 ## The graph and the table
 
-A drawing can't be read by a screen reader, so **Table** shows the same records and links as rows, with their kind and source, and the same "Why?" buttons. Everything the graph offers can be reached there or in the panel beside it. A path is told there record by record. The map has a table beside it that holds the same places and records. A saved view remembers which of them you used.
+A drawing can't be read by a screen reader, so **Table** shows the same records and links as rows, with their kind and source, and the same "Why?" buttons. Everything the graph offers can be reached there or in the panels beside it. The one on the left also lists what is on the graph, by class. A path is told record by record. The map has a table beside it that holds the same places and records. A saved view remembers which of them you used.
 
-The graph itself also works without a mouse. The line below it always says what is selected, and screen readers announce it.
+The graph itself also works without a mouse. A line at its lower edge says what the current record or link is, and screen readers announce it.
 
 | Key | On the graph |
 |---|---|
@@ -16,7 +16,7 @@ The graph itself also works without a mouse. The line below it always says what 
 | M | Start or stop moving the current record with the arrow keys |
 | Plus and minus, 0 | Zoom, show everything |
 | Escape | Leave the current record |
-| / | Go to the search box, from anywhere |
+| / | Go to the search field, from anywhere in Explore |
 
 **Moving around**, the keyboard button beside the graph, shows this list and has buttons that replace dragging.
 
@@ -26,12 +26,12 @@ The map works the same way. Arrow keys go to the next mark, and with Shift they 
 
 ## How it is made
 
-- **Colour never stands alone.** A class has a colour, an icon and a shape. Calculated links are dashed, and the words "Original" or "Calculated" are always there. A bar only repeats the number beside it.
+- **Colour never stands alone.** A class has a colour, an icon and a shape. Calculated links are dashed, and the words "Original" or "Calculated" are always there. A bar only repeats the number beside it. A class that someone hides on the graph has a crossed-out eye and a button with another name.
 - **Light and dark**, following your system until you choose.
 - **Zoom and small screens.** Down to 320 pixels wide nothing is cut off or needs sideways scrolling, except the graph and wide tables, which may.
 - **Less movement.** If your system asks for it, nothing is animated.
 - **Time.** Five minutes before you are signed out, a message says so and offers to renew without losing your work.
-- **Every state has words**: loading, nothing found, only a part shown, took too long, out of date, and what to do next.
+- **Every state has words**: loading, nothing found, only a part shown, took too long, out of date, and what to do next. What narrows a search down is always in view, and an empty answer offers to widen it.
 
 ## How it is tested
 
