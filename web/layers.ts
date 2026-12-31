@@ -5,8 +5,8 @@ export interface Point { x: number; y: number }
 /** A line between two boxes. One without a name says that `from` is a kind of `to`, which goes above it. */
 export interface Line { id: string; from: string; to: string; name?: Size }
 /** `tip` is where a line arrives, and `turn` the way it points there, in degrees from "to the right". */
-export interface Route { path: string; name?: Point; tip: Point; turn: number }
-export interface Frame extends Point, Size { title: string }
+interface Route { path: string; name?: Point; tip: Point; turn: number }
+interface Frame extends Point, Size { title: string }
 /** Boxes and names are given by their middle, and frames by their corner. */
 export interface Drawing extends Size { boxes: Map<string, Point>; lines: Map<string, Route>; frames: Frame[] }
 /** A finished piece of a drawing that can still go anywhere. `knots` say how hard it is to follow. */

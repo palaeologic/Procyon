@@ -13,10 +13,10 @@ export async function find(page: Page, text: string, name = new RegExp("^" + tex
   await search(page).fill(text);
   await results(page).getByRole("button", { name }).click();
 }
+/** The search on the page of definitions, and a class on its canvas. */
+export const terms = (page: Page) => page.getByLabel("Find classes, links and rules");
+export const card = (page: Page, name: string | RegExp) => page.getByRole("application").locator(".class-card").filter({ hasText: typeof name === "string" ? new RegExp(`^${name.replaceAll(" ", "\\s")}$`) : name });
 /** The canvas, by what is on it, such as "26 records and 25 links". */
 export const graph = (page: Page, holds: string) => page.getByRole("application", { name: "Graph of " + holds, exact: true });
 /** What the canvas says about the item under the pointer, or the one with the focus. */
 export const readout = (page: Page) => page.locator(".readout");
-/** The search on the page of definitions, and a class on its canvas. */
-export const terms = (page: Page) => page.getByLabel("Find classes, links and rules");
-export const card = (page: Page, name: string | RegExp) => page.getByRole("application").locator(".class-card").filter({ hasText: typeof name === "string" ? new RegExp(`^${name.replaceAll(" ", "\\s")}$`) : name });

@@ -20,9 +20,9 @@ The graph itself also works without a mouse. A line at its lower edge says what 
 
 **Moving around**, the keyboard button beside the graph, shows this list and has buttons that replace dragging.
 
-The map works the same way. Arrow keys go to the next mark, and with Shift they move the map. Enter opens a place, or comes closer where several places share a mark. It has the same button with the same help.
-
 **Definitions** has the same keys: from class to class, with Shift through the links of a class. Enter opens one, and Escape closes it again. The list beside the graph holds everything that is drawn, and more. There, the arrow keys go from line to line, and to the right and left they unfold and fold a class. The / key goes to its search field.
+
+The map works the same way. Arrow keys go to the next mark, and with Shift they move the map. Enter opens a place, or comes closer where several places share a mark. It has the same button with the same help.
 
 **Query** has a plain text field. Tab leaves it, as it does everywhere, and Ctrl+Enter runs the query. A mistake comes as a message, with a button that takes you to its place in your text.
 
