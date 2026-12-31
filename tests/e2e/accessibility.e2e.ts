@@ -57,6 +57,10 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Show the request" }).click();
     await check(page, "request");
     await page.keyboard.press("Escape");
+    await ask(page, "Which recep have a target?");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await check(page, "asked back after an answer");
+    await page.getByRole("button", { name: "Back to the answer" }).click();
     await reopen(page);
     await page.getByRole("button", { name: "Add an attribute", exact: true }).click();
     await page.getByRole("button", { name: "And a link of theirs" }).click();

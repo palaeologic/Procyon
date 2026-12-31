@@ -89,7 +89,7 @@ export function Conditions({ schema, sourceOf, where, type, depth, room, names, 
 }
 
 /** Whoever changes a line by keyboard goes on from what is new in it. What had the focus may be gone by then. */
-const focusOn = (line: RefObject<HTMLElement | null>, wanted: string) => { setTimeout(() => line.current?.querySelector<HTMLElement>(wanted)?.focus()); };
+export const focusOn = (line: RefObject<HTMLElement | null>, wanted: string) => { setTimeout(() => line.current?.querySelector<HTMLElement>(wanted)?.focus()); };
 
 function LinkFields({ schema, sourceOf, condition, links, depth, room, names, change }: Omit<Props, "where" | "type" | "change"> & {
   condition: LinkCondition; links: ReturnType<typeof options>; change: (next: LinkCondition) => void;

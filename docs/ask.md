@@ -10,7 +10,7 @@ bun run build && bun tests/survey/start.ts
 
 ## Ask a question
 
-Open **Ask** and write the question in your own words, or put it together from the menus below. Once there is an answer, it takes the room of the page. The sentence above it always says what was really asked, and **Edit** opens the question again.
+Open **Ask** and write the question in your own words, or put it together from the menus below. Once there is an answer, it takes the room of the page. Your words stay in the field above it, so you can change them or write the next question. The sentence beside them always says what was really asked, and **Edit** opens the menus with it.
 
 | In your own words | What it does |
 |---|---|

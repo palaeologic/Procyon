@@ -22,7 +22,7 @@
 /* Ask: the question, before there is an answer. It looks like the first page of Explore. */
 .asking { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: clamp(28px, 9vh, 92px) 20px 0; background: radial-gradient(var(--dots) 1px, transparent 1.4px) 0 0 / 22px 22px, var(--base); }
 .asking > * { max-width: 860px; margin-inline: auto; }
-.asking > h1 { margin-bottom: 20px; font-size: 2rem; text-align: center; }
+.asking h1 { margin-bottom: 20px; font-size: 2rem; text-align: center; }
 .asking > h2 { margin-top: 34px; margin-bottom: 8px; font-size: .95rem; letter-spacing: 0; }
 .asking > .hint { margin-top: 12px; text-align: center; }
 .asking > .lead { text-align: center; }
@@ -64,13 +64,23 @@
 .class-chip b { padding-right: 11px; font-weight: 620; }
 .class-chip :is(option, optgroup) { background: var(--paper); color: var(--text); }
 
-/* Ask: the answer, below its question in one sentence */
+/* Ask: the answer. Above it stand the field for the next question and, beside that, how the last one was understood. */
 .answered { flex: 1; }
 .answered > .pane { flex: 1; }
-.answered > .pane-head { flex-wrap: nowrap; }
-.answered > .pane-head > :not(h1) { flex: none; }
-.answered h1 { flex: 0 1 auto; margin-right: 6px; font-size: 1.12rem; line-height: 1.35; letter-spacing: -.01em; }
-.answered h1:focus { outline: 0; }
+.answered > .pane-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 18px; }
+@media (min-width: 901px) { .answered > .pane-head { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); } }
+.answered .search-bar { min-height: 0; border-radius: 12px; box-shadow: none; }
+.answered .search-bar input { min-height: 40px; font-size: 1rem; }
+.answered .search-bar .button { min-height: 32px; margin-right: 4px; padding: 4px 14px; }
+.understood, .understood > [role="status"] { display: flex; align-items: center; min-width: 0; }
+.understood h1 { margin: 0 12px 0 10px; font-size: 1rem; line-height: 1.3; letter-spacing: 0; }
+.understood .button { flex: none; }
+/* What asks back, and the menus, begin where the field does. */
+.answered > .asking { padding: 20px 14px 0; }
+.answered > .asking > * { margin-inline: 0; }
+.answered .asked-back { margin-top: 0; }
+.answered .ask-card { margin-bottom: 30px; }
+.answered .ask-examples { justify-content: flex-start; margin-bottom: 30px; }
 .answered .pane-head > [role="status"] { flex: none; margin-right: 8px; }
 .answered .pane-head > [role="status"] + * { margin-right: auto; }
 .answered table { font-size: .95rem; }
@@ -99,9 +109,11 @@
 .bar i.below { background: var(--amber); }
 @media (max-width: 900px), (max-height: 560px) {
   .asking { padding: 22px 12px 0; }
-  .asking > h1 { font-size: 1.5rem; }
-  .answered, .answered > .pane { display: block; }
+  .asking h1 { font-size: 1.5rem; }
+  /* The page scrolls as a whole, and what is below the bar fills at least the rest of it. */
   .answered { overflow-y: auto; }
+  .answered > :not(.pane-head) { flex: 1 0 auto; }
+  .answered > .pane { display: block; }
 }
 @media (max-width: 460px) {
   /* The joining word and the button share a line, so that the condition below them gets the whole width. */
@@ -109,7 +121,9 @@
   .joint { padding-top: 7px; text-align: left; }
   .joint + * { grid-area: 2 / 1 / auto / -1; }
   .adding > span { display: none; }
-  .answered .switch .icon { display: none; }
+  .answered .switch .icon, .understood .mark { display: none; }
+  .understood h1 { margin-left: 0; }
+  .counting { min-height: 0; }
   /* The number has to be in view beside two groups, so the bar gives way. */
   .numbers th[scope="row"] { min-width: 0; }
   .numbers .measure { min-width: 100px; padding-left: 4px; }
