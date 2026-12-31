@@ -1,0 +1,93 @@
+/* The page of definitions: a list beside an endless canvas, with the details of what is selected */
+.definitions { --tie: #4f7480; }
+[data-theme="dark"] .definitions { --tie: #9dbbc6; }
+.definitions .toolbar { flex-wrap: nowrap; min-height: 58px; }
+.definitions .toolbar h1 { padding: 0 8px; font-size: 1.02rem; letter-spacing: 0; }
+.definitions .toolbar .hint { flex: 1 1 200px; line-height: 1.3; }
+.definitions .toolbar .hint .button { font-size: inherit; }
+.legend { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 0 8px; color: var(--muted); font-size: .87rem; white-space: nowrap; }
+
+/* The list */
+.terms { scroll-padding: 42px 0 84px; hyphens: auto; hyphenate-limit-chars: 14 4 4; }
+.terms h2 { position: sticky; top: -2px; z-index: 1; margin: 0 -8px; padding: 0 8px; background: var(--paper); font-size: .95rem; letter-spacing: 0; }
+/* The titles of the lists that follow wait at the bottom until it is their turn. */
+.terms h2:nth-of-type(2) { bottom: 18px; }
+.terms h2:nth-of-type(3) { bottom: -20px; }
+.terms h2 > * { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 4px 6px; border: 0; border-radius: 9px; background: none; font-weight: 650; text-align: left; }
+.terms h2 > button:hover { background: var(--raised); }
+.terms h2 .icon { color: var(--muted); }
+.terms h3 { padding: 10px 8px 4px; color: var(--muted); font-size: .87rem; }
+.terms ul { list-style: none; }
+.terms .hint { padding: 0 8px 6px; }
+.terms .entry { gap: 2px; }
+.terms .entry > button.term { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 6px; border: 0; border-radius: 9px; background: none; text-align: left; }
+.terms .entry > button[aria-current] { background: var(--accent-soft); color: var(--accent); }
+.terms .entry > button.unfold { flex: none; display: grid; place-items: center; width: 24px; min-height: 34px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); }
+.terms .leaf { flex: none; width: 24px; }
+
+/* The canvas */
+.diagram { overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+.diagram:active { cursor: grabbing; }
+.sheet { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.sheet[data-smooth="true"] { transition: transform .22s ease-out; }
+.sheet > * { position: absolute; }
+.sheet > svg { width: 1px; height: 1px; overflow: visible; }
+.frame { padding: 11px 20px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--paper) 65%, transparent); color: var(--muted); font-size: .9rem; font-weight: 600; }
+.line { fill: none; stroke: var(--tie); stroke-width: 1.5; }
+.is-kind .line { stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: .1 4.4; }
+.tip { fill: var(--tie); }
+:is(.is-kind .tip, .tip.is-kind) { fill: var(--raised); stroke: var(--tie); stroke-width: 1.4; stroke-linejoin: round; }
+.reach { fill: none; stroke: transparent; stroke-width: 14; }
+.tie-line:not(.is-kind) { cursor: pointer; }
+.link-name { transform: translate(-50%, -50%); padding: 0; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--paper) 65%, var(--raised)); color: var(--muted); font-size: 11px; font-weight: 600; line-height: 13px; white-space: pre; text-align: center; }
+.class-card { transform: translate(-50%, -50%); display: flex; align-items: center; padding: 0; border: 0; background: none; font-weight: 600; line-height: 1.02; }
+.class-card > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; stroke: currentColor; stroke-width: 1.5; }
+.class-card .icon { position: absolute; left: 9px; }
+.class-card span { position: relative; width: 100%; padding-left: 24px; white-space: pre; text-align: center; }
+/* The same ring as in Explore, three pixels away from the card */
+.class-card :is(.halo, .gap) { display: none; fill: none; }
+.class-card:is(.chosen, .pointed, .focused) :is(.halo, .gap) { display: inline; }
+.halo { stroke: var(--accent); stroke-width: 13.5; }
+.focused .halo { stroke: var(--ink); }
+.gap { stroke: var(--raised); stroke-width: 7.5; }
+.sheet .faded { opacity: .14; }
+.marked .line { stroke: var(--accent); stroke-width: 2; }
+.marked .tip { fill: var(--accent); }
+.marked:is(.is-kind .tip, .tip.is-kind) { fill: var(--raised); stroke: var(--accent); }
+.link-name.marked { color: var(--ink); }
+.tie-line:is(.chosen, .pointed, .focused):not(.is-kind) .line { stroke-width: 3; }
+.link-name:is(.chosen, .pointed, .focused) { z-index: 1; color: var(--ink); box-shadow: 0 0 0 2px var(--accent); }
+.link-name.focused { box-shadow: 0 0 0 2px var(--ink); }
+
+/* It gives way when it would lie on what it talks about. */
+.diagram ~ .readout.above { inset: 14px 14px auto; }
+
+/* The details of a class, a link or a rule */
+.term-details > .button { margin-top: 12px; }
+.term-details section { margin-top: 14px; padding-top: 8px; }
+.term-details h3 { min-height: 28px; }
+.term-rows { list-style: none; display: grid; gap: 2px; }
+.term-rows li { display: flex; align-items: center; gap: 9px; min-height: 30px; }
+.term-rows li > span:not(.mark) { flex: 1; min-width: 0; line-height: 1.35; }
+.term-rows .icon { flex: none; color: var(--muted); }
+.term-rows .mark .icon { color: inherit; }
+.term-rows b { color: var(--muted); font-size: .87rem; font-weight: 560; font-variant-numeric: tabular-nums; }
+.term-rows small { display: block; }
+/* The name of a link, and then the classes it leads to or comes from */
+.tie { display: flex; flex-wrap: wrap; align-items: center; gap: 0 9px; }
+.tie > .link { color: var(--ink); font-weight: 580; }
+.names { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.end { display: inline-flex; align-items: center; gap: 6px; }
+.said-by { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* On a narrow canvas the buttons are in one line, as on the map. EDGE in web/diagram.tsx leaves room for them. */
+@container (max-width: 600px) {
+  .definitions .canvas-tools { grid-auto-flow: column; }
+  .definitions .canvas-help { left: 12px; top: 60px; width: min(330px, calc(100% - 24px)); }
+}
+@media (max-width: 900px) {
+  /* Details come from below, so that what they are about can still be seen. */
+  .explore.definitions { grid-template-rows: minmax(0, 1fr) auto; }
+  .explore.definitions > .details { display: block; width: auto; max-height: 45dvh; border: solid var(--strong-line); border-width: 1px 0 0; box-shadow: var(--shadow); }
+  .definitions:has(> .details) .toolbar { display: none; }
+}

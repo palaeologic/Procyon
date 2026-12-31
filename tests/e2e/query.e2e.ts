@@ -101,8 +101,8 @@ test("a long query can be stopped, and doesn't hold up anything else", async ({ 
   await ask(page, ENDLESS);
   await expect(answer(page)).toContainText("Running…");
   await go(page, "Definitions");
-  await page.getByRole("region", { name: "Classes" }).getByRole("button", { name: "Target", exact: true }).click();
-  await expect(details(page)).toContainText("records you can see");
+  await page.getByRole("region", { name: "Classes" }).getByRole("button", { name: /^Target/ }).click();
+  await expect(details(page)).toContainText("Browse 24 records");
   await go(page, "Query");
   await expect(answer(page)).toContainText("Running…");
   await page.getByRole("button", { name: "Stop" }).click();

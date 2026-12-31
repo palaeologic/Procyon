@@ -346,8 +346,6 @@ tr[aria-current] { background: var(--accent-soft); }
 .page { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 30px clamp(18px, 5vw, 64px) 60px; }
 .page > * { max-width: 1020px; }
 .page > section { margin-top: 26px; }
-.with-details { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-.with-details > .details { width: var(--right); }
 .empty { margin-top: 26px; display: grid; justify-items: start; gap: 10px; color: var(--muted); }
 .words { margin-top: 22px; }
 .words .row { flex-wrap: nowrap; margin-top: 5px; }
@@ -395,10 +393,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
 .picker { margin-top: 9px; }
 .picker > input { display: block; width: 100%; margin-top: 4px; }
 .picker-list { max-height: 220px; overflow-y: auto; margin-top: 4px; }
-.schema-map { margin-top: 20px; }
-.schema-drawing { position: relative; height: min(52vh, 460px); border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
-.schema-map figcaption { margin-top: 6px; color: var(--muted); font-size: .87rem; }
-.schema-map .icon { vertical-align: -2px; }
 .stack { display: grid; gap: 10px; justify-items: start; }
 .stack > *, .stack label { width: 100%; }
 .stack > .button, .stack > .switch { width: auto; }
@@ -432,7 +426,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
 @media (max-width: 900px) {
   .panels { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 8px; background: var(--paper); border-bottom: 1px solid var(--line); }
   .panels button { flex: 1 1 auto; justify-content: center; gap: 5px; padding: 6px 4px; }
-  .explore, .explore[data-folded], .with-details { grid-template-columns: minmax(0, 1fr); }
+  .explore, .explore[data-folded] { grid-template-columns: minmax(0, 1fr); }
   .explore:not(.first) > * { display: none; }
   .fold { display: none; }
   .search .aside, .start .aside { display: none; }
@@ -448,7 +442,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radi
   .classes { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .explore[data-panel="search"] > .search, .explore[data-panel="graph"] > .workspace { display: flex; }
   .explore[data-panel="details"] > .details { display: block; width: auto; }
-  .with-details > .details { position: fixed; width: auto; inset: auto 0 0; max-height: 45dvh; border-top: 1px solid var(--strong-line); box-shadow: var(--shadow); z-index: 6; }
   .top { flex-wrap: wrap; gap: 2px; padding: 6px 8px; }
   .brand { margin-right: auto; font-size: 1.05rem; }
   .top nav button { padding: 6px 11px; }

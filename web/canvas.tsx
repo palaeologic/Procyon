@@ -91,7 +91,7 @@ export function iconImage(name: keyof typeof ICONS, color: string): string {
 
 let pen: CanvasRenderingContext2D | null | undefined;
 /** How wide a name is in the font of the canvas. Without a browser, about as wide. */
-function widthOf(text: string, size: number): number {
+export function widthOf(text: string, size: number): number {
   if (pen === undefined) pen = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   if (!pen) return text.length * size * 0.56;
   pen.font = `600 ${size}px ${FONT}`;

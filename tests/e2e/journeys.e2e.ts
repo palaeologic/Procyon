@@ -53,8 +53,8 @@ test("a class and its relationships can be found and read in at most eight steps
   await as("Reader");
   const hands = new Hands();
   await hands.click(section(page, "Definitions"));
-  await hands.click(page.getByRole("region", { name: "Classes" }).getByRole("button", { name: "Target", exact: true }));
-  await expect(details(page)).toContainText("24 records you can see.");
+  await hands.click(page.getByRole("region", { name: "Classes" }).getByRole("button", { name: /^Target/ }));
+  await expect(details(page).getByRole("button", { name: "Browse 24 records" })).toBeVisible();
   await expect(details(page)).toContainText("Recorded receptor link");
   expect(hands.count).toBeLessThanOrEqual(8);
   // Nothing on this page can change a definition.
@@ -267,7 +267,8 @@ test("a release or rollback arrives while someone is exploring, and their steps 
 test("steward proposals leave the definitions alone and give a file to review", async ({ page, as }) => {
   await as("Reviewer");
   await section(page, "Definitions").click();
-  await page.getByRole("region", { name: "Links and attributes" }).getByRole("button", { name: "Catalogued in" }).click();
+  await page.getByRole("button", { name: /^Links and attributes/ }).click();
+  await page.getByRole("region", { name: "Links and attributes" }).getByRole("button", { name: /^Catalogued in/ }).click();
   await details(page).getByRole("button", { name: "Suggest a change" }).click();
   await page.getByLabel("New text").fill("Listed in");
   await page.getByLabel("Why").fill("Matches the wording our curators use.");

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ClassTerm, Item, RelationshipTerm } from "../contract/explorer";
 import type { Origin } from "./data";
-import { ALL, endsOf, FEW, openAtFirst, pick, readOntology, rowsOf, search, wayTo } from "./ontology";
+import { ALL, endsOf, FEW, marksOf, openAtFirst, pick, readOntology, rowsOf, search, tiesOf, wayTo } from "./ontology";
 
 const item = (id: string, category: Item["category"], label = id): Item => ({ id, label, category, typeLabel: "", graph: "definitions" });
 const term = (id: string, broader: string[] = [], records = 0, label = id): ClassTerm => ({ item: item(id, "class", label), broader, records });
@@ -111,5 +111,27 @@ describe("what is drawn", () => {
     search(ontology.classes.values(), "k1");
     expect(performance.now() - start).toBeLessThan(500);
     expect(rows).toHaveLength(61);
+  });
+});
+
+describe("what is marked", () => {
+  const relationships = [link("acts on", ["Molecule"], ["Cell"]), link("activates", [], [], ["acts on"]), link("grows into", ["Cell"], ["Cell"]), link("name", ["Cell"], [], [], true), link("same")];
+  const ontology = readOntology({ classes: [term("Cell"), term("TCell", ["Cell", "Gone"]), term("Molecule"), term("Site")], relationships }, []);
+  const ties = tiesOf(ontology, new Set(["Cell", "TCell", "Molecule", "Site"])), marks = (selected?: string) => { const found = marksOf(ontology, ties, selected); return found && [[...found.chosen], [...found.ids]]; };
+
+  test("draws kinds and links between the classes that are there, and no attributes", () => {
+    expect(ties.map(({ id }) => id)).toEqual(["TCell Cell", "acts on Molecule Cell", "grows into Cell Cell"]);
+    expect(tiesOf(ontology, new Set(["TCell", "Molecule"]))).toEqual([]);
+  });
+
+  test("a class with its links and the classes at their ends", () => {
+    expect(marks("Cell")).toEqual([["Cell"], ["Cell", "TCell Cell", "TCell", "acts on Molecule Cell", "Molecule", "grows into Cell Cell"]]);
+    expect(marks("Site")).toEqual([["Site"], ["Site"]]);
+  });
+
+  test("a link in every place, or where the broader one is, or nothing", () => {
+    expect(marks("acts on")).toEqual([["acts on Molecule Cell"], ["acts on Molecule Cell", "Molecule", "Cell"]]);
+    expect(marks("activates")).toEqual(marks("acts on"));
+    expect([marks("same"), marks("name"), marks("a rule"), marks()]).toEqual([undefined, undefined, undefined, undefined]);
   });
 });

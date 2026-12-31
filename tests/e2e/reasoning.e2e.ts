@@ -65,9 +65,12 @@ test("\"Why?\" leads from a conclusion down to the recorded facts, one step at a
 
 test("a class that follows from a definition counts, and leads to its definition", async ({ page }) => {
   await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Definitions" }).click();
+  await page.getByRole("button", { name: /^Rules/ }).click();
   await page.getByRole("region", { name: "Rules" }).getByRole("button", { name: /Whatever is a T cell and expresses CD4 is a Helper T cell/ }).click();
-  await expect(details(page).getByRole("listitem")).toHaveText([/Definition of Helper T cell.*Concludes.*Helper T cell/]);
-  await page.getByRole("region", { name: "Classes" }).getByRole("row", { name: /^Helper T cell/ }).getByRole("button", { name: "1", exact: true }).click();
+  await expect(details(page)).toContainText(/What it adds\s*Helper T cell/);
+  await details(page).getByRole("button", { name: "Helper T cell", exact: true }).click();
+  await expect(details(page)).toContainText(/Rules that add it\s*Definition of Helper T cell/);
+  await details(page).getByRole("button", { name: "Browse 1 record" }).click();
   await results(page).getByRole("button", { name: /^Th1 cell Helper T cell/ }).click();
   await expect(details(page).getByRole("heading", { name: "Th1 cell" })).toBeVisible();
 });

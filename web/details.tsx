@@ -4,7 +4,7 @@ import { useAnswer, useData } from "./data";
 import { useExplorer, type Selection } from "./explorer";
 import { Button, Copy, Icon, KindTag, ListState, Mark, Source, type IconName } from "./parts";
 import { from, moment, NOTES, number, plural } from "./words";
-import { ProposeButton } from "./propose";
+import { Definition } from "./term";
 import { contents, isItem, nameOf, opened, planFor, stopsOf, type Path, type Plan } from "./workspace";
 
 /** Beside the definitions, a record that was selected on the graph would be out of place. */
@@ -37,12 +37,12 @@ function Selected({ selection }: { selection: Selection }) {
   return selection.item.category === "entity" ? <RecordDetails item={selection.item}/> : <Definition item={selection.item}/>;
 }
 
-function Section({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
+export function Section({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
   return <section><h3>{title}{note}</h3>{children}</section>;
 }
 
 /** A name that opens what it names. */
-function ItemLink({ item }: { item: Item }) {
+export function ItemLink({ item }: { item: Item }) {
   const { follow } = useExplorer();
   return <button type="button" className="link" onClick={() => follow({ kind: "item", item })}>{item.label}</button>;
 }
@@ -56,7 +56,7 @@ export function Statement({ fact, plain = false }: { fact: Fact; plain?: boolean
 
 const NOTE_ICONS: Record<Note["reason"], IconName> = { missing: "info", repeated: "info", uncertain: "warning", limit: "info", contradiction: "warning", other: "info" };
 
-function Notes({ notes }: { notes: Note[] }) {
+export function Notes({ notes }: { notes: Note[] }) {
   const { graphs } = useData();
   return notes.map(({ reason, text, graph }) => <p key={graph + reason + text} className={`note ${reason}`}>
     <Icon name={NOTE_ICONS[reason]} size={16}/><span><b>{NOTES[reason]}.</b> {text} <small>{from(graphs, graph)}</small></span></p>);
@@ -231,27 +231,6 @@ function Why({ fact }: { fact: Fact }) {
         <code>{proof.fingerprint}</code><Copy text={proof.fingerprint} label="Copy"/></details>
     </>}
     <ListState pages={answer} what="the explanation"/>
-  </>;
-}
-
-const TITLES = { entity: "Record", class: "Class", relationship: "Relationship", rule: "Rule" };
-
-export function Definition({ item }: { item: Item }) {
-  const { graphs, can, types } = useData();
-  const answer = useAnswer("definitions", { id: item.id, limit: 100 });
-  const known = answer.last?.data?.item ?? item;
-  const facts = answer.all.flatMap(page => page.data?.facts ?? []);
-  const count = types.find(type => type.item.id === item.id)?.count ?? 0;
-  return <>
-    <p className="eyebrow">{TITLES[known.category]}</p>
-    <h2>{known.label}</h2>
-    {known.description && <p>{known.description}</p>}
-    {known.category === "class" && <p className="hint">{plural(count, "record")} you can see.</p>}
-    <Notes notes={answer.last?.data?.notes ?? []}/>
-    <p><Source graphs={graphs} id={known.graph} kind="Original"/></p>
-    {facts.length > 0 && <Section title="How it fits in"><ul className="list">{facts.map(fact => <li key={fact.id}><Statement fact={fact}/></li>)}</ul></Section>}
-    <ListState pages={answer} what="this definition"/>
-    {can("propose") && known.category !== "rule" && <ProposeButton item={known} facts={facts}/>}
   </>;
 }
 

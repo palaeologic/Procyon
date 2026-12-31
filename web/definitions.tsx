@@ -1,106 +1,173 @@
-import cytoscape, { type Core } from "cytoscape";
-import { useEffect, useMemo, useRef } from "react";
-import type { Item, Outputs } from "../contract/explorer";
-import { cardOf, fitGraph, sheet } from "./canvas";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { Item, RelationshipTerm } from "../contract/explorer";
 import { useAnswer, useData } from "./data";
+import "./definitions.css";
+import { Details, isTerm } from "./details";
+import { Diagram } from "./diagram";
 import { useExplorer } from "./explorer";
-import { arrange, type Pair } from "./layout";
-import { Button, Icon, ItemRow, ListState, Mark } from "./parts";
-import { number, plural, shorten } from "./words";
+import { ALL, endsOf, openAtFirst, pick, readOntology, rowsOf, search, wayTo, type Ontology, type Section } from "./ontology";
+import { Button, Icon, ListState, Mark } from "./parts";
+import { TermsContext } from "./term";
+import { number } from "./words";
 
-type Schema = Outputs["schema"];
+/** As many lines of the tree are open at first. */
+const OPEN = 60;
 
-/** What the words in the data mean. For reading only: nothing on this page can change anything. */
-export function Definitions({ dark, browse }: { dark: boolean; browse: (type: string) => void }) {
-  const { lookOf } = useData();
-  const { show, selection } = useExplorer();
-  const answer = useAnswer("schema", {});
-  const schema = answer.last?.data;
-  const pick = (item: Item) => show({ kind: "item", item });
-  const current = selection?.kind === "item" ? selection.item.id : undefined;
-  if (!schema) return <main className="page" id="main"><h1>Definitions</h1><ListState pages={answer} what="definitions"/></main>;
-  if (!schema.classes.length) return <main className="page" id="main"><h1>Definitions</h1><p>There are no definitions you can see.</p></main>;
-  const name = (id: string) => schema.classes.find(({ item }) => item.id === id)?.item.label ?? schema.relationships.find(({ item }) => item.id === id)?.item.label ?? "";
-  const ends = (ids: string[]) => ids.map(name).join(" or ") || "anything";
-  return <main className="page definitions" id="main">
-    <h1>Definitions</h1>
-    <p className="lead">What the classes and links in this data mean, and which rules calculate new facts.</p>
-    <SchemaMap schema={schema} dark={dark} current={current} pick={pick}/>
-    <section aria-label="Classes"><h2>Classes</h2><table><thead><tr><th scope="col">Class</th><th scope="col">Kind of</th><th scope="col">Records you can see</th></tr></thead>
-      <tbody>{schema.classes.map(({ item, broader, records }) => <tr key={item.id} aria-current={current === item.id || undefined}>
-        <td><span className="named"><Mark look={lookOf({ ...item, category: "entity", type: item.id })} size={24}/><button type="button" className="cell" onClick={() => pick(item)}>{item.label}</button></span></td>
-        <td>{broader.map(name).join(", ")}</td><td>{records ? <Button kind="text" label={number(records)} title={`Browse ${plural(records, "record")}`} onClick={() => browse(item.id)}/> : "None"}</td></tr>)}</tbody></table></section>
-    <section aria-label="Links and attributes"><h2>Links and attributes</h2><table><thead><tr><th scope="col">Name</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Kind of</th><th scope="col">Links you can see</th></tr></thead>
-      <tbody>{schema.relationships.map(({ item, from, to, broader, links, literal }) => <tr key={item.id} aria-current={current === item.id || undefined}>
-        <td><button type="button" className="cell" onClick={() => pick(item)}>{item.label}</button></td><td>{ends(from)}</td><td>{literal ? "a value" : ends(to)}</td>
-        <td>{broader.map(name).join(", ")}</td><td>{literal ? "" : links ? number(links) : "None"}</td></tr>)}</tbody></table></section>
-    <Rules current={current} pick={pick}/>
-  </main>;
+/** What the words in the data mean. For reading only: nothing on this page can change anything. `find` is what to look for at first. */
+export function Definitions({ dark, browse, find = "" }: { dark: boolean; browse: (type: string) => void; find?: string }) {
+  const { origins } = useData();
+  const { show, selection, close } = useExplorer();
+  const answer = useAnswer("schema", {}), schema = answer.last?.data;
+  const ontology = useMemo(() => schema && readOntology(schema, origins), [schema, origins]);
+  const terms = useMemo(() => ({ ontology, browse }), [ontology, browse]);
+  const [folded, setFolded] = useState(false);
+  /** On a narrow screen the list and the graph take turns. */
+  const [panel, setPanel] = useState<"search" | "graph">(find ? "search" : "graph");
+  const selected = isTerm(selection) && selection?.kind === "item" ? selection.item.id : undefined;
+  // A small ontology stays as it is, whatever is selected.
+  const isLarge = !!ontology && ontology.classes.size > ALL, centre = isLarge ? selected : undefined;
+  const drawn = useMemo(() => ontology && pick(ontology, centre), [ontology, centre]);
+  if (!ontology || !drawn) return <main className="page" id="main"><h1>Definitions</h1><ListState pages={answer} what="definitions"/></main>;
+  if (!ontology.classes.size) return <main className="page" id="main"><h1>Definitions</h1><p>There are no definitions you can see.</p></main>;
+  const choose = (item: Item) => show({ kind: "item", item });
+  return <TermsContext value={terms}>
+    <nav className="panels" aria-label="Panels">{([["search", "List", "table"], ["graph", "Graph", "explore"]] as const).map(([key, label, icon]) =>
+      <button key={key} type="button" aria-current={panel === key ? "true" : undefined} onClick={() => setPanel(key)}><Icon name={icon}/>{label}</button>)}</nav>
+    <div className="explore definitions" data-panel={panel} data-folded={folded || undefined}>
+      <Panel ontology={ontology} selected={selected} choose={choose} find={find} reveal={() => { setFolded(false); setPanel("search"); }}/>
+      <main className="workspace" id="main" aria-label="Definitions" tabIndex={-1}>
+        <div className="toolbar">
+          <span className="fold"><Button icon="panel" label={folded ? "Show the list of classes, links and rules" : "Hide the list of classes, links and rules"} hideLabel kind="quiet" pressed={!folded} onClick={() => setFolded(!folded)}/></span>
+          <h1>{drawn.around ? `Around ${drawn.around.label}` : "Classes and their links"}</h1>
+          {isLarge && <p className="hint">{!drawn.around ? `The ${number(drawn.ids.size)} classes with the most records, of ${number(ontology.classes.size)}. Select any class to see what is around it.`
+            : <>{drawn.left > 0 && `${number(drawn.left)} more kinds are in the list. `}<Button label="Show the overview" kind="text" onClick={close}/></>}</p>}
+          <span className="spacer"/>
+          <span className="legend"><svg width="30" height="12" aria-hidden="true" className="is-kind"><path className="line" d="M1 6H18"/><path className="tip" d="M28 6L18 1V11Z"/></svg>Kind of</span>
+          <span className="legend"><svg width="30" height="12" aria-hidden="true"><path className="line" d="M1 6H20"/><path className="tip" d="M28 6L19 1.5V10.5Z"/></svg>Link</span>
+        </div>
+        <Diagram ontology={ontology} ids={drawn.ids} selected={selected} dark={dark} choose={choose}/>
+      </main>
+      <Details terms/>
+    </div>
+  </TermsContext>;
 }
 
-function Rules({ current, pick }: { current?: string; pick: (item: Item) => void }) {
-  const { lookOf } = useData();
-  const found = useAnswer("search", { text: "", category: "rule", limit: 50 });
-  const rules = found.all.flatMap(page => page.data?.items ?? []);
-  if (found.last?.complete && !rules.length) return null;
-  return <section aria-label="Rules"><h2>Rules</h2><p className="hint">Rules are applied when data is released. Every fact they add is marked Calculated and explains itself.</p>
-    <div className="cards">{rules.map(rule => <ItemRow key={rule.id} item={{ ...rule, typeLabel: rule.description ?? rule.typeLabel }} lookOf={lookOf} current={current === rule.id} onClick={() => pick(rule)}/>)}</div>
-    <ListState pages={found} what="rules"/></section>;
-}
+/** One search for everything, and below it the classes as a tree, the links and the rules. */
+function Panel({ ontology, selected, choose, find, reveal }: { ontology: Ontology; selected?: string; choose: (item: Item) => void; find: string; reveal: () => void }) {
+  const [text, setText] = useState(find);
+  const [lists, setLists] = useState({ classes: true, links: false, rules: false });
+  const [open, setOpen] = useState(() => openAtFirst(ontology, OPEN));
+  const input = useRef<HTMLInputElement>(null), body = useRef<HTMLDivElement>(null);
+  const isLooking = !!text.trim();
+  const found = useMemo(() => isLooking ? { classes: search(ontology.classes.values(), text), links: search(ontology.links.values(), text) } : undefined, [ontology, text, isLooking]);
+  const rules = useAnswer("search", { text, category: "rule", limit: 50 }, text ? 180 : 0), rulesFound = rules.all.flatMap(page => page.data?.items ?? []);
 
-/** More than this many classes, each with its links, is a picture nobody can read. */
-const DRAWN = 40;
-
-/** Classes and the links between them. The tables below hold the same, so this is hidden from screen readers. */
-function SchemaMap({ schema: whole, dark, current, pick }: { schema: Schema; dark: boolean; current?: string; pick: (item: Item) => void }) {
-  const { lookOf } = useData();
-  const schema = useMemo(() => ({ ...whole, classes: [...whole.classes].sort((a, b) => b.records - a.records).slice(0, DRAWN) }), [whole]);
-  const box = useRef<HTMLDivElement>(null);
-  const graph = useRef<Core | undefined>(undefined);
-  const latest = useRef(pick);
-  latest.current = pick;
-  const edges = useMemo(() => {
-    const known = new Set(schema.classes.map(({ item }) => item.id));
-    return [
-      ...schema.classes.flatMap(({ item, broader }) => broader.map(to => ({ id: `${item.id} ${to}`, item: undefined, from: item.id, to, label: "Kind of", broader: true }))),
-      ...schema.relationships.flatMap(({ item, from, to }) => from.flatMap(a => to.map(b => ({ id: `${item.id} ${a} ${b}`, item, from: a, to: b, label: item.label, broader: false })))),
-    ].filter(({ from, to }) => known.has(from) && known.has(to));
-  }, [schema]);
-
+  // What is selected on the canvas is shown here too, with everything above it open.
   useEffect(() => {
-    const cy = graph.current = cytoscape({ container: box.current, elements: [], layout: { name: "preset" }, minZoom: 0.2, maxZoom: 2, userZoomingEnabled: false, boxSelectionEnabled: false, autounselectify: true });
-    const watch = new ResizeObserver(() => { cy.resize(); fitGraph(cy, false); });
-    watch.observe(box.current!);
-    return () => { watch.disconnect(); cy.destroy(); };
+    if (!selected || isLooking) return;
+    if (ontology.classes.has(selected)) {
+      const way = wayTo(ontology, selected).slice(0, -1);
+      setOpen(old => new Set([...old, ...way.map((_, i) => way.slice(0, i + 1).join(" "))]));
+    }
+    setLists(old => ({ ...old, classes: old.classes || ontology.classes.has(selected), links: old.links || ontology.links.has(selected) }));
+    const timer = setTimeout(() => body.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }));
+    return () => clearTimeout(timer);
+  }, [ontology, selected, isLooking]);
+  useEffect(() => { if (text) body.current?.scrollTo(0, 0); }, [text]);
+  const latest = useRef(reveal);
+  latest.current = reveal;
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "/" || event.target instanceof HTMLElement && event.target.closest("input, textarea, select, dialog")) return;
+      event.preventDefault();
+      latest.current();
+      setTimeout(() => input.current?.focus());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
-  useEffect(() => {
-    const cy = graph.current!;
-    const ids = schema.classes.map(({ item }) => item.id);
-    const pairs = edges.map(({ from, to }): Pair => [from, to]);
-    const busiest = [...ids].sort((a, b) => pairs.filter(pair => pair.includes(b)).length - pairs.filter(pair => pair.includes(a)).length)[0];
-    // More room than between records, because here every link shows its name.
-    const positions = new Map([...arrange("radial", busiest, ids, pairs)].map(([id, { x, y }]) => [id, { x: x * 1.6, y: y * 1.12 }]));
-    cy.style([...sheet(dark), { selector: "edge", style: {
-      "label": "data(label)", "font-size": 10.5, "color": dark ? "#c9d8de" : "#36505c", "font-family": "system-ui, sans-serif", "text-wrap": "wrap", "text-max-width": "110px",
-      "text-background-color": dark ? "#10222b" : "#ffffff", "text-background-opacity": 0.92, "text-background-padding": "3px", "control-point-step-size": 62, "loop-direction": "-45deg", "loop-sweep": "50deg",
-    } }, { selector: "edge.broader", style: { "line-style": "dotted", "label": "" } }]);
-    cy.batch(() => {
-      cy.elements().remove();
-      cy.add([
-        ...schema.classes.map(({ item }) => ({ group: "nodes" as const, position: { ...positions.get(item.id)! }, data: cardOf(item, lookOf({ ...item, category: "entity", type: item.id }), dark) })),
-        ...edges.map(({ id, from, to, label, broader }) => ({ group: "edges" as const, classes: broader ? "broader" : "", data: { id: "f:" + id, source: "n:" + from, target: "n:" + to, label: shorten(label, 40), color: dark ? "#8ea9b4" : "#6b8894" } })),
-      ]);
-    });
-    cy.removeListener("tap");
-    cy.on("tap", "node", event => { const found = schema.classes.find(({ item }) => "n:" + item.id === event.target.id()); if (found) latest.current(found.item); });
-    cy.on("tap", "edge", event => { const found = edges.find(({ id }) => "f:" + id === event.target.id()); if (found?.item) latest.current(found.item); });
-    fitGraph(cy, false);
-  }, [schema, edges, lookOf, dark]);
-  useEffect(() => {
-    const cy = graph.current!;
-    cy.elements(".selected").removeClass("selected");
-    if (current) cy.elements().filter(element => element.id() === "n:" + current || element.id().startsWith(`f:${current} `)).addClass("selected");
-  }, [current, schema, dark]);
-  return <figure className="schema-map"><div ref={box} className="schema-drawing" aria-hidden="true"/><figcaption><Icon name="info" size={14}/> Select a class or link to read about it. Dotted lines mean “kind of”.
-    {whole.classes.length > DRAWN && ` These are the ${DRAWN} classes with the most records. The table has all ${number(whole.classes.length)}.`}</figcaption></figure>;
+  const toggle = (path: string) => setOpen(old => { const next = new Set(old); if (!next.delete(path)) next.add(path); return next; });
+  const list = (key: keyof typeof lists, title: string, count: number | undefined, content: ReactNode) =>
+    <Fold title={title} count={count} open={isLooking || lists[key]} toggle={isLooking ? undefined : () => setLists(old => ({ ...old, [key]: !old[key] }))}>{content}</Fold>;
+  const row = { selected, choose }, all = found ? found.classes.length + found.links.length + (rules.last?.total ?? rulesFound.length) : 0;
+  return <aside className="search" aria-label="Classes, links and rules">
+    <div className="search-top"><div className="search-bar" role="search"><Icon name="search"/>
+      <input ref={input} type="search" aria-label="Find classes, links and rules" placeholder="Class, link or rule" value={text} maxLength={96} autoComplete="off" spellCheck={false} onChange={event => setText(event.target.value)}
+        onKeyDown={event => { const [first] = [...found?.classes ?? [], ...found?.links ?? []]; if (event.key === "Enter" && first) choose(first.item); }}/></div></div>
+    <div className="scrolls terms" ref={body} onKeyDown={onArrow}>
+      {found ? <>
+        <div className="count"><p role="status">{all ? `${number(all)} found` : rules.loading ? "Looking…" : "Nothing found"}</p>
+          <Button label="Clear search" kind="text" onClick={() => setText("")}/></div>
+        {!all && !rules.loading && <p className="nothing">Check the spelling, or try a part of the name.</p>}
+        {found.classes.length > 0 && list("classes", "Classes", found.classes.length, <Shortened items={found.classes}>{({ item }) => <ClassRow key={item.id} ontology={ontology} id={item.id} detail {...row}/>}</Shortened>)}
+        {found.links.length > 0 && list("links", "Links and attributes", found.links.length, <Shortened items={found.links}>{link => <LinkRow key={link.item.id} ontology={ontology} link={link} detail {...row}/>}</Shortened>)}
+      </> : <>
+        {list("classes", "Classes", ontology.classes.size, ontology.sections.map(section => <Group key={section.title ?? ""} section={section}><Tree ontology={ontology} section={section} open={open} toggle={toggle} {...row}/></Group>))}
+        {list("links", "Links and attributes", ontology.links.size, <>{ontology.sections.filter(({ links }) => links.length).map(section => <Group key={section.title ?? ""} section={section}><Shortened items={section.links}>{link => <LinkRow key={link.item.id} ontology={ontology} link={link} {...row}/>}</Shortened></Group>)}
+          {ontology.loose.length > 0 && <Group section={{ title: "Between any records" }}><Shortened items={ontology.loose}>{link => <LinkRow key={link.item.id} ontology={ontology} link={link} {...row}/>}</Shortened></Group>}</>)}
+      </>}
+      {(rulesFound.length > 0 || !isLooking && !rules.last?.complete) && list("rules", "Rules", rules.last?.total, <>
+        {!isLooking && <p className="hint">Rules add facts when data is released. Each of these facts is marked Calculated and explains itself.</p>}
+        <ul>{rulesFound.map(rule => <li key={rule.id} className="entry"><button type="button" aria-current={rule.id === selected || undefined} onClick={() => choose(rule)}><Icon name="rule" size={16}/><span>{rule.label}{rule.description && <small>{rule.description}</small>}</span></button></li>)}</ul>
+        <ListState pages={rules} what="rules"/></>)}
+    </div>
+  </aside>;
+}
+
+/** A list that can be opened. Its title stays in view, also when the lists above it are long. */
+function Fold({ title, count, open, toggle, children }: { title: string; count?: number; open: boolean; toggle?: () => void; children: ReactNode }) {
+  const id = useId();
+  return <><h2>{toggle ? <button type="button" aria-expanded={open} aria-controls={id} onClick={toggle}><Icon name={open ? "unfolded" : "right"} size={15}/>{title}{count !== undefined && <small>{number(count)}</small>}</button>
+    : <span>{title}{count !== undefined && <small>{number(count)}</small>}</span>}</h2>
+    <div id={id} role="region" aria-label={title} hidden={!open}>{open && children}</div></>;
+}
+
+function Group({ section: { title }, children }: { section: Pick<Section, "title">; children: ReactNode }) {
+  return <>{title && <h3>{title}</h3>}{children}</>;
+}
+
+/** More lines than anyone reads take long to draw, so the rest waits for a click. */
+function Shortened<T>({ items, children }: { items: T[]; children: (item: T) => ReactNode }) {
+  const [most, setMost] = useState(200);
+  return <><ul>{items.slice(0, most).map(children)}</ul>{items.length > most && <Button label={`Show ${number(Math.min(200, items.length - most))} more`} kind="text" onClick={() => setMost(most + 200)}/>}</>;
+}
+
+interface RowProps { ontology: Ontology; selected?: string; choose: (item: Item) => void }
+function Tree({ ontology, section, open, toggle, ...row }: RowProps & { section: Section; open: ReadonlySet<string>; toggle: (path: string) => void }) {
+  return <ul>{rowsOf(ontology, section.top, open).map(({ path, term, level, open }) => <ClassRow key={path} ontology={ontology} id={term.item.id} level={level} open={open} toggle={() => toggle(path)} {...row}/>)}</ul>;
+}
+
+/** `detail` says what tells it apart from others, for a list in which the classes around it aren't there. */
+function ClassRow({ ontology, id, level = 0, open, toggle, detail, selected, choose }: RowProps & { id: string; level?: number; open?: boolean; toggle?: () => void; detail?: boolean }) {
+  const { lookOf } = useData();
+  const { item, broader, records } = ontology.classes.get(id)!;
+  const above = broader.flatMap(id => ontology.classes.get(id)?.item.label ?? []).join(", ");
+  return <li className="entry" aria-level={level + 1} style={{ paddingLeft: Math.min(level, 5) * 13 + Math.max(level - 5, 0) * 4 }}>
+    {toggle && (open === undefined ? <span className="leaf"/> : <button type="button" className="unfold" aria-expanded={open} aria-label={`Kinds of ${item.label}`} onClick={toggle}><Icon name={open ? "unfolded" : "right"} size={14}/></button>)}
+    <button type="button" className="term" aria-current={id === selected || undefined} onClick={() => choose(item)}><Mark look={lookOf({ ...item, category: "entity", type: id })} size={24}/>
+      <span>{item.label}{detail && <small>{[above && `Kind of ${above}`, ontology.home.get(id)?.title].filter(Boolean).join(" · ")}</small>}</span>
+      {records > 0 && <b>{number(records)}<span className="unseen"> records</span></b>}</button></li>;
+}
+
+function LinkRow({ ontology, link, detail, selected, choose }: RowProps & { link: RelationshipTerm; detail?: boolean }) {
+  const { item, literal, links, holds } = link, { from, to } = endsOf(ontology, link);
+  const names = (ids: string[]) => ids.map(id => ontology.classes.get(id)?.item.label).filter(Boolean).join(" or ");
+  const start = names(from), end = literal ? holds ?? "text" : names(to), title = detail && ontology.sections.length > 1 && ontology.home.get(item.id)?.title;
+  return <li className="entry"><button type="button" className="term" aria-current={item.id === selected || undefined} onClick={() => choose(item)}><Icon name={literal ? "table" : "out"} size={16}/>
+    <span>{item.label}<small>{literal ? [start, end].filter(Boolean).join(" · ") : start || end ? `${start || "Anything"} → ${end || "anything"}` : "Between any records"}{title && ` · ${title}`}</small></span>
+    {links > 0 && <b>{number(links)}<span className="unseen"> links</span></b>}</button></li>;
+}
+
+/** Arrow keys go from line to line, and to the right and left they open and close one. */
+function onArrow(event: KeyboardEvent<HTMLElement>) {
+  const here = (event.target as HTMLElement).closest<HTMLElement>(".entry, h2");
+  if (!here || !/^Arrow/.test(event.key)) return;
+  const all = [...event.currentTarget.querySelectorAll<HTMLElement>(".entry, h2")], place = all.indexOf(here), fold = here.querySelector<HTMLElement>("[aria-expanded]");
+  const go = (to?: HTMLElement) => to?.querySelector<HTMLElement>(".term, h2 > button")?.focus();
+  if (event.key === "ArrowDown") go(all[place + 1]);
+  else if (event.key === "ArrowUp") go(all[place - 1]);
+  else if (fold && fold.getAttribute("aria-expanded") === String(event.key === "ArrowLeft")) fold.click();
+  else if (event.key === "ArrowRight") go(all[place + 1]);
+  else { const level = Number(here.ariaLevel); go(all.slice(0, place).findLast(one => one.matches("h2") || Number(one.ariaLevel) < level)); }
+  event.preventDefault();
 }

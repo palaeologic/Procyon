@@ -53,8 +53,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Add an attribute", exact: true }).click();
     await check(page, "ask");
     await section(page, "Definitions").click();
-    await page.getByRole("region", { name: "Classes" }).getByRole("button", { name: "Target", exact: true }).click();
-    await expect(details(page)).toContainText("records you can see");
+    await page.getByRole("region", { name: "Classes" }).getByRole("button", { name: /^Target/ }).click();
+    await expect(details(page)).toContainText("Suggest a change");
     await check(page, "definitions");
     await section(page, "Saved views").click();
     await check(page, "saved views");
@@ -211,6 +211,10 @@ for (const font of ["the system's font", "a wide font"]) test(`nothing is cut of
   for (const name of ["Ask", "Definitions", "Saved views"]) {
     await section(page, name).click();
     expect(await wide()).toBeLessThanOrEqual(320);
+    if (name !== "Definitions") continue;
+    await panel(page, "List").click();
+    await page.getByRole("region", { name: "Classes" }).getByRole("button", { name: /^Target/ }).click();
+    expect(await wide()).toBeLessThanOrEqual(320);
   }
 });
 
@@ -219,9 +223,15 @@ test("every control is at least 24 by 24 pixels, or a link within text", async (
   await page.getByRole("button", { name: /Try Target 014/ }).click();
   await details(page).getByRole("button", { name: /^Recorded receptor link/ }).click();
   await expect(details(page).getByText("Attributes")).toBeVisible();
-  const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("button, select, input, summary, a[href]")]
-    .filter(element => element.offsetParent && !element.matches(".link, .skip, .bottom a"))
+  // What is drawn on a canvas can have any size. Beside it there is always a list of the same things.
+  const small = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("button, select, input, summary, a[href]")]
+    .filter(element => element.offsetParent && !element.matches(".link, .skip, .bottom a, [role=application] *"))
     .map(element => ({ name: element.innerText || element.getAttribute("aria-label"), box: element.getBoundingClientRect() }))
     .filter(({ box }) => box.width > 0 && (box.width < 24 || box.height < 24)).map(({ name, box }) => `${name} ${box.width}x${box.height}`));
-  expect(small).toEqual([]);
+  expect(await small()).toEqual([]);
+  await section(page, "Definitions").click();
+  await page.getByRole("button", { name: /^Links and attributes/ }).click();
+  await page.getByRole("region", { name: "Classes" }).getByRole("button", { name: /^Target/ }).click();
+  await expect(details(page).getByText("Links from it")).toBeVisible();
+  expect(await small()).toEqual([]);
 });

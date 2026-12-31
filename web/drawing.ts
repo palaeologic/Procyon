@@ -1,5 +1,5 @@
 /** Fits the drawing of an ontology into a room. Pure geometry: nothing here knows what a class is. */
-import { FRAME, layer, ROOM, sum, type Block, type Drawing, type Line, type Size, type Way } from "./layers";
+import { FRAME, layer, ROOM, sum, type Block, type Drawing, type Line, type Point, type Size, type Way } from "./layers";
 
 /** Boxes that belong together. With a title they get a frame. */
 export interface Part { title?: string; boxes: string[] }
@@ -96,4 +96,14 @@ function framed({ width, height, knots, place }: Block, title: string): Block {
       place({ x: at.x + side, y: at.y + top }, { width: room.width - 2 * side, height: room.height - top - side }, into);
     },
   };
+}
+
+/** The closest place in the direction of an arrow key. */
+export function toward(places: Iterable<[string, Point]>, { x, y }: Point, [dx, dy]: number[]): string | undefined {
+  let best: { id: string; cost: number } | undefined;
+  for (const [id, at] of places) {
+    const along = (at.x - x) * dx + (at.y - y) * dy, cost = along + 2 * Math.abs((at.x - x) * dy + (at.y - y) * dx);
+    if (along > 1 && (!best || cost < best.cost)) best = { id, cost };
+  }
+  return best?.id;
 }

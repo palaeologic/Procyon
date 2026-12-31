@@ -28,7 +28,7 @@ export const ROOM = { box: 20, line: 14, name: 24, row: 42 };
 /** Room inside a frame at its sides and above, for the title, and between two frames. */
 export const FRAME = { side: 20, title: 40, apart: 20 };
 /** Links from a box to itself hang on its side. */
-const LOOP = { reach: 26, height: 24 };
+const LOOP = { reach: 26, height: 25 };
 
 /** Where on the side of an item its lines meet, counted from the middle. */
 interface Port { at: number }
@@ -219,7 +219,8 @@ function tie({ line, items }: Path) {
   items.slice(1).forEach((b, i) => {
     const a = items[i], here = portOf(a, "down", line), there = portOf(b, "up", line);
     if (a.down.some(({ to, here: known }) => to === b && known === here)) return;
-    const weight = a.box && b.box ? 2 : !a.box && !b.box ? 8 : line.name ? 1.5 : 3;
+    // A kind that has a way of its own through the names comes out of it straight above its box.
+    const weight = !a.box && !b.box ? 8 : a.box && b.box ? 2 : line.name ? 1.5 : b.box && !a.stem ? 20 : 3;
     a.down.push({ to: b, weight, here, there });
     b.up.push({ to: a, weight, here: there, there: here });
   });

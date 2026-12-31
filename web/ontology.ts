@@ -144,3 +144,28 @@ export function pick(ontology: Ontology, selected?: string): { ids: Set<string>;
   if (!ids.length) return pick(ontology);
   return { ids: new Set(ids.slice(0, FEW)), left: Math.max(ids.length - FEW, 0), around: (term ?? link)!.item };
 }
+
+/** A line in the drawing: a link between two classes, or without `link` a class and a broader one. */
+export interface Tie { id: string; from: string; to: string; link?: Item }
+
+/** Everything that ties two of these classes to each other. */
+export function tiesOf({ classes, links }: Ontology, ids: ReadonlySet<string>): Tie[] {
+  const kinds = [...ids].flatMap(from => classes.get(from)!.broader.map((to): Tie => ({ id: `${from} ${to}`, from, to }))).filter(({ from, to }) => from !== to);
+  const own = [...links.values()].flatMap(({ item, from, to, literal }) => literal ? [] : from.flatMap(a => to.map((b): Tie => ({ id: `${item.id} ${a} ${b}`, from: a, to: b, link: item }))));
+  return [...new Map([...kinds, ...own].filter(({ from, to }) => ids.has(from) && ids.has(to)).map(tie => [tie.id, tie])).values()];
+}
+
+/** What to mark in the drawing: a class with its ties and the classes at their other ends, or every place where a link is. */
+export function marksOf(ontology: Ontology, ties: Tie[], selected?: string): { ids: Set<string>; chosen: Set<string> } | undefined {
+  const link = ontology.links.get(selected ?? "");
+  if (ontology.classes.has(selected ?? "")) return { ids: withEnds([selected!], ties.filter(({ from, to }) => from === selected || to === selected)), chosen: new Set([selected!]) };
+  if (!link) return undefined;
+  let own = ties.filter(tie => tie.link?.id === selected);
+  if (!own.length) {
+    // A link that doesn't say where it is, is where the broader one is.
+    const { from, to } = endsOf(ontology, link);
+    own = ties.filter(tie => link.broader.includes(tie.link?.id ?? "") && from.includes(tie.from) && to.includes(tie.to));
+  }
+  return own.length ? { ids: withEnds([], own), chosen: new Set(own.map(({ id }) => id)) } : undefined;
+}
+const withEnds = (ids: string[], ties: Tie[]) => new Set([...ids, ...ties.flatMap(({ id, from, to }) => [id, from, to])]);

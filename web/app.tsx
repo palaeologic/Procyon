@@ -4,7 +4,6 @@ import type { Session, View } from "../contract/session";
 import { Ask, nothingAsked, type Asking } from "./ask";
 import { DataProvider, useData } from "./data";
 import { Definitions } from "./definitions";
-import { Details } from "./details";
 import { AboutData } from "./dialogs";
 import { Expert, useQueries } from "./expert";
 import { Explore, type Panel } from "./explore";
@@ -85,7 +84,7 @@ function Shell({ signOut }: { signOut: () => void }) {
       {section === "explore" && <Explore dark={dark} panel={panel} setPanel={setPanel} search={search} setSearch={change} go={setSection}/>}
       {section === "ask" && <Ask state={asking} change={ask} open={openRecord} dark={dark}/>}
       {section === "query" && <Expert queries={queries} open={openRecord}/>}
-      {section === "definitions" && <div className="with-details"><Definitions dark={dark} browse={browse}/><Details terms/></div>}
+      {section === "definitions" && <Definitions dark={dark} browse={browse}/>}
       {section === "saved" && <Saved open={openSaved}/>}
       {(session.notice || session.mode === "local") && <footer className="bottom"><span>{session.notice ?? "Only you can see this, and only on this computer. Nothing is kept when you stop Procyon."}</span><a href="/licences.txt" target="_blank" rel="noreferrer">Licences</a></footer>}
     </div>
