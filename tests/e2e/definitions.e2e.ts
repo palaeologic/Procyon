@@ -148,12 +148,15 @@ test("the canvas zooms by wheel, button and key, moves by dragging, and keeps it
   expect([moved.x, moved.y].map(Math.round)).toEqual([close.x - 420, close.y + 300].map(Math.round));
   await expect(details(page)).toHaveCount(0);
 
-  // Another window, or a folded list, changes nothing about that.
+  // Another window, or a folded list, moves nothing on the screen.
+  const place = async () => Object.values((await card(page, "Cell type").first().boundingBox())!).map(Math.round), before = await place();
   await page.setViewportSize({ width: 1100, height: 700 });
+  await expect.poll(place).toEqual(before);
   await page.getByRole("button", { name: /^Hide the list/ }).click();
   await expect(tree(page)).toHaveCount(0);
-  expect(await view(page)).toEqual(moved);
+  await expect.poll(place).toEqual(before);
   await page.getByRole("button", { name: /^Show the list/ }).click();
+  await expect.poll(place).toEqual(before);
   // Selecting in the list only moves it as far as it takes.
   await row(page, /^Progenitor cell/).click();
   await expect(card(page, "Progenitor cell")).toBeInViewport({ ratio: 0.99 });

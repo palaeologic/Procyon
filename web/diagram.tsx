@@ -77,12 +77,18 @@ export function Diagram({ ontology, content, selected, dark, choose, close }: { 
   const gestures = useGestures(box, move, zoom);
 
   useEffect(() => {
-    let wasSeen = false;
+    let wasSeen = false, corner: { left: number; top: number } | undefined;
     const watch = new ResizeObserver(([{ contentRect: { width } }]) => {
       setVisible(width > 0);
-      // What was hidden for a moment starts from the whole again, unless someone has chosen another view.
-      if (width && !wasSeen && untouched.current) latest.current.fit(false);
-      if (width) latest.current.settle(false);
+      if (width) {
+        // When the list beside it is folded away, nothing on the screen moves for whoever has chosen a view.
+        const { left, top } = box.current!.getBoundingClientRect(), { x, y, zoom } = view.current;
+        if (corner && !untouched.current) look({ zoom, x: x + corner.left - left, y: y + corner.top - top });
+        corner = { left, top };
+        // What was hidden for a moment starts from the whole again.
+        if (!wasSeen && untouched.current) latest.current.fit(false);
+        latest.current.settle(false);
+      }
       wasSeen = width > 0;
     });
     watch.observe(box.current!);
